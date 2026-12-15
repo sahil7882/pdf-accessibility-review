@@ -1,0 +1,194 @@
+// Review state: the reviewed document plus selection, with every change made through a named
+// command. A command is recorded as Immer patches (undo/redo) and as a line in `edits`, the audit
+// trail the contract carries to the export.
+
+import { applyPatches, enablePatches, produceWithPatches, type Patch } from "immer";
+import { create } from "zustand";
+import type { Artifact, Element, ElementType, Reviewed } from "./types";
+
+enablePatches();
+
+interface Entry {
+  label: string;
+  patches: Patch[];
+  inverse: Patch[];
+}
+
+export interface ReviewState {
+  reviewed: Reviewed | null;
+  selected: number | null;
+  dirty: boolean;
+  undoStack: Entry[];
+  redoStack: Entry[];
+
+  load: (reviewed: Reviewed) => void;
+  select: (index: number | null) => void;
+  markSaved: () => void;
+  undo: () => void;
+  redo: () => void;
+
+  retag: (index: number, type: "H" | "P", level?: number) => void;
+  setAlt: (index: number, alt: string) => void;
+  move: (from: number, to: number) => void;
+  remove: (index: number) => void;
+  promote: (artifactIndex: number) => void;
+  setTitle: (title: string) => void;
+  setLang: (lang: string) => void;
+}
+
+export function describe(e: Element, index: number): string {
+  const kind = e.type === "H" ? `H${e.level ?? 1}` : e.type;
+  return `#${index + 1} ${kind}`;
+}
+
+/** Where promoted furniture goes in reading order: before the first element on a later page, or
+ * lower on the same page (the same rule as the backend's review.promote). */
+export function promoteIndex(elements: Element[], artifact: Artifact): number {
+  const top = artifact.bbox[3];
+  const at = elements.findIndex(
+    (e) => e.page > artifact.page || (e.page === artifact.page && e.bbox[3] < top),
+  );
+  return at === -1 ? elements.length : at;
+}
+
+export const useReview = create<ReviewState>()((set, get) => {
+  /** Apply a command: change the document, log `label` in `edits`, push the undo entry. */
+  const command = (label: string, recipe: (draft: Reviewed) => void, select?: number | null) => {
+    const current = get().reviewed;
+    if (!current) return;
+    const [next, patches, inverse] = produceWithPatches(current, (draft) => {
+      recipe(draft);
+      draft.edits.push(label);
+    });
+    if (patches.length <= 1) return; // only the log line changed: nothing to record
+    set((s) => ({
+      reviewed: next,
+      dirty: true,
+      undoStack: [...s.undoStack, { label, patches, inverse }],
+      redoStack: [],
+      selected: select === undefined ? s.selected : select,
+    }));
+  };
+
+  return {
+    reviewed: null,
+    selected: null,
+    dirty: false,
+    undoStack: [],
+    redoStack: [],
+
+    load: (reviewed) =>
+      set({ reviewed, selected: null, dirty: false, undoStack: [], redoStack: [] }),
+    select: (index) => set({ selected: index }),
+    markSaved: () => set({ dirty: false }),
+
+    undo: () => {
+      const { reviewed, undoStack } = get();
+      const entry = undoStack.at(-1);
+      if (!reviewed || !entry) return;
+      set((s) => ({
+        reviewed: applyPatches(reviewed, entry.inverse),
+        undoStack: s.undoStack.slice(0, -1),
+        redoStack: [...s.redoStack, entry],
+        dirty: true,
+        selected: clamp(s.selected, applyPatches(reviewed, entry.inverse).elements.length),
+      }));
+    },
+    redo: () => {
+      const { reviewed, redoStack } = get();
+      const entry = redoStack.at(-1);
+      if (!reviewed || !entry) return;
+      const next = applyPatches(reviewed, entry.patches);
+      set((s) => ({
+        reviewed: next,
+        redoStack: s.redoStack.slice(0, -1),
+        undoStack: [...s.undoStack, entry],
+        dirty: true,
+        selected: clamp(s.selected, next.elements.length),
+      }));
+    },
+
+    retag: (index, type, level) => {
+      const e = get().reviewed?.elements[index];
+      if (!e || (e.type !== "H" && e.type !== "P")) return;
+      const newLevel = type === "H" ? (level ?? e.level ?? 1) : undefined;
+      if (e.type === type && e.level === newLevel) return;
+      const label = `${describe(e, index)} retagged as ${type === "H" ? `H${newLevel}` : "P"}`;
+      command(label, (d) => {
+        const el = d.elements[index];
+        el.type = type;
+        if (type === "H") el.level = newLevel;
+        else delete el.level;
+      });
+    },
+
+    setAlt: (index, alt) => {
+      const e = get().reviewed?.elements[index];
+      if (!e || e.type !== "Figure" || (e.alt ?? "") === alt) return;
+      command(`${describe(e, index)} alt text ${alt ? "set" : "cleared"}`, (d) => {
+        d.elements[index].alt = alt;
+      });
+    },
+
+    move: (from, to) => {
+      const els = get().reviewed?.elements;
+      if (!els || from === to || !els[from] || to < 0 || to >= els.length) return;
+      command(
+        `reading order: ${describe(els[from], from)} moved to position ${to + 1}`,
+        (d) => {
+          const [moved] = d.elements.splice(from, 1);
+          d.elements.splice(to, 0, moved);
+        },
+        to,
+      );
+    },
+
+    remove: (index) => {
+      const e = get().reviewed?.elements[index];
+      if (!e) return;
+      const n = get().reviewed!.elements.length - 1;
+      command(
+        `${describe(e, index)} removed: its content becomes an Artifact`,
+        (d) => {
+          d.elements.splice(index, 1);
+        },
+        n === 0 ? null : Math.min(index, n - 1),
+      );
+    },
+
+    promote: (artifactIndex) => {
+      const r = get().reviewed;
+      const a = r?.artifacts[artifactIndex];
+      if (!r || !a) return;
+      const at = promoteIndex(r.elements, a);
+      command(
+        `${a.kind.replace("page_", "")} on page ${a.page} promoted to content (P #${at + 1})`,
+        (d) => {
+          d.elements.splice(at, 0, { type: "P", page: a.page, bbox: [...a.bbox], text: a.text });
+          d.artifacts.splice(artifactIndex, 1);
+        },
+        at,
+      );
+    },
+
+    setTitle: (title) => {
+      if (get().reviewed?.title === title) return;
+      command(`title set to "${title}"`, (d) => {
+        d.title = title;
+      });
+    },
+    setLang: (lang) => {
+      if (get().reviewed?.lang === lang) return;
+      command(`language set to ${lang}`, (d) => {
+        d.lang = lang;
+      });
+    },
+  };
+});
+
+function clamp(selected: number | null, length: number): number | null {
+  if (selected === null || length === 0) return null;
+  return Math.min(selected, length - 1);
+}
+
+export type { ElementType };

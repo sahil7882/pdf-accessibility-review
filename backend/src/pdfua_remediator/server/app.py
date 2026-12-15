@@ -52,9 +52,12 @@ MAX_UPLOAD = 200 * 1024 * 1024
 ELEMENT_TYPES = {"H", "P", "L", "Table", "Figure"}
 DocId = PathParam(pattern=r"^[0-9a-f]{32}$")
 
-# pdf.js renders with a worker from a blob or the same origin; no eval, no third-party sources.
+# pdf.js renders with a worker from the same origin and decodes some images (JPEG 2000, JBIG2) in
+# WebAssembly, which needs 'wasm-unsafe-eval' (compiling wasm only; JavaScript eval stays blocked).
+# No third-party sources.
 CSP = (
-    "default-src 'self'; script-src 'self'; worker-src 'self' blob:; img-src 'self' blob: data:; "
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; "
+    "img-src 'self' blob: data:; "
     "style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; "
     "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 )

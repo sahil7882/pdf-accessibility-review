@@ -1,0 +1,112 @@
+{
+  "source": "layout.pdf",
+  "title": "An ordinary page",
+  "lang": "en-US",
+  "edits": [],
+  "elements": [
+    {
+      "type": "H",
+      "page": 1,
+      "bbox": [
+        72.0,
+        715.86,
+        236.48,
+        734.36
+      ],
+      "text": "An ordinary page",
+      "level": 1
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        72.0,
+        561.72,
+        537.89,
+        691.9
+      ],
+      "text": "Paragraph 1. This paragraph is long enough to wrap over several lines, so that the layout model sees a block of running text rather than a single label. It describes nothing in particular and exists only to give the reviewer interface something to draw a box around. Paragraph 2. This paragraph is long enough to wrap over several lines, so that the layout model sees a block of running text rather than a single label. It describes nothing in particular and exists only to give the reviewer interface something to draw a box around. Paragraph 3. This paragraph is long enough to wrap over several lines, so that the layout model"
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        72.0,
+        531.72,
+        512.22,
+        556.9
+      ],
+      "text": "sees a block of running text rather than a single label. It describes nothing in particular and exists only to give the reviewer interface something to draw a box around."
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        72.0,
+        535.86,
+        212.02,
+        554.36
+      ],
+      "text": "A rotated page",
+      "level": 1
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        72.0,
+        486.72,
+        706.64,
+        511.9
+      ],
+      "text": "Paragraph 1. This paragraph is long enough to wrap over several lines, so that the layout model sees a block of running text rather than a single label. It describes nothing in particular and exists only to give the reviewer interface something to draw a box around."
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        72.0,
+        441.72,
+        706.64,
+        466.9
+      ],
+      "text": "Paragraph 2. This paragraph is long enough to wrap over several lines, so that the layout model sees a block of running text rather than a single label. It describes nothing in particular and exists only to give the reviewer interface something to draw a box around."
+    },
+    {
+      "type": "H",
+      "page": 3,
+      "bbox": [
+        72.0,
+        715.86,
+        210.9,
+        734.36
+      ],
+      "text": "An offset page",
+      "level": 1
+    },
+    {
+      "type": "P",
+      "page": 3,
+      "bbox": [
+        72.0,
+        651.72,
+        537.89,
+        691.9
+      ],
+      "text": "Paragraph 1. This paragraph is long enough to wrap over several lines, so that the layout model sees a block of running text rather than a single label. It describes nothing in particular and exists only to give the reviewer interface something to draw a box around."
+    },
+    {
+      "type": "P",
+      "page": 3,
+      "bbox": [
+        72.0,
+        591.72,
+        537.89,
+        631.9
+      ],
+      "text": "Paragraph 2. This paragraph is long enough to wrap over several lines, so that the layout model sees a block of running text rather than a single label. It describes nothing in particular and exists only to give the reviewer interface something to draw a box around."
+    }
+  ],
+  "artifacts": [],
+  "dropped": []
+}

@@ -91,7 +91,13 @@ which is exactly what the reviewer corrects.
 ```
 Rules:
 - `elements` order **is** the reading order.
-- bbox: PDF points, origin bottom-left, `[x0, y0, x1, y1]`; `page` is 1-based.
+- bbox: `[x0, y0, x1, y1]` in points in **displayed page space**: the page as a viewer shows it,
+  with its `/Rotate` already applied, origin at the bottom-left corner of the visible page
+  (MediaBox/CropBox offsets removed), y up. `page` is 1-based. This is what Docling reports and the
+  space the tagging engine matches text in; it was checked on `/Rotate 90` slides and offset-MediaBox
+  pages. The UI only flips y to draw (pdf.js `getViewport({scale: 1})` is the same page), and
+  `frontend/tests/coords.pdfjs.test.ts` checks that pdf.js draws each text run inside its box on a
+  normal, a rotated and an offset page.
 - Any content not covered by an element becomes an **Artifact**. Leaving something out is how
   a reviewer marks decoration.
 - `text` is informational (debugging and diffs); the writer uses bboxes, not text.
@@ -236,12 +242,28 @@ default, with a fresh token per launch.
 - Progress: `GET …/events` streams status changes as server-sent events.
 
 The endpoint list is in `server/app.py`. The review UI (a static build in `frontend/dist`) is
-served from `/` by the same server.
+served from `/` by the same server. The CSP allows `'wasm-unsafe-eval'` only so pdf.js can compile
+its WebAssembly image decoders; JavaScript eval stays blocked.
 
-## Components still to build
+## Review UI (`frontend/`)
 
-- Review UI: React 19 + TypeScript + Vite; pdfjs-dist renders pages; an **SVG** overlay for
-  boxes (accessible, focusable); dnd-kit for keyboard reading-order changes; Zustand + Immer
-  patches for undo and the audit log. pnpm, Vitest, Playwright + axe-core.
+React 19 + TypeScript + Vite, built to static files the server serves; no third-party requests.
+
+- **Page:** pdfjs-dist renders a bitmap only (no text or annotation layer). An **SVG** overlay in
+  displayed-page points draws one box per element; boxes are focusable buttons (arrow keys move in
+  reading order, Enter selects) with names that give type, position and text. Furniture
+  (artifacts) is drawn dashed and hidden from assistive technology.
+- **Reading order:** a dnd-kit sortable list is the authoritative order; mouse drag or Space, arrow
+  keys, Space. Moves are announced.
+- **Edits:** every change is a named command in a Zustand store (`src/store.ts`) recorded as Immer
+  patches (undo/redo) and as a line in the contract's `edits` log. The skeleton covers retag H/P and
+  heading level, Figure alt text, remove (content becomes an Artifact), promote furniture to content,
+  title and language. Table grids and list items are not editable yet.
+- **Export:** saves, then runs the server's export and reports "machine checks passed" or the failed
+  rules (D5), with the reminder that reading order, alt text, headings and table headers still need
+  a person.
+- **Tests:** Vitest for coordinates and commands; a pdf.js cross-check on a fixture made by the real
+  pipeline (`tests/fixtures/make_fixtures.py`); Playwright against a mocked API under the server's
+  real CSP, with axe (WCAG 2.1 AA) on both screens, keyboard-only reordering and a 300-box page.
 - Packaging: phase 1 `uv tool install` + browser; phase 2 Docker; phase 3 a signed installer
   with relocatable Python, a jlink'd JRE and an offline model pack (heron has an ONNX export).
