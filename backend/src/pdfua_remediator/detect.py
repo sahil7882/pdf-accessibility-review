@@ -1,0 +1,219 @@
+"""Layout detection: PDF in, proposed blocks out.
+
+Runs Docling (heron layout model) on a born-digital PDF, keeping the PDF's own
+text layer (no OCR), and returns one block per detected element with:
+
+- its type (Docling label, e.g. section_header, text, table, picture)
+- the heading level (when heading-hierarchy inference is on)
+- its page and bounding box in PDF user space (points, origin bottom-left)
+- its text
+- its reading-order index (Docling's order of the items)
+- whether it is page furniture (header/footer), proposed as an Artifact
+- for list items: the list they belong to and their marker
+- for tables: rows, cols and the cells (grid position, spans, header kind, bbox, text, and
+  `bold`: the share of the cell's characters set in a bold font, a header hint Docling ignores)
+
+This is the "proposal" the reviewer will later correct in the UI.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import re
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_raw
+from docling.datamodel.base_models import InputFormat
+from docling.datamodel.pipeline_options import PdfPipelineOptions
+from docling.document_converter import DocumentConverter, PdfFormatOption
+from docling_core.types.doc import (
+    BoundingBox,
+    ContentLayer,
+    CoordOrigin,
+    DocItem,
+    ListItem,
+    TableItem,
+)
+
+
+@dataclass
+class Block:
+    order: int
+    type: str
+    page: int
+    bbox: list[float]  # [x0, y0, x1, y1] in PDF points, origin bottom-left
+    text: str
+    level: int | None = None
+    # page furniture (headers, footers, page numbers): proposed as Artifact
+    artifact: bool = False
+    # list items: the list they belong to (Docling group ref) and their marker ("1.", "•")
+    list_id: str | None = None
+    marker: str | None = None
+    # tables: grid size and cells
+    rows: int | None = None
+    cols: int | None = None
+    cells: list[dict] | None = None
+
+
+@dataclass
+class DetectionResult:
+    source: str
+    pages: list[dict]  # [{"page": 1, "width": ..., "height": ...}]
+    blocks: list[Block] = field(default_factory=list)
+    seconds: float = 0.0
+
+    def to_dict(self) -> dict:
+        return {
+            "source": self.source,
+            "pages": self.pages,
+            "seconds": round(self.seconds, 2),
+            "blocks": [asdict(b) for b in self.blocks],
+        }
+
+
+def _converter(ocr: bool, heading_levels: bool) -> DocumentConverter:
+    opts = PdfPipelineOptions()
+    opts.do_ocr = ocr  # born-digital: never replace the real text layer with OCR text
+    opts.do_table_structure = True
+    opts.heading_hierarchy_options.enabled = heading_levels
+    return DocumentConverter(
+        format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=opts)}
+    )
+
+
+def _bottom_left(bb: BoundingBox, page_height: float) -> list[float]:
+    if bb.coord_origin != CoordOrigin.BOTTOMLEFT:
+        bb = bb.to_bottom_left_origin(page_height)
+    return [round(v, 2) for v in (bb.l, bb.b, bb.r, bb.t)]
+
+
+def _table_cells(item: TableItem, page_height: float) -> list[dict]:
+    """One dict per *distinct* cell (Docling repeats spanned cells in its grid)."""
+    seen, cells = set(), []
+    for c in item.data.table_cells:
+        key = (c.start_row_offset_idx, c.start_col_offset_idx)
+        if key in seen:
+            continue
+        seen.add(key)
+        header = "column" if c.column_header else "row" if c.row_header else None
+        cells.append(
+            {
+                "row": c.start_row_offset_idx,
+                "col": c.start_col_offset_idx,
+                "row_span": c.end_row_offset_idx - c.start_row_offset_idx,
+                "col_span": c.end_col_offset_idx - c.start_col_offset_idx,
+                "bbox": _bottom_left(c.bbox, page_height) if c.bbox else None,
+                "header": header,
+                "text": c.text,
+            }
+        )
+    cells.sort(key=lambda c: (c["row"], c["col"]))
+    return cells
+
+
+_BOLD_NAME = re.compile(
+    r"bold|black|heavy|semibold|demibold|extrabold|ultrabold", re.IGNORECASE
+)
+
+
+def _page_chars(textpage) -> list[tuple[float, float, bool]]:
+    """(x, y) centre and boldness of every non-space character, in PDF user space."""
+    raw = textpage.raw
+    out = []
+    name = ctypes.create_string_buffer(256)
+    flags = ctypes.c_int()
+    left, right, bottom, top = (ctypes.c_double() for _ in range(4))
+    bold_by_name: dict[bytes, bool] = {}
+    for i in range(pdfium_raw.FPDFText_CountChars(raw)):
+        if chr(pdfium_raw.FPDFText_GetUnicode(raw, i)).isspace():
+            continue
+        if not pdfium_raw.FPDFText_GetCharBox(raw, i, left, right, bottom, top):
+            continue
+        pdfium_raw.FPDFText_GetFontInfo(raw, i, name, 256, ctypes.byref(flags))
+        key = name.value
+        if key not in bold_by_name:
+            bold_by_name[key] = bool(_BOLD_NAME.search(key.decode("latin-1")))
+        bold = bold_by_name[key] or pdfium_raw.FPDFText_GetFontWeight(raw, i) >= 600
+        out.append(
+            ((left.value + right.value) / 2, (bottom.value + top.value) / 2, bold)
+        )
+    return out
+
+
+def _add_bold_shares(pdf: Path, blocks: list[Block]) -> None:
+    """Set each table cell's `bold`: share of its characters in a bold font (None if no text)."""
+    pages = {b.page for b in blocks if b.cells}
+    if not pages:
+        return
+    doc = pdfium.PdfDocument(str(pdf))
+    try:
+        chars = {no: _page_chars(doc[no - 1].get_textpage()) for no in pages}
+    finally:
+        doc.close()
+    tol = 2.0
+    for b in blocks:
+        for c in b.cells or []:
+            box = c.get("bbox")
+            if not box:
+                c["bold"] = None
+                continue
+            inside = [
+                bold
+                for x, y, bold in chars[b.page]
+                if box[0] - tol <= x <= box[2] + tol
+                and box[1] - tol <= y <= box[3] + tol
+            ]
+            c["bold"] = round(sum(inside) / len(inside), 2) if inside else None
+
+
+def detect(
+    pdf: str | Path, *, ocr: bool = False, heading_levels: bool = True
+) -> DetectionResult:
+    pdf = Path(pdf)
+    t0 = time.perf_counter()
+    doc = _converter(ocr, heading_levels).convert(pdf).document
+    seconds = time.perf_counter() - t0
+
+    pages = [
+        {"page": no, "width": p.size.width, "height": p.size.height}
+        for no, p in sorted(doc.pages.items())
+    ]
+    heights = {p["page"]: p["height"] for p in pages}
+
+    result = DetectionResult(source=str(pdf), pages=pages, seconds=seconds)
+    order = 0
+    for item, _depth in doc.iterate_items(
+        with_groups=False, included_content_layers=set(ContentLayer)
+    ):
+        if not isinstance(item, DocItem) or not item.prov:
+            continue
+        for prov in item.prov:  # an item can span several pages
+            height = heights[prov.page_no]
+            extra: dict = {}
+            if isinstance(item, ListItem):
+                extra["list_id"] = item.parent.cref if item.parent else None
+                extra["marker"] = item.marker or None
+            if isinstance(item, TableItem) and len(item.prov) == 1:
+                extra["rows"] = item.data.num_rows
+                extra["cols"] = item.data.num_cols
+                extra["cells"] = _table_cells(item, height)
+            result.blocks.append(
+                Block(
+                    order=order,
+                    type=str(
+                        item.label.value if hasattr(item.label, "value") else item.label
+                    ),
+                    page=prov.page_no,
+                    bbox=_bottom_left(prov.bbox, height),
+                    text=getattr(item, "text", "") or "",
+                    level=getattr(item, "level", None),
+                    artifact=item.content_layer != ContentLayer.BODY,
+                    **extra,
+                )
+            )
+            order += 1
+    _add_bold_shares(pdf, result.blocks)
+    return result

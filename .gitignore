@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+
+# Downloaded third-party tools (veraPDF, Accessure jars) - fetched by scripts, not committed
+tools/
+
+# Spike outputs
+spikes/out/
+
+# Local secrets and per-user Claude Code settings
+.env
+.env.*
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+# Compiled Java
+writer/build/
+writer/build-test/

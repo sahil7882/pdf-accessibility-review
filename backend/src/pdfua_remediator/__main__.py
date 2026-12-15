@@ -1,0 +1,209 @@
+"""Command-line entry point.
+
+python -m pdfua_remediator detect INPUT.pdf [-o blocks.json] [--ocr]
+python -m pdfua_remediator fonts INPUT.pdf [--json]
+python -m pdfua_remediator propose BLOCKS.json INPUT.pdf -o reviewed.json [--lang en-US]
+python -m pdfua_remediator export REVIEWED.json -o OUT.pdf [--check] [--workdir DIR]
+python -m pdfua_remediator validate FILE.pdf [--flavour ua1 ...]
+python -m pdfua_remediator inspect TAGGED.pdf [--original ORIGINAL.pdf]
+
+Exit codes: 0 done; 1 done but a check failed (export --check, validate, inspect --original),
+or the export was refused (a merge it could not do safely, a writer failure); 2 bad usage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="pdfua-remediator")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("detect", help="propose layout blocks for a PDF (Docling)")
+    p.add_argument("pdf", type=Path)
+    p.add_argument(
+        "-o", "--output", type=Path, help="write JSON here (default: stdout)"
+    )
+    p.add_argument("--ocr", action="store_true", help="run OCR (for scanned PDFs only)")
+    p.add_argument(
+        "--no-heading-levels", action="store_true", help="skip heading-level inference"
+    )
+
+    p = sub.add_parser(
+        "fonts", help="report font problems that tagging cannot fix (runs veraPDF)"
+    )
+    p.add_argument("pdf", type=Path)
+    p.add_argument("--json", action="store_true", help="print JSON")
+
+    p = sub.add_parser(
+        "propose", help="turn detected blocks into a reviewed document to review"
+    )
+    p.add_argument("blocks", type=Path, help="output of `detect`")
+    p.add_argument("pdf", type=Path, help="the original PDF the blocks came from")
+    p.add_argument("-o", "--output", type=Path, required=True)
+    p.add_argument("--lang", default="en-US")
+
+    p = sub.add_parser(
+        "export", help="reviewed document -> tagged, finalized PDF (writer + finalize)"
+    )
+    p.add_argument("reviewed", type=Path)
+    p.add_argument("-o", "--output", type=Path, required=True)
+    p.add_argument(
+        "--check",
+        action="store_true",
+        help="validate with veraPDF PDF/UA-1 and compare pixels and text with the original",
+    )
+    p.add_argument(
+        "--workdir", type=Path, help="keep the writer's intermediate files here"
+    )
+
+    p = sub.add_parser("validate", help="veraPDF failed rules, compact")
+    p.add_argument("pdf", type=Path)
+    p.add_argument("--flavour", nargs="+", default=["ua1"], help="e.g. ua1 wt1a")
+
+    p = sub.add_parser(
+        "inspect", help="structure tree with the text under each element"
+    )
+    p.add_argument("pdf", type=Path)
+    p.add_argument(
+        "--original", type=Path, help="also check pixels and text against the original"
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    return {
+        "detect": _detect,
+        "fonts": _fonts,
+        "propose": _propose,
+        "export": _export,
+        "validate": _validate,
+        "inspect": _inspect,
+    }[args.command](args)
+
+
+def _detect(args: argparse.Namespace) -> int:
+    from pdfua_remediator.detect import detect
+
+    result = detect(args.pdf, ocr=args.ocr, heading_levels=not args.no_heading_levels)
+    payload = json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
+    if args.output:
+        args.output.write_text(payload, encoding="utf-8")
+        n_pages = len(result.pages)
+        print(
+            f"{len(result.blocks)} blocks on {n_pages} pages in {result.seconds:.1f}s "
+            f"({result.seconds / max(n_pages, 1):.1f}s/page) -> {args.output}",
+            file=sys.stderr,
+        )
+    else:
+        print(payload)
+    return 0
+
+
+def _fonts(args: argparse.Namespace) -> int:
+    from pdfua_remediator.fonts import font_report
+
+    report = font_report(args.pdf)
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        print(report.to_text())
+    return 0
+
+
+def _propose(args: argparse.Namespace) -> int:
+    from pdfua_remediator.proposals import propose
+
+    blocks = json.loads(args.blocks.read_text(encoding="utf-8"))["blocks"]
+    reviewed = propose(blocks, str(args.pdf.resolve()), lang=args.lang)
+    args.output.write_text(
+        json.dumps(reviewed, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    flagged = sum(
+        bool(x.get("review")) for x in reviewed["elements"] + reviewed["artifacts"]
+    )
+    print(
+        f"{len(reviewed['elements'])} elements, {len(reviewed['artifacts'])} artifacts, "
+        f"{flagged} flagged for review -> {args.output}",
+        file=sys.stderr,
+    )
+    # Nothing is dropped silently: a block the proposals could not map is content nobody would review.
+    for b in reviewed["dropped"]:
+        print(
+            f"  DROPPED block type {b['type']!r} on page {b['page']}: {b['text'][:60]}",
+            file=sys.stderr,
+        )
+    return 0
+
+
+def _export(args: argparse.Namespace) -> int:
+    from pdfua_remediator.export import export
+    from pdfua_remediator.finalize import MergeError
+    from pdfua_remediator.writer import WriterFailed
+
+    try:
+        result = export(
+            args.reviewed, args.output, check=args.check, workdir=args.workdir
+        )
+    except WriterFailed as e:
+        for line in e.report.lines:
+            print("[writer]", line)
+        print(f"export refused: {e}", file=sys.stderr)
+        return 1
+    except MergeError as e:
+        for p in e.problems:
+            print(f"[merge] PROBLEM {p}", file=sys.stderr)
+        print(
+            "export refused: a multi-page table or list could not be merged safely",
+            file=sys.stderr,
+        )
+        return 1
+    for line in result.summary():
+        print(line)
+    print(f"wrote {result.output}")
+    if args.check and (result.ua1_failed or result.fidelity_problems):
+        return 1
+    return 0
+
+
+def _validate(args: argparse.Namespace) -> int:
+    from pdfua_remediator.verapdf import validate
+
+    failed_any = False
+    for flavour in args.flavour:
+        rules = validate(args.pdf, flavour, max_displayed=1)
+        failed_any |= bool(rules)
+        print(
+            f"[{flavour}] "
+            + ("machine checks passed" if not rules else f"{len(rules)} rule(s) failed")
+        )
+        for r in rules:
+            print(f"  - {r.rule} x{r.failed_checks}: {r.description[:150]}")
+    return 1 if failed_any else 0
+
+
+def _inspect(args: argparse.Namespace) -> int:
+    from pdfua_remediator.checks import fidelity, structure_tree, tagged_text_ratio
+
+    tree = structure_tree(args.pdf)
+    print("\n".join(tree) if tree else "(no structure tree)")
+    print(f"\ntagged text ratio: {tagged_text_ratio(args.pdf):.1%}")
+    if not args.original:
+        return 0
+    fid = fidelity(args.original, args.pdf)
+    for p in fid.problems:
+        print("fidelity PROBLEM:", p)
+    for n in fid.notes:
+        print("fidelity note:", n)
+    if not fid.problems:
+        print("fidelity: pixels and characters identical")
+    return 1 if fid.problems else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,221 @@
+# Architecture
+
+How the pipeline is built, the reviewed-document format every component shares, and the design
+decisions behind it. Decisions are numbered (D1, D2, ...) because the code refers to them.
+
+## Design decisions
+
+| | Decision | Why |
+|---|---|---|
+| D1 | Python for detection and orchestration; Java only for the tag writer. | No permissively licensed Python library can write a structure tree and marked-content IDs into an existing PDF. [Accessure](https://github.com/opendataloader-project/opendataloader-pdf-accessure) (Apache-2.0, Java) can, and veraPDF needs a JVM anyway. The writer sits behind the contract (D3), so it can be replaced. |
+| D2 | Docling proposes the layout; Accessure only writes. | Docling's layout model is permissively licensed and runs on CPU. OCR stays off for born-digital PDFs, so the real text is never replaced by guesses. |
+| D3 | The reviewed-document JSON is the contract. | The review UI, the detector and the writer only talk through it, so each can change on its own. |
+| D4 | PDF/UA-1 first. | Section 508 names PDF/UA-1, and PAC, the checker reviewers use most, does not confirm PDF/UA-2 support. PDF/UA-2 comes later as an export option. |
+| D5 | Never claim compliance from automation. | veraPDF checks the machine-checkable conditions only. Reading order, alt-text quality, heading meaning and table headers need a person, so results say "machine-validated (PDF/UA-1)" plus what the reviewer attested. |
+| D6 | Apache-2.0, permissive dependencies only. | Universities, cities and consultants must be able to use and redistribute it. No AGPL/GPL code is linked; veraPDF runs as a separate process. |
+| D7 | Remediation never changes what is on the page. | Export starts from the untouched original; every page must render pixel-identical. Auto-taggers that rewrite the text layer are the main failure of existing tools. |
+| D8 | Local first. | Documents never leave the machine: a local server and browser UI first, then Docker for teams, then an installer. |
+| D9 | Fidelity: the characters must match; how an extractor groups them may differ. | Tagging changes how text extractors order and space text. A change in the characters themselves is a failure; a whitespace or order difference is only a note. |
+| D10 | Font problems are reported before review. | Fonts that are not embedded, or that have no Unicode mapping, can't be fixed by tagging without changing the page (D7). The font report says so up front, from veraPDF on the original. |
+| D11 | Multi-page tables and lists are tagged per page, then merged in the structure tree. | The writing engine places content per page; merging afterwards gives one Table or L to a screen reader, and repeated header rows become pagination artifacts. |
+
+## Pipeline
+
+```
+original.pdf
+   │  backend: python -m pdfua_remediator detect      (Docling heron, OCR off, heading levels on)
+   ▼
+blocks.json            proposals: type, level, page, bbox, text, order, artifact
+   │  pdfua_remediator.proposals.propose()  → unreviewed reviewed.json
+   │  review UI (planned); spikes/make_reviewed.py simulates reviewer edits for the quality gate
+   ▼
+reviewed.json          THE CONTRACT (below)
+   │  python -m pdfua_remediator export  (export.py: the two steps below, in a work folder)
+   │  writer: java pdfua.writer.ReviewedTagWriter      (writer.py runs it; Accessure extraction + tagAsIs)
+   ▼
+tagged.pdf (+ .map.json)  StructTreeRoot, MCIDs, ParentTree, Artifacts, Figure /Alt, TH/Scope
+   │  finalize.py: merge multi-page parts (D11), then /Lang, DisplayDocTitle, Title, XMP pdfuaid:part=1, Tabs, CIDSet
+   ▼
+final.pdf  ──► veraPDF ua1 (verapdf.py) + pixel/text fidelity (checks.py) + human attestation checklist
+               (`export --check` runs both machine checks; `inspect` prints the tree with its text)
+```
+
+## blocks.json (detector output)
+
+```json
+{
+  "source": "path.pdf", "seconds": 8.2,
+  "pages": [{"page": 1, "width": 612.0, "height": 792.0}],
+  "blocks": [
+    {"order": 0, "type": "section_header", "page": 1, "bbox": [x0, y0, x1, y1],
+     "text": "…", "level": 1, "artifact": false,
+     "list_id": null, "marker": null, "rows": null, "cols": null, "cells": null}
+  ]
+}
+```
+List items carry `list_id` (Docling's group ref; items of one list share it) and `marker`
+(unreliable: Docling returned "\ufffd" for a real U+2022 bullet, so don't use it for labels).
+Tables carry `rows`, `cols` and `cells` (one per *distinct* cell: `row`, `col`, `row_span`,
+`col_span`, `bbox`, `header` = "column" | "row" | null, `text`, `bold` = share of the cell's
+characters in a bold font, or null). Docling's grids can be wrong on
+borderless tables (it merged two header rows and missed both spans on the budget sample),
+which is exactly what the reviewer corrects.
+`type` is Docling's label (`title`, `section_header`, `text`, `list_item`, `table`, `picture`,
+`caption`, `footnote`, `page_header`, `page_footer`, …). `artifact` is true for furniture
+(any non-body content layer). `order` is Docling's reading order.
+
+## reviewed.json (the contract, D3)
+
+```json
+{
+  "source": "C:/abs/path/original.pdf",
+  "title": "Document title (becomes Info/XMP title, DisplayDocTitle)",
+  "lang": "en-US",
+  "edits": ["human-readable log of reviewer edits (audit trail)"],
+  "dropped": [{"type": "…", "page": 1, "text": "…"}],
+  "elements": [
+    {"type": "H", "level": 1, "page": 1, "bbox": [x0, y0, x1, y1], "text": "…"},
+    {"type": "P", "page": 1, "bbox": […]},
+    {"type": "L", "page": 1, "bbox": […],
+     "items": [{"bbox": […], "text": "• first item"}]},
+    {"type": "Table", "page": 1, "bbox": […], "rows": 5, "cols": 3,
+     "cells": [{"row": 0, "col": 0, "row_span": 2, "col_span": 1, "bbox": […],
+                "header": "column", "text": "Program"}]},
+    {"type": "Figure", "page": 1, "bbox": […], "alt": "…"}
+  ],
+  "artifacts": [
+    {"kind": "page_footer", "page": 1, "bbox": […], "text": "…", "group": "page # of #",
+     "pages": [1, 2, 3], "review": [{"code": "furniture-has-content", "level": "decide", "message": "…"}]}
+  ]
+}
+```
+Rules:
+- `elements` order **is** the reading order.
+- bbox: PDF points, origin bottom-left, `[x0, y0, x1, y1]`; `page` is 1-based.
+- Any content not covered by an element becomes an **Artifact**. Leaving something out is how
+  a reviewer marks decoration.
+- `text` is informational (debugging and diffs); the writer uses bboxes, not text.
+- **Table cells:** `header` "column" or "row" → `TH`; null → `TD`. The engine derives `Scope` from the
+  pattern (a fully-header row → Column; a header in column 0 among data → Row; the top-left cell of a
+  header row → Both). Spans become `RowSpan`/`ColSpan`. Uncovered grid slots become empty `TD`s.
+- **Table proposals** (`pdfua_remediator/tables.py`, run by `proposals.propose`): overlapping cells are
+  repaired (same rule as the writer), cell boxes are snapped to row/column bands so wrapped lines
+  fall inside their cell (a row reaches down to the next row's text; skipped if Docling's rows
+  overlap > 2 pt), and headers are proposed from bold styling when Docling has none or puts them
+  on the wrong axis (key/value layouts). Never trusted silently: see `review`.
+- **Multi-page tables and lists** (D11): a later part has `continues: true` (joins the nearest
+  earlier element of the same type) and a table part may have `repeat_header_rows: n` (its first n
+  rows repeat the header: left as pagination Artifact). `propose_continuations` sets these with
+  strong evidence (tables: same column count and overlapping column bands, or an identical
+  repeated header row; lists: same indent) and
+  flags them "confirm"; weaker table evidence is only a "decide" flag. Docling gives each page's part
+  of a list its own group id, so list ids can't be used.
+- **`review`** (optional, any element): to-dos for the reviewer from the proposal stage,
+  `[{"code", "level", "message"}]`. `level` "confirm" = we guessed, check it; "decide" = we couldn't.
+  Codes so far: `table-no-headers` (decide), `table-headers-from-style` (confirm),
+  `table-grid-repaired` (confirm), `table-continues` (confirm when joined, decide when only
+  suspected), `list-continues` (confirm). The writer ignores it; the UI must show it and let the reviewer clear it, and
+  export should warn while "decide" items remain.
+- **`artifacts`** (informational; the writer ignores it): Docling's furniture (running headers,
+  footers, page numbers) from `pdfua_remediator/furniture.py`, so the UI can show what will be
+  skipped instead of hiding it. `group` is the text with digits as `#`; a fragment of a longer
+  group's text joins that group (Docling splits a footer into lines on some pages). The first
+  occurrence of a group with 8+ words gets `furniture-has-content` (decide): a notice in a
+  footer is read by no one unless promoted. **Promoting** = moving that occurrence into
+  `elements` as a P at its reading-order position (normally once, not on every page; edit set
+  `schedule` in `make_reviewed.py`; the action is `review.promote`). Furniture left out stays an Artifact.
+- **`dropped`**: Docling blocks of a type `proposals.TYPE_MAP` doesn't know. Their text would become
+  an Artifact with nobody having looked at it, so the gate fails on any; the UI must show them.
+- **List items:** the label (bullet, "1.", "a)", "(iv)") is detected from the start of the
+  item's first line and becomes `Lbl`. Enumerators and ASCII-like bullets (- * − – —) need
+  whitespace after them ("1.5 million", "e.g.", "-5 °C" are text); typographic bullets may touch
+  the text. Checked by `writer/src/test/.../WriterSelfTest.java`; the engine sets `ListNumbering` (Disc, Decimal, …) from the labels.
+- When you add fields (e.g. table cells, list item bboxes, multi-page spans), update this file,
+  `proposals.py` and the writer together, and add a gate sample that exercises the new field.
+
+## Writer internals (`ReviewedTagWriter`)
+
+1. `DocumentProcessor.extractContents(pdf, new Config())` loads the document into veraPDF's
+   static resources and returns semantic objects per page. Their leaf pieces (`TextChunk`,
+   `ImageChunk`) carry **`StreamInfo`s**: links to the content-stream operators. MCIDs are
+   attached through these links, so we never rewrite content streams ourselves.
+2. All leaf chunks are pooled per page (walking `SemanticTextNode` → columns → lines → chunks,
+   `TableBorder` cells, `PDFList` items, `SemanticHeaderOrFooter` contents). The engine wraps
+   running headers/footers in `SemanticHeaderOrFooter`; until they were pooled, a promoted footer
+   P found "no text inside bbox" and vanished. Header/footer chunks are counted apart
+   ("header/footer text chunks left as Artifact (pagination)"), not as real text left behind.
+   `LineChunk`/`LineArtChunk` (strokes, no text) are skipped; any other unknown kind is a WARNING
+   (its text could not be tagged).
+3. **Pass 1 (text elements, in reading order):** each H/P claims the unclaimed chunks whose
+   *centre* is inside its bbox (2 pt tolerance), grouped into `TextLine`s → `TextColumn` →
+   `SemanticParagraph` (→ `SemanticHeading` with `setHeadingLevel`). An H/P that finds no unclaimed
+   text is skipped: a note if its text was already claimed by an earlier element (Docling often
+   proposes a table and paragraphs over the same text) or if it has no text at all; a WARNING if
+   the reviewed element has text but none is on the page in its bbox (a real loss).
+   - **Table** is built from the reviewed grid (`buildTable`): `TableBorderRow[]` whose cell
+     arrays point every grid slot at its `TableBorderCell` (a spanned cell fills several slots
+     with the same object; that is how the engine sees spans). Headers use
+     `setSemanticType(TABLE_HEADER)`. Each cell claims the chunks in its bbox → one
+     `SemanticParagraph`. Text inside the table bbox but in no cell goes to the nearest cell
+     (or the first cell if no cell has a bbox) with a WARNING. Overlapping cells: a cell whose
+     span hits an occupied slot shrinks to 1×1, or, if its anchor slot is taken, its text joins
+     the cell there (WARNING). Never let a later cell overwrite slots: the earlier cell would
+     drop out of the grid with its text (and rows get unequal widths, veraPDF 7.2-42).
+     Avoid 1×1 tables: the engine treats them as text blocks; `proposals` proposes P instead.
+     Legacy (no `cells`): reuse Accessure's own table, with a WARNING.
+   - **L** is built from the reviewed items (`buildList`): one `ListItem(bbox)` per item with
+     its lines; `setLabelLength` from the label regex; `setContents(empty)`. Text inside the
+     list bbox but in no item *or other element* is left as Artifact with a WARNING.
+   - **Stray-text sweeps never run inside pass 1.** A list or table bbox can span columns and
+     cover text of elements that come later in reading order; sweeping it early stole that text
+     (582 chunks on one real tax form). Table strays are assigned in `postPass1`, list strays are
+     only checked (not claimed) after all passes.
+4. **Pass 2 (figures):** an `ImageChunk(bbox)` whose StreamInfos are the images, leftover text
+   (e.g. chart axis labels) and vector paint operators inside the bbox
+   (`PagePaints.takeInside`, after `markTaken` on text claimed by other elements). With alt
+   text it becomes `EnrichedImageChunk(chunk, alt)`; without alt, Accessure writes a
+   placeholder "image N", which the review UI must never let through.
+**Invariant:** after building, every claimed non-blank chunk must be reachable from the built
+tree (figure chunks count via their operators). Otherwise the writer reports "claimed text
+missing from the structure tree", naming the element that claimed it. It caught two real
+silent losses on real-world documents; keep it.
+Every `[writer] WARNING` line means structure was dropped or guessed. The quality gate fails
+on any WARNING, and on any real text left as Artifact.
+
+5. Continuations: each part is built on its own page (StreamInfo has no page, so one object
+   can't span pages). The writer checks a table part has the same column count as the part it
+   continues and writes `OUT.pdf.map.json` (every built Table/L: index, type, page, rows/items,
+   continues). `pdfua_remediator/continuations.py` merges after tagging (run by finalize when the
+   map exists): matched by type+page+order, sizes verified, TR/LI moved, parts removed, ParentTree
+   refs fixed. Any mismatch → nothing merged, finalize raises `MergeError` and export writes nothing.
+6. `DocumentProcessor.setIDs` / `setIndexesForDocumentContents`, then
+   `AutoTagger.tagAsIs(new ExtractionResult(contents, ns, null), null)` and `saveTo`.
+7. Accessure normalises heading levels (no skips) and builds the ParentTree, RoleMap, Artifacts and link OBJRs.
+
+Things the engine does *not* do (we must): `/Lang`, `ViewerPreferences/DisplayDocTitle`,
+title, XMP `pdfuaid:part` (the paid "PDF/UA export" tier). This is `finalize.py`.
+It also sets `/Tabs /S` on pages with annotations and removes `/CIDSet` from font descriptors
+(optional in PDF/UA, often incomplete; kept if the file claims PDF/A-1).
+
+## Font report (before review)
+
+`python -m pdfua_remediator fonts IN.pdf [--json]` → `FontReport` (D10). veraPDF ua1 on the
+**original**; only clause 7.21 is kept. Each check context is parsed for font name
+(`/font[n](NAME)` or `/usedGlyphs[n](NAME NAME CODE …)`), page (`/pages[i]`, 0-based → 1-based)
+and whether it's inside an annotation/form-field appearance (`/annots[`). Problems are grouped
+by kind: `unicode` (7.21.7; "blocks reading" in page content, "fails PDF/UA" if only in form
+fields), `not_embedded` (7.21.4.1-1), `font_data` (other 7.21), `auto_fixed` (7.21.4.2-2, the
+CIDSet that finalize removes). `expected_rules` = what the export will still fail; the quality gate
+asserts it matches veraPDF on the export exactly. The pikepdf `inventory` only
+describes fonts (type, embedded, subset, standard-14); it lists fonts in resources that are never
+drawn, so never derive problems from it. The UI will show this report on upload.
+
+## Components still to build
+
+- FastAPI server on 127.0.0.1 with a per-launch token; one model worker process; SQLite job
+  state; SSE progress.
+- Review UI: React 19 + TypeScript + Vite; pdfjs-dist renders pages; an **SVG** overlay for
+  boxes (accessible, focusable); dnd-kit for keyboard reading-order changes; Zustand + Immer
+  patches for undo and the audit log. pnpm, Vitest, Playwright + axe-core.
+- Packaging: phase 1 `uv tool install` + browser; phase 2 Docker; phase 3 a signed installer
+  with relocatable Python, a jlink'd JRE and an offline model pack (heron has an ONNX export).

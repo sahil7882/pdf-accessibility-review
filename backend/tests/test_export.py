@@ -1,0 +1,252 @@
+"""Export pieces: reviewer actions, finalize, the writer's report, the checks, and one end-to-end
+export through the CLI (skipped when Java, the Accessure jar or the compiled writer is missing)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pikepdf
+import pytest
+
+from pdfua_remediator.__main__ import main as cli
+from pdfua_remediator.checks import (
+    fidelity,
+    structure_counts,
+    structure_tree,
+    tagged_text_by_page,
+    tagged_text_ratio,
+)
+from pdfua_remediator.finalize import MergeError, finalize
+from pdfua_remediator.review import promote
+from pdfua_remediator.writer import WriterNotFound, WriterReport, classpath
+
+FONTS = [
+    Path("C:/Windows/Fonts/arial.ttf"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),  # Debian/Ubuntu (CI)
+    Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+]
+
+
+def make_pdf(path: Path, pages: list[list[tuple[float, str, int]]]) -> None:
+    """One text line per (y, text, size); an embedded TrueType font when one is available, so
+    the only veraPDF failures are ours, not the font's."""
+    from reportlab.pdfgen import canvas
+
+    font = "Helvetica"
+    ttf = next((f for f in FONTS if f.exists()), None)
+    if ttf:
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        pdfmetrics.registerFont(TTFont("Body", str(ttf)))
+        font = "Body"
+    c = canvas.Canvas(str(path), pagesize=(612, 792))
+    for lines in pages:
+        for y, text, size in lines:
+            c.setFont(font, size)
+            c.drawString(72, y, text)
+        c.showPage()
+    c.save()
+
+
+# --- reviewer actions -----------------------------------------------------------------------
+
+
+def test_promote_inserts_p_in_reading_order_and_removes_the_artifact():
+    footer = {
+        "page": 1,
+        "bbox": [72, 40, 500, 52],
+        "text": "Contact Services",
+        "review": [],
+    }
+    reviewed = {
+        "elements": [
+            {"type": "H", "page": 1, "bbox": [72, 700, 300, 720], "text": "Title"},
+            {"type": "P", "page": 1, "bbox": [72, 600, 500, 680], "text": "Body"},
+            {"type": "P", "page": 2, "bbox": [72, 600, 500, 680], "text": "Next page"},
+        ],
+        "artifacts": [footer, {"page": 2, "bbox": [72, 40, 500, 52], "text": "x"}],
+    }
+    at = promote(reviewed, footer)
+    assert at == 2  # after everything above it on page 1, before page 2
+    assert reviewed["elements"][2] == {
+        "type": "P",
+        "page": 1,
+        "bbox": [72, 40, 500, 52],
+        "text": "Contact Services",
+    }
+    assert footer not in reviewed["artifacts"] and len(reviewed["artifacts"]) == 1
+
+
+def test_promote_header_goes_before_the_page_content():
+    header = {"page": 2, "bbox": [72, 750, 500, 762], "text": "Running head"}
+    reviewed = {
+        "elements": [
+            {"type": "P", "page": 1, "bbox": [72, 600, 500, 680], "text": "a"},
+            {"type": "P", "page": 2, "bbox": [72, 600, 500, 680], "text": "b"},
+        ],
+        "artifacts": [header],
+    }
+    assert promote(reviewed, header) == 1
+
+
+def test_promote_at_the_end_of_the_document():
+    footer = {"page": 2, "bbox": [72, 40, 500, 52], "text": "End note"}
+    reviewed = {
+        "elements": [
+            {"type": "P", "page": 1, "bbox": [72, 600, 500, 680], "text": "a"}
+        ],
+        "artifacts": [footer],
+    }
+    assert promote(reviewed, footer) == 1
+
+
+# --- finalize -------------------------------------------------------------------------------
+
+
+def test_finalize_adds_document_entries_without_changing_the_page(tmp_path):
+    src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
+    make_pdf(src, [[(700, "Hello world", 12)]])
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        pdf.pages[0].obj.Annots = pikepdf.Array()
+        fd = pdf.make_indirect(
+            pikepdf.Dictionary(
+                Type=pikepdf.Name.FontDescriptor, CIDSet=pdf.make_stream(b"\xff")
+            )
+        )
+        pdf.Root.Extra = fd  # reachable, so it is saved
+        pdf.save(src)
+
+    result = finalize(src, dst, "My title", "de-DE")
+
+    assert result.merged == [] and result.cidsets_removed == 1
+    with pikepdf.open(dst) as pdf:
+        assert str(pdf.Root.Lang) == "de-DE"
+        assert pdf.Root.ViewerPreferences.DisplayDocTitle is True
+        assert str(pdf.docinfo.Title) == "My title"
+        assert pdf.pages[0].obj.Tabs == pikepdf.Name.S
+        assert "/CIDSet" not in pdf.Root.Extra
+        meta = pdf.open_metadata()
+        assert meta["pdfuaid:part"] == "1" and meta["dc:title"] == "My title"
+    assert fidelity(src, dst).problems == []
+
+
+def test_finalize_keeps_cidset_in_pdfa1(tmp_path):
+    src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
+    make_pdf(src, [[(700, "Hello", 12)]])
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        pdf.Root.Extra = pdf.make_indirect(
+            pikepdf.Dictionary(
+                Type=pikepdf.Name.FontDescriptor, CIDSet=pdf.make_stream(b"\xff")
+            )
+        )
+        with pdf.open_metadata() as meta:
+            meta.register_xml_namespace("http://www.aiim.org/pdfa/ns/id/", "pdfaid")
+            meta["pdfaid:part"] = "1"
+        pdf.save(src)
+    assert finalize(src, dst, "t").cidsets_removed == 0
+
+
+def test_finalize_refuses_a_merge_it_cannot_do_and_writes_nothing(tmp_path):
+    src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
+    make_pdf(src, [[(700, "Hello", 12)], [(700, "World", 12)]])
+    parts = [
+        {"type": "Table", "page": 1, "order": 0, "size": 1, "continues": False},
+        {"type": "Table", "page": 2, "order": 1, "size": 1, "continues": True},
+    ]
+    Path(f"{src}.map.json").write_text(json.dumps(parts), encoding="utf-8")
+    with pytest.raises(MergeError, match="no structure tree"):
+        finalize(src, dst, "t")
+    assert not dst.exists()
+
+
+# --- writer report and checks ---------------------------------------------------------------
+
+
+def test_writer_report_parsing():
+    r = WriterReport(
+        lines=[
+            "elements: 3",
+            "WARNING #2 H: no text inside bbox, skipped: x",
+            "header/footer text chunks left as Artifact (pagination): 4",
+            "text chunks left as Artifact: 2",
+        ]
+    )
+    assert r.warnings == ["WARNING #2 H: no text inside bbox, skipped: x"]
+    assert r.text_left_as_artifact == 2
+    assert WriterReport(lines=["elements: 3"]).text_left_as_artifact is None
+
+
+def test_checks_on_an_untagged_pdf(tmp_path):
+    a, b = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    make_pdf(a, [[(700, "Same text", 12)]])
+    make_pdf(b, [[(700, "Other text", 12)]])
+    assert structure_counts(a) == {} and structure_tree(a) == []
+    assert tagged_text_by_page(a) == [""] and tagged_text_ratio(a) == 0.0
+    assert fidelity(a, a).problems == []
+    problems = fidelity(a, b).problems
+    assert any("pixel diff" in p for p in problems)
+    assert any("characters changed" in p for p in problems)
+
+
+# --- end to end ------------------------------------------------------------------------------
+
+
+def _writer_available() -> bool:
+    try:
+        classpath()
+    except WriterNotFound:
+        return False
+    return shutil.which("java") is not None
+
+
+@pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
+def test_cli_export_end_to_end(tmp_path, capsys):
+    src = tmp_path / "doc.pdf"
+    make_pdf(
+        src,
+        [
+            [
+                (700, "Annual Report", 20),
+                (660, "This paragraph explains the purpose of the report.", 11),
+            ]
+        ],
+    )
+    reviewed = {
+        "source": str(src),
+        "title": "Annual Report",
+        "lang": "en-US",
+        "elements": [
+            {
+                "type": "H",
+                "level": 1,
+                "page": 1,
+                "bbox": [70, 695, 260, 718],
+                "text": "Annual Report",
+            },
+            {
+                "type": "P",
+                "page": 1,
+                "bbox": [70, 655, 400, 672],
+                "text": "This paragraph explains the purpose of the report.",
+            },
+        ],
+        "artifacts": [],
+    }
+    rpath, out = tmp_path / "reviewed.json", tmp_path / "out.pdf"
+    rpath.write_text(json.dumps(reviewed), encoding="utf-8")
+
+    code = cli(["export", str(rpath), "-o", str(out), "--workdir", str(tmp_path / "w")])
+
+    assert code == 0, capsys.readouterr()
+    counts = structure_counts(out)
+    assert counts.get("H1") == 1 and counts.get("P") == 1
+    tree = "\n".join(structure_tree(out))
+    assert "H1  | Annual Report" in tree
+    assert "P  | This paragraph explains the purpose of the report." in tree
+    assert tagged_text_ratio(out) == 1.0
+    assert fidelity(src, out).problems == []
+    with pikepdf.open(out) as pdf:
+        assert str(pdf.docinfo.Title) == "Annual Report"

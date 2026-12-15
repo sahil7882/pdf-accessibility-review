@@ -1,0 +1,41 @@
+# Fast quality gate on every push and pull request: lint, unit tests, Java writer build + self-test.
+# The full pipeline stage (Docling models, veraPDF, sample PDFs) runs locally:
+#   cd backend && uv run python ../scripts/quality_gate.py
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "24"
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install Python dependencies
+        working-directory: backend
+        run: uv sync --locked
+
+      - name: Fetch pinned tools (checksum verified)
+        working-directory: backend
+        run: uv run python ../scripts/fetch_tools.py
+
+      - name: Quality gate (without the pipeline stage)
+        working-directory: backend
+        run: uv run python ../scripts/quality_gate.py --skip-pipeline
