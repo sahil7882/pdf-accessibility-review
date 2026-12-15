@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { furnitureGroups, notesFor, pageRanges, summary } from "./review";
+import type { Artifact, Element } from "./types";
+import { pageSlice } from "./components/Pager";
+
+const box: [number, number, number, number] = [0, 0, 10, 10];
+const h = (level: number): Element => ({ type: "H", level, page: 1, bbox: box, text: `H${level}` });
+
+describe("summary", () => {
+  it("describes lists, tables and figures, which carry no text of their own", () => {
+    expect(summary({ type: "L", page: 1, bbox: box, items: [{ bbox: box, text: "First" }, { bbox: box, text: "Second" }] })).toBe(
+      "2 items: First",
+    );
+    const cell = (col: number, text: string, header: "column" | null) => ({
+      row: 0, col, row_span: 1, col_span: 1, bbox: null, header, text,
+    });
+    expect(
+      summary({ type: "Table", page: 1, bbox: box, rows: 12, cols: 2, cells: [cell(0, "Week", "column"), cell(1, "Topic", "column")] }),
+    ).toBe("12×2: Week | Topic");
+    expect(summary({ type: "Table", page: 1, bbox: box, rows: 3, cols: 3, cells: [] })).toBe("3×3, no header cells");
+    expect(summary({ type: "Figure", page: 1, bbox: box })).toBe("(no alt text)");
+    expect(summary({ type: "Figure", page: 1, bbox: box, alt: " Bar chart " })).toBe("Bar chart");
+  });
+});
+
+describe("notesFor", () => {
+  it("flags a figure without alt text and a table without headers as decisions", () => {
+    const [fig, table] = notesFor([
+      { type: "Figure", page: 1, bbox: box },
+      { type: "Table", page: 1, bbox: box, cells: [] },
+    ]);
+    expect(fig.map((n) => [n.code, n.level])).toEqual([["figure-no-alt", "decide"]]);
+    expect(table.map((n) => n.code)).toEqual(["table-no-headers"]);
+  });
+
+  it("notes skipped heading levels and a second H1", () => {
+    const notes = notesFor([h(1), h(3), h(2), h(1)]);
+    expect(notes.map((n) => n.map((x) => x.code))).toEqual([[], ["heading-skip"], [], ["heading-another-h1"]]);
+  });
+
+  it("keeps the pipeline's flags and does not duplicate them", () => {
+    const flag = { code: "figure-no-alt", level: "decide" as const, message: "from the pipeline" };
+    const [notes] = notesFor([{ type: "Figure", page: 1, bbox: box, review: [flag] }]);
+    expect(notes).toEqual([flag]);
+  });
+});
+
+describe("furnitureGroups", () => {
+  it("groups repeated headers and footers and lists flagged groups first", () => {
+    const a = (page: number, text: string, extra: Partial<Artifact> = {}): Artifact => ({
+      kind: "page_footer", page, bbox: box, text, ...extra,
+    });
+    const groups = furnitureGroups([
+      a(1, "Page 1"),
+      a(1, "Notice", { group: "g1", review: [{ code: "furniture-has-content", level: "decide", message: "m" }] }),
+      a(2, "Notice", { group: "g1" }),
+    ]);
+    expect(groups.map((g) => [g.text, g.pages, g.indexes])).toEqual([
+      ["Notice", [1, 2], [1, 2]],
+      ["Page 1", [1], [0]],
+    ]);
+    expect(groups[0].kind).toBe("footer");
+  });
+});
+
+describe("pageRanges", () => {
+  it("collapses runs and drops duplicates", () => {
+    expect(pageRanges([7, 1, 2, 3, 4, 9, 4])).toBe("1–4, 7, 9");
+    expect(pageRanges([5])).toBe("5");
+  });
+});
+
+describe("notesFor cache", () => {
+  it("returns the same notes for the same element list", () => {
+    const elements = [{ type: "Figure", page: 1, bbox: [0, 0, 1, 1] }] as never[];
+    expect(notesFor(elements)).toBe(notesFor(elements));
+  });
+});
+
+describe("pageSlice", () => {
+  it("clamps the page and gives the slice bounds", () => {
+    expect(pageSlice(250, 100, 0)).toEqual({ pages: 3, current: 0, start: 0, end: 100 });
+    expect(pageSlice(250, 100, 2)).toEqual({ pages: 3, current: 2, start: 200, end: 250 });
+    expect(pageSlice(250, 100, 9)).toEqual({ pages: 3, current: 2, start: 200, end: 250 });
+    expect(pageSlice(0, 100, 0)).toEqual({ pages: 1, current: 0, start: 0, end: 0 });
+  });
+});

@@ -1,0 +1,654 @@
+{
+  "source": "syllabus_embedded_untagged.pdf",
+  "title": "History 210: The Modern World",
+  "lang": "en-US",
+  "edits": [],
+  "elements": [
+    {
+      "type": "H",
+      "page": 1,
+      "bbox": [
+        172.99,
+        692.28,
+        439.01,
+        708.88
+      ],
+      "text": "History 210: The Modern World",
+      "level": 1
+    },
+    {
+      "type": "H",
+      "page": 1,
+      "bbox": [
+        78.0,
+        664.28,
+        225.07,
+        680.88
+      ],
+      "text": "Course Overview",
+      "level": 1
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        633.93,
+        519.38,
+        655.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        609.93,
+        519.89,
+        631.16
+      ],
+      "text": "Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "H",
+      "page": 1,
+      "bbox": [
+        78.0,
+        581.1,
+        209.47,
+        594.02
+      ],
+      "text": "Learning Outcomes",
+      "level": 2
+    },
+    {
+      "type": "L",
+      "page": 1,
+      "bbox": [
+        78.0,
+        525.93,
+        317.58,
+        571.16
+      ],
+      "items": [
+        {
+          "bbox": [
+            78.0,
+            561.93,
+            311.43,
+            571.16
+          ],
+          "text": "Analyse primary sources in their historical context."
+        },
+        {
+          "bbox": [
+            78.0,
+            543.93,
+            317.58,
+            553.16
+          ],
+          "text": "Write a sustained argument supported by evidence."
+        },
+        {
+          "bbox": [
+            78.0,
+            525.93,
+            297.0,
+            535.16
+          ],
+          "text": "Compare interpretations by different historians."
+        }
+      ]
+    },
+    {
+      "type": "H",
+      "page": 1,
+      "bbox": [
+        78.0,
+        504.28,
+        147.0,
+        520.88
+      ],
+      "text": "Grading",
+      "level": 1
+    },
+    {
+      "type": "Table",
+      "page": 1,
+      "bbox": [
+        132.5,
+        407.72,
+        479.33,
+        499.13
+      ],
+      "text": "",
+      "rows": 5,
+      "cols": 3,
+      "cells": [
+        {
+          "row": 0,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            132.5,
+            474.16,
+            250.07,
+            499.13
+          ],
+          "header": "column",
+          "text": "Component",
+          "bold": 1.0
+        },
+        {
+          "row": 0,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            250.07,
+            474.16,
+            350.26,
+            499.13
+          ],
+          "header": "column",
+          "text": "Weight",
+          "bold": 1.0
+        },
+        {
+          "row": 0,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            350.26,
+            474.16,
+            479.33,
+            499.13
+          ],
+          "header": "column",
+          "text": "Due",
+          "bold": 1.0
+        },
+        {
+          "row": 1,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            132.5,
+            456.16,
+            250.07,
+            474.16
+          ],
+          "header": null,
+          "text": "Essays",
+          "bold": 0.0
+        },
+        {
+          "row": 1,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            250.07,
+            456.16,
+            350.26,
+            474.16
+          ],
+          "header": null,
+          "text": "20%",
+          "bold": 0.0
+        },
+        {
+          "row": 1,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            350.26,
+            456.16,
+            479.33,
+            474.16
+          ],
+          "header": null,
+          "text": "Weeks 4, 8",
+          "bold": 0.0
+        },
+        {
+          "row": 2,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            132.5,
+            438.16,
+            250.07,
+            456.16
+          ],
+          "header": null,
+          "text": "Midterm exam",
+          "bold": 0.0
+        },
+        {
+          "row": 2,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            250.07,
+            438.16,
+            350.26,
+            456.16
+          ],
+          "header": null,
+          "text": "25%",
+          "bold": 0.0
+        },
+        {
+          "row": 2,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            350.26,
+            438.16,
+            479.33,
+            456.16
+          ],
+          "header": null,
+          "text": "Week 7",
+          "bold": 0.0
+        },
+        {
+          "row": 3,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            132.5,
+            420.16,
+            250.07,
+            438.16
+          ],
+          "header": null,
+          "text": "Final exam",
+          "bold": 0.0
+        },
+        {
+          "row": 3,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            250.07,
+            420.16,
+            350.26,
+            438.16
+          ],
+          "header": null,
+          "text": "30%",
+          "bold": 0.0
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            350.26,
+            420.16,
+            479.33,
+            438.16
+          ],
+          "header": null,
+          "text": "Week 15",
+          "bold": 0.0
+        },
+        {
+          "row": 4,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            132.5,
+            407.72,
+            250.07,
+            420.16
+          ],
+          "header": null,
+          "text": "Participation",
+          "bold": 0.0
+        },
+        {
+          "row": 4,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            250.07,
+            407.72,
+            350.26,
+            420.16
+          ],
+          "header": null,
+          "text": "25%",
+          "bold": 0.0
+        },
+        {
+          "row": 4,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            350.26,
+            407.72,
+            479.33,
+            420.16
+          ],
+          "header": null,
+          "text": "Weekly",
+          "bold": 0.0
+        }
+      ]
+    },
+    {
+      "type": "Figure",
+      "page": 1,
+      "bbox": [
+        76.87,
+        235.69,
+        378.42,
+        397.25
+      ],
+      "text": ""
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        78.0,
+        692.28,
+        225.06,
+        708.88
+      ],
+      "text": "Weekly Schedule",
+      "level": 1
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        78.0,
+        665.52,
+        119.36,
+        676.59
+      ],
+      "text": "Week 1",
+      "level": 3
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        78.0,
+        575.93,
+        288.68,
+        657.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day. Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        78.0,
+        549.52,
+        119.36,
+        560.59
+      ],
+      "text": "Week 2",
+      "level": 3
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        78.0,
+        459.93,
+        288.68,
+        541.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day. Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        78.0,
+        433.52,
+        119.36,
+        444.59
+      ],
+      "text": "Week 3",
+      "level": 3
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        78.0,
+        343.93,
+        288.68,
+        425.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day. Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        78.0,
+        317.52,
+        119.36,
+        328.59
+      ],
+      "text": "Week 4",
+      "level": 3
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        78.0,
+        227.93,
+        288.68,
+        309.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day. Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        78.0,
+        201.52,
+        119.36,
+        212.59
+      ],
+      "text": "Week 5",
+      "level": 3
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        78.0,
+        111.93,
+        288.68,
+        193.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day. Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        78.0,
+        85.52,
+        119.36,
+        96.59
+      ],
+      "text": "Week 6",
+      "level": 3
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        322.8,
+        629.93,
+        533.48,
+        711.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day. Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        322.8,
+        603.52,
+        364.16,
+        614.59
+      ],
+      "text": "Week 7",
+      "level": 3
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        322.8,
+        513.93,
+        533.48,
+        595.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day. Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        322.8,
+        487.52,
+        364.16,
+        498.59
+      ],
+      "text": "Week 8",
+      "level": 3
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        322.8,
+        397.93,
+        533.48,
+        479.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day. Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        322.8,
+        376.28,
+        390.84,
+        392.88
+      ],
+      "text": "Policies",
+      "level": 1
+    },
+    {
+      "type": "P",
+      "page": 2,
+      "bbox": [
+        322.8,
+        201.93,
+        533.48,
+        367.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day. Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term. Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day. Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    }
+  ],
+  "artifacts": [
+    {
+      "kind": "page_header",
+      "page": 1,
+      "bbox": [
+        72.0,
+        754.34,
+        188.51,
+        761.73
+      ],
+      "text": "HIST 210 - Spring 2027 Syllabus",
+      "group": "hist # - spring # syllabus",
+      "pages": [
+        1,
+        2
+      ]
+    },
+    {
+      "kind": "page_footer",
+      "page": 1,
+      "bbox": [
+        514.64,
+        34.34,
+        540.0,
+        41.73
+      ],
+      "text": "Page 1",
+      "group": "page #",
+      "pages": [
+        1,
+        2
+      ]
+    },
+    {
+      "kind": "page_header",
+      "page": 2,
+      "bbox": [
+        72.0,
+        754.34,
+        188.51,
+        761.73
+      ],
+      "text": "HIST 210 - Spring 2027 Syllabus",
+      "group": "hist # - spring # syllabus",
+      "pages": [
+        1,
+        2
+      ]
+    },
+    {
+      "kind": "page_footer",
+      "page": 2,
+      "bbox": [
+        514.64,
+        34.34,
+        540.0,
+        41.73
+      ],
+      "text": "Page 2",
+      "group": "page #",
+      "pages": [
+        1,
+        2
+      ]
+    }
+  ],
+  "dropped": []
+}

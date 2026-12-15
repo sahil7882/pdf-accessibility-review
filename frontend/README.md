@@ -35,6 +35,14 @@ pnpm exec playwright install chromium   # once
 pnpm e2e          # Playwright on the production build with a mocked API, axe, keyboard, 300 boxes
 ```
 
+`pnpm screens` saves a screenshot of every UI state (documents, review, export, narrow screen) to
+`screenshots/` (gitignored), from a mocked API and the public samples in `spikes/samples/`. Use it
+to review visual changes.
+
+Fonts (Archivo Black, Instrument Serif, Plus Jakarta Sans, JetBrains Mono; OFL-1.1) are bundled
+from `@fontsource` as files, never inlined as `data:` URIs, because the CSP allows fonts only
+from the app's own origin.
+
 The end-to-end tests attach the server's real Content-Security-Policy (read from
 `backend/src/pdfua_remediator/server/app.py`) and fail on any CSP violation.
 

@@ -1,0 +1,386 @@
+// One screenshot per UI state, written to screenshots/NN-name.png. Run: pnpm screens
+// The data are the public synthetic samples (spikes/samples) with the structure the pipeline
+// proposed for them (tests/fixtures/samples), served by a mocked API.
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { test, type Page } from "@playwright/test";
+import type { DocumentInfo, ExportResult, Reviewed } from "../src/types";
+
+const repo = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
+const SAMPLES = {
+  schedule: {
+    id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    name: "schedule_embedded_untagged.pdf",
+    pages: 3,
+  },
+  syllabus: {
+    id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    name: "syllabus_embedded_untagged.pdf",
+    pages: 2,
+  },
+} as const;
+type Sample = keyof typeof SAMPLES;
+const pdf = (s: Sample) => readFileSync(repo(`spikes/samples/${SAMPLES[s].name}`));
+const reviewed = (s: Sample) =>
+  JSON.parse(
+    readFileSync(
+      repo(`frontend/tests/fixtures/samples/${SAMPLES[s].name.replace(".pdf", ".reviewed.json")}`),
+      "utf-8",
+    ),
+  ) as Reviewed;
+
+function info(s: Sample, overrides: Partial<DocumentInfo> = {}): DocumentInfo {
+  const { id, name, pages } = SAMPLES[s];
+  return {
+    id,
+    name,
+    pages,
+    status: "ready",
+    error: null,
+    export_status: "none",
+    export_result: null,
+    created: 0,
+    updated: 0,
+    ...overrides,
+  };
+}
+
+interface Mock {
+  list?: DocumentInfo[];
+  delay?: number; // ms before document requests answer
+  getFails?: boolean;
+  saveFails?: boolean;
+  exportAs?: Partial<DocumentInfo>; // what POST export returns
+}
+
+async function mockApi(page: Page, mock: Mock = {}) {
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname.replace(/^.*\/api\//, "");
+    const method = route.request().method();
+    if (path === "documents" && method === "GET")
+      return route.fulfill({ json: mock.list ?? [info("schedule"), info("syllabus")] });
+    if (path.endsWith("/events")) return route.fulfill({ status: 204 });
+    const m = /^documents\/([0-9a-f]{32})(\/.*)?$/.exec(path);
+    const sample = (Object.keys(SAMPLES) as Sample[]).find((k) => SAMPLES[k].id === m?.[1]);
+    if (!m || !sample) return route.fulfill({ status: 404, json: { detail: "not found" } });
+    if (mock.delay) await new Promise((r) => setTimeout(r, mock.delay));
+    const rest = m[2] ?? "";
+    if (mock.getFails && rest === "")
+      return route.fulfill({ status: 500, json: { detail: "the document store could not be read" } });
+    if (rest === "") return route.fulfill({ json: info(sample) });
+    if (rest === "/original.pdf") return route.fulfill({ body: pdf(sample), contentType: "application/pdf" });
+    if (rest === "/reviewed" && method === "GET") return route.fulfill({ json: reviewed(sample) });
+    if (rest === "/reviewed" && method === "PUT")
+      return mock.saveFails
+        ? route.fulfill({ status: 422, json: { detail: { problems: ["element 3: bbox outside the page"] } } })
+        : route.fulfill({ json: { saved: true } });
+    if (rest === "/export" && method === "POST")
+      return route.fulfill({ status: 202, json: info(sample, mock.exportAs ?? { export_status: "exporting" }) });
+    return route.fulfill({ status: 404, json: { detail: "not mocked" } });
+  });
+}
+
+async function shot(page: Page, name: string) {
+  await page.waitForTimeout(300); // let pdf.js paint and transitions settle
+  // The workbench fills the window and scrolls inside its panes; the documents screen scrolls.
+  const fullPage = !page.url().includes("#/doc/");
+  await page.screenshot({ path: `screenshots/${name}.png`, fullPage });
+}
+
+async function openReview(page: Page, s: Sample = "schedule") {
+  await page.goto(`/#/doc/${SAMPLES[s].id}`);
+  await page.locator("svg.overlay rect.box").first().waitFor();
+}
+
+const box = (page: Page, n: number) =>
+  page.getByRole("button", { name: new RegExp(`^#${n} [A-Za-z0-9]+, reading order ${n}\\b`) });
+
+// --- Documents screen ---------------------------------------------------------------------------
+
+test("01 documents, empty", async ({ page }) => {
+  await mockApi(page, { list: [] });
+  await page.goto("/");
+  await page.getByText("No documents yet").waitFor();
+  await shot(page, "01-documents-empty");
+});
+
+test("02 documents, every status", async ({ page }) => {
+  await mockApi(page, {
+    list: [
+      info("schedule", { id: "c".repeat(32), name: "annual-report-2026.pdf", pages: null, status: "queued" }),
+      info("schedule", { id: "d".repeat(32), name: "board-minutes-march.pdf", pages: 12, status: "detecting" }),
+      info("schedule", { id: "e".repeat(32), name: "campus-map.pdf", pages: 1, status: "fonts" }),
+      info("schedule", {
+        id: "f".repeat(32),
+        name: "scanned-letter.pdf",
+        pages: 2,
+        status: "failed",
+        error: "detecting: ValueError: page 1 has no text layer (scanned pages are not supported yet)",
+      }),
+      info("schedule"),
+      info("syllabus", {
+        export_status: "exported",
+        export_result: { machine_checks_passed: true },
+      }),
+    ],
+  });
+  await page.goto("/");
+  await page.getByRole("list", { name: "Documents" }).waitFor();
+  await shot(page, "02-documents-statuses");
+});
+
+test("03 documents, upload without a file", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Upload and detect" }).click();
+  await page.getByText("Choose a PDF file first.").waitFor();
+  await shot(page, "03-documents-upload-no-file");
+});
+
+// --- Review screen: loading and errors ----------------------------------------------------------
+
+test("04 review, loading", async ({ page }) => {
+  await mockApi(page, { delay: 60_000 });
+  await page.goto(`/#/doc/${SAMPLES.schedule.id}`);
+  await page.getByText("Loading the document").waitFor();
+  await shot(page, "04-review-loading");
+});
+
+test("05 review, load error", async ({ page }) => {
+  await mockApi(page, { getFails: true });
+  await page.goto(`/#/doc/${SAMPLES.schedule.id}`);
+  await page.getByText("Could not open the document").waitFor();
+  await shot(page, "05-review-load-error");
+});
+
+// --- Review screen: browsing and selecting ------------------------------------------------------
+
+test("06 review, first view", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await shot(page, "06-review-initial");
+});
+
+test("07 review, heading selected", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await box(page, 2).click();
+  await shot(page, "07-review-heading-selected");
+});
+
+test("08 review, paragraph selected", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await box(page, 5).click();
+  await shot(page, "08-review-paragraph-selected");
+});
+
+test("09 review, list selected", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await box(page, 22).click();
+  await shot(page, "09-review-list-selected");
+});
+
+test("10 review, flagged table on page 2", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: "Next page" }).click();
+  await box(page, 25).click();
+  await shot(page, "10-review-table-selected-page2");
+});
+
+test("11 review, figure without alt text", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page, "syllabus");
+  await box(page, 9).click();
+  await shot(page, "11-review-figure-no-alt");
+});
+
+test("12 review, two-column page", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page, "syllabus");
+  await page.getByRole("button", { name: "Next page" }).click();
+  await page.getByRole("heading", { name: "Page 2 of 2" }).waitFor();
+  await shot(page, "12-review-two-columns");
+});
+
+test("13 review, keyboard focus on a box", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await box(page, 1).focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await shot(page, "13-review-box-keyboard-focus");
+});
+
+test("14 review, zoom 150%", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "150%" }).click();
+  await shot(page, "14-review-zoom-150");
+});
+
+// --- Review screen: editing ---------------------------------------------------------------------
+
+test("15 review, unsaved edit", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await box(page, 2).click();
+  await page.getByRole("button", { name: "H2, heading level 2" }).click();
+  await shot(page, "15-review-unsaved-edit");
+});
+
+test("16 review, saved", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await box(page, 2).click();
+  await page.getByRole("button", { name: "H2, heading level 2" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByText("Review saved.").waitFor();
+  await shot(page, "16-review-saved");
+});
+
+test("17 review, save failed", async ({ page }) => {
+  await mockApi(page, { saveFails: true });
+  await openReview(page);
+  await box(page, 2).click();
+  await page.getByRole("button", { name: "H2, heading level 2" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByText("Could not save").waitFor();
+  await shot(page, "17-review-save-failed");
+});
+
+test("18 review, reordering with the keyboard", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: /^3 P / }).focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await shot(page, "18-review-reorder-in-progress");
+});
+
+test("19 review, furniture promoted", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: /^Promote to content: Students who need/ }).first().click();
+  await shot(page, "19-review-furniture-promoted");
+});
+
+// --- Review screen: export ----------------------------------------------------------------------
+
+async function exportWith(page: Page, name: string, exportAs: Partial<DocumentInfo>) {
+  await mockApi(page, { exportAs });
+  await openReview(page);
+  await page.getByRole("button", { name: "Export tagged PDF" }).click();
+  await shot(page, name);
+}
+
+test("20 export running", async ({ page }) => {
+  await exportWith(page, "20-export-running", { export_status: "exporting" });
+});
+
+test("21 export, machine checks passed", async ({ page }) => {
+  const r: ExportResult = {
+    machine_checks_passed: true,
+    ua1_failed: {},
+    writer_warnings: [],
+    merged: ["List on pages 1-2", "Table on pages 2-3 (1 repeated header row)"],
+  };
+  await exportWith(page, "21-export-passed", { export_status: "exported", export_result: r });
+});
+
+test("22 export, failed rules and warnings", async ({ page }) => {
+  const r: ExportResult = {
+    machine_checks_passed: false,
+    ua1_failed: {
+      "7.21.4.1-1":
+        "The font programs for all fonts used for rendering within a conforming file shall be embedded within that file, as defined in ISO 32000-1:2008, 9.9",
+      "7.3-1": "Figure tags shall include an alternative representation or replacement text",
+    },
+    writer_warnings: [
+      "element 14 (P, page 1): no text found inside its box; left as Artifact",
+      "table 25: 2 cells overlap a spanned cell; kept the first",
+    ],
+    merged: ["Table on pages 2-3 (1 repeated header row)"],
+  };
+  await exportWith(page, "22-export-failed-rules", { export_status: "exported", export_result: r });
+});
+
+test("23 export, error", async ({ page }) => {
+  await exportWith(page, "23-export-error", {
+    export_status: "export_failed",
+    export_result: { error: "writer: exited with code 1 (java.lang.OutOfMemoryError)" },
+  });
+});
+
+// --- Workbench tools ---------------------------------------------------------------------------
+
+test("25 review, needs-review filter", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page, "syllabus");
+  await page.getByRole("button", { name: /^Needs review/ }).click();
+  await shot(page, "25-review-needs-review-filter");
+});
+
+test("26 review, keyboard help open", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: "Keyboard help" }).click();
+  await shot(page, "26-review-keyboard-help");
+});
+
+test("27 review, boxes hidden", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await page.getByRole("switch", { name: "Boxes" }).click();
+  await shot(page, "27-review-boxes-hidden");
+});
+
+test("28 documents, table layout", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Table" }).click();
+  await shot(page, "28-documents-table-layout");
+});
+
+test("29 documents, delete confirmation", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Delete syllabus_embedded_untagged.pdf" }).click();
+  await shot(page, "29-documents-delete-confirm");
+});
+
+test("30 review, narrow window, inspector tab", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await mockApi(page);
+  await openReview(page, "syllabus");
+  await page.getByRole("button", { name: "Inspector" }).click();
+  await shot(page, "30-review-narrow-inspector-tab");
+});
+
+// --- Narrow window ------------------------------------------------------------------------------
+
+test("24 review, narrow window", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await mockApi(page);
+  await openReview(page);
+  await box(page, 2).click();
+  await shot(page, "24-review-narrow");
+});
+
+test("31 documents, paged library", async ({ page }) => {
+  const list = Array.from({ length: 15 }, (_, i) =>
+    info(i % 2 ? "syllabus" : "schedule", {
+      id: (i + 10).toString(16).padStart(2, "0").repeat(16),
+      name: `course-handout-${String(i + 1).padStart(2, "0")}.pdf`,
+    }),
+  );
+  await mockApi(page, { list });
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Document list pages" }).getByRole("button", { name: "Show next items" }).click();
+  await shot(page, "31-documents-paged");
+});
+

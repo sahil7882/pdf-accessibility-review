@@ -12,7 +12,13 @@ export default defineConfig({
   plugins: [react()],
   base: "./",
   // pdf.js is most of the bundle; the UI is served locally, so one chunk is fine.
-  build: { outDir: "dist", sourcemap: true, chunkSizeWarningLimit: 1500 },
+  build: {
+    outDir: "dist",
+    sourcemap: true,
+    chunkSizeWarningLimit: 1500,
+    // Small fonts would be inlined as data: URIs, which the server's CSP (font-src 'self') blocks.
+    assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),
+  },
   server: {
     proxy: {
       "/api": {
