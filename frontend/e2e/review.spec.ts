@@ -1,0 +1,206 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { DocumentInfo, Element, Reviewed } from "../src/types";
+
+const fixture = (name: string) =>
+  fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
+const PDF = readFileSync(fixture("layout.pdf"));
+const REVIEWED = JSON.parse(readFileSync(fixture("layout.reviewed.json"), "utf-8")) as Reviewed;
+const ID = "0123456789abcdef0123456789abcdef";
+
+/** The server's Content-Security-Policy, read from app.py so the UI is tested under the real one. */
+const CSP = (() => {
+  const source = readFileSync(
+    fileURLToPath(new URL("../../backend/src/pdfua_remediator/server/app.py", import.meta.url)),
+    "utf-8",
+  );
+  const block = /^CSP = \(\r?\n([\s\S]*?)\r?\n\)/m.exec(source)?.[1];
+  if (!block) throw new Error("CSP not found in app.py");
+  return [...block.matchAll(/"([^"]*)"/g)].map((m) => m[1]).join("");
+})();
+
+function info(overrides: Partial<DocumentInfo> = {}): DocumentInfo {
+  return {
+    id: ID,
+    name: "layout.pdf",
+    pages: 3,
+    status: "ready",
+    error: null,
+    export_status: "none",
+    export_result: null,
+    created: 0,
+    updated: 0,
+    ...overrides,
+  };
+}
+
+/** A fake of the local API. Returns the bodies of saved reviews, newest last. */
+async function mockApi(page: Page, reviewed: Reviewed = REVIEWED): Promise<Reviewed[]> {
+  const saved: Reviewed[] = [];
+  await page.route(
+    (url) => url.pathname === "/" || url.pathname === "/index.html",
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), "content-security-policy": CSP },
+      });
+    },
+  );
+  page.on("console", (m) => {
+    if (/Content.Security.Policy|Refused to/i.test(m.text())) cspErrors.push(m.text());
+  });
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace(/^.*\/api\//, "");
+    const method = route.request().method();
+    if (path === "documents") return route.fulfill({ json: [info()] });
+    if (path === `documents/${ID}`) return route.fulfill({ json: info() });
+    if (path === `documents/${ID}/original.pdf`)
+      return route.fulfill({ body: PDF, contentType: "application/pdf" });
+    if (path === `documents/${ID}/reviewed` && method === "GET")
+      return route.fulfill({ json: reviewed });
+    if (path === `documents/${ID}/reviewed` && method === "PUT") {
+      saved.push(route.request().postDataJSON() as Reviewed);
+      return route.fulfill({ json: { saved: true } });
+    }
+    if (path === `documents/${ID}/export` && method === "POST")
+      return route.fulfill({
+        status: 202,
+        json: info({
+          export_status: "exported",
+          export_result: { machine_checks_passed: true, ua1_failed: {}, writer_warnings: [], merged: [] },
+        }),
+      });
+    return route.fulfill({ status: 404, json: { detail: "not mocked" } });
+  });
+  return saved;
+}
+
+const cspErrors: string[] = [];
+test.beforeEach(() => {
+  cspErrors.length = 0;
+});
+test.afterEach(() => {
+  expect(cspErrors, "the page broke the server's CSP").toEqual([]);
+});
+
+test("the CSP under test is the server's", () => {
+  expect(CSP).toContain("script-src 'self' 'wasm-unsafe-eval'");
+  expect(CSP).toContain("frame-ancestors 'none'");
+});
+
+async function expectNoAxeViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  const summary = results.violations.map(
+    (v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(", ")})`,
+  );
+  expect(summary).toEqual([]);
+}
+
+async function openReview(page: Page) {
+  await page.goto(`/#/doc/${ID}`);
+  await expect(page.getByRole("heading", { name: "Page 1 of 3" })).toBeVisible();
+  await expect(page.locator("svg.overlay rect.box").first()).toBeVisible();
+}
+
+test("document list: links to a ready document and has no axe violations", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "layout.pdf" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Ready to review" })).toBeVisible();
+  await expectNoAxeViolations(page);
+});
+
+test("review screen has no axe violations", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await expectNoAxeViolations(page);
+  // Again with an element selected, so the inspector's form is checked too.
+  await page.getByRole("button", { name: /^#1 H1, reading order 1/ }).click();
+  await expect(page.getByLabel("Tag")).toBeVisible();
+  await expectNoAxeViolations(page);
+});
+
+test("overlay boxes are keyboard operable and drive the inspector", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  const first = page.getByRole("button", { name: /^#1 H1, reading order 1/ });
+  await first.focus();
+  await page.keyboard.press("ArrowDown");
+  const second = page.getByRole("button", { name: /^#2 P, reading order 2/ });
+  await expect(second).toBeFocused();
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: /Element #2 P/ })).toBeVisible();
+});
+
+test("retag, undo and save send the edited contract", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: /^#2 P, reading order 2/ }).click();
+  await page.getByLabel("Tag").selectOption("H2");
+  await expect(page.getByRole("button", { name: "Undo: #2 P retagged as H2" })).toBeEnabled();
+  await page.getByRole("button", { name: "Undo: #2 P retagged as H2" }).click();
+  await expect(page.getByRole("button", { name: "Redo: #2 P retagged as H2" })).toBeEnabled();
+  await page.getByRole("button", { name: "Redo: #2 P retagged as H2" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  expect(saved).toHaveLength(1);
+  expect(saved[0].elements[1]).toMatchObject({ type: "H", level: 2 });
+  expect(saved[0].edits).toEqual(["#2 P retagged as H2"]);
+});
+
+test("reading order can be changed with the keyboard alone", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  const row = page.getByRole("button", { name: /^1 H1 An ordinary page/ });
+  await row.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: /^2 H1 An ordinary page/ })).toBeVisible();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0].elements.map((e) => e.text)).toEqual([
+    REVIEWED.elements[1].text,
+    REVIEWED.elements[0].text,
+    ...REVIEWED.elements.slice(2).map((e) => e.text),
+  ]);
+  expect(saved[0].edits).toEqual(["reading order: #1 H1 moved to position 2"]);
+});
+
+test("export reports machine checks without claiming accessibility", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: "Export tagged PDF" }).click();
+  await expect(page.getByText("Machine checks passed")).toBeVisible();
+  await expect(page.getByText(/A person must still confirm/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download tagged PDF" })).toBeVisible();
+});
+
+test("300 boxes on one page render and stay responsive", async ({ page }) => {
+  const many: Element[] = Array.from({ length: 300 }, (_, i) => {
+    const col = i % 10;
+    const row = Math.floor(i / 10);
+    const x = 40 + col * 54;
+    const y = 740 - row * 23;
+    return { type: "P", page: 1, bbox: [x, y - 18, x + 50, y], text: `Cell ${i + 1}` };
+  });
+  await mockApi(page, { ...REVIEWED, elements: many, artifacts: [] });
+  const start = Date.now();
+  await openReview(page);
+  await expect(page.locator("svg.overlay rect.box")).toHaveCount(300);
+  const loaded = Date.now() - start;
+  // Selecting the last box re-renders overlay, list and inspector together.
+  const t0 = Date.now();
+  await page.getByRole("button", { name: /^#300 P, reading order 300/ }).click();
+  await expect(page.getByRole("heading", { name: /Element #300 P/ })).toBeVisible();
+  const selectMs = Date.now() - t0;
+  test.info().annotations.push({ type: "timing", description: `load ${loaded} ms, select ${selectMs} ms` });
+  expect(loaded).toBeLessThan(5000);
+  expect(selectMs).toBeLessThan(1000);
+});

@@ -1,0 +1,60 @@
+// The local server's API (backend/src/pdfua_remediator/server/app.py). Same origin: the access
+// cookie the server set when the launch link was opened goes with every request.
+
+import type { DocumentInfo, Reviewed } from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`api/${path}`, { credentials: "same-origin", ...init });
+  if (!r.ok) {
+    let detail = r.statusText;
+    try {
+      const body = await r.json();
+      detail =
+        typeof body.detail === "string"
+          ? body.detail
+          : (body.detail?.problems ?? []).join("; ") || detail;
+    } catch {
+      // not JSON
+    }
+    throw new ApiError(r.status, detail);
+  }
+  return (r.status === 204 ? undefined : await r.json()) as T;
+}
+
+export const api = {
+  list: () => call<DocumentInfo[]>("documents"),
+  get: (id: string) => call<DocumentInfo>(`documents/${id}`),
+  upload: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return call<DocumentInfo>("documents", { method: "POST", body: form });
+  },
+  remove: (id: string) => call<void>(`documents/${id}`, { method: "DELETE" }),
+  reviewed: (id: string) => call<Reviewed>(`documents/${id}/reviewed`),
+  save: (id: string, reviewed: Reviewed) =>
+    call<{ saved: boolean }>(`documents/${id}/reviewed`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reviewed),
+    }),
+  startExport: (id: string) => call<DocumentInfo>(`documents/${id}/export`, { method: "POST" }),
+  originalUrl: (id: string) => `api/documents/${id}/original.pdf`,
+  exportUrl: (id: string) => `api/documents/${id}/export.pdf`,
+
+  /** Status changes until processing and any export are finished. Returns a function that stops. */
+  watch(id: string, onChange: (doc: DocumentInfo) => void): () => void {
+    const source = new EventSource(`api/documents/${id}/events`);
+    source.onmessage = (event) => onChange(JSON.parse(event.data) as DocumentInfo);
+    source.onerror = () => source.close(); // the server ends the stream when there is nothing left
+    return () => source.close();
+  },
+};

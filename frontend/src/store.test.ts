@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { promoteIndex, useReview } from "./store";
+import type { Reviewed } from "./types";
+
+function doc(): Reviewed {
+  return {
+    source: "x.pdf",
+    title: "Report",
+    lang: "en",
+    edits: [],
+    dropped: [],
+    elements: [
+      { type: "H", level: 1, page: 1, bbox: [72, 700, 500, 730], text: "Title" },
+      { type: "P", page: 1, bbox: [72, 500, 500, 690], text: "Intro" },
+      { type: "Figure", page: 1, bbox: [72, 200, 300, 480], alt: "" },
+      { type: "P", page: 2, bbox: [72, 600, 500, 700], text: "More" },
+    ],
+    artifacts: [
+      { kind: "page_header", page: 1, bbox: [72, 750, 500, 770], text: "Running head" },
+      { kind: "page_footer", page: 2, bbox: [72, 20, 500, 40], text: "2" },
+    ],
+  };
+}
+
+const state = () => useReview.getState();
+const types = () => state().reviewed!.elements.map((e) => (e.type === "H" ? `H${e.level}` : e.type));
+
+beforeEach(() => state().load(doc()));
+
+describe("commands", () => {
+  it("retag changes type and level, logs an edit and marks the review dirty", () => {
+    state().retag(1, "H", 2);
+    expect(types()).toEqual(["H1", "H2", "Figure", "P"]);
+    expect(state().reviewed!.edits).toEqual(["#2 P retagged as H2"]);
+    expect(state().dirty).toBe(true);
+  });
+
+  it("retag to P drops the level", () => {
+    state().retag(0, "P");
+    expect(state().reviewed!.elements[0]).not.toHaveProperty("level");
+  });
+
+  it("retag ignores types other than H and P, and no-op changes", () => {
+    state().retag(2, "P");
+    state().retag(0, "H", 1);
+    expect(state().undoStack).toHaveLength(0);
+    expect(state().dirty).toBe(false);
+  });
+
+  it("setAlt only applies to figures", () => {
+    state().setAlt(2, "Bar chart of enrolment by year");
+    state().setAlt(1, "not a figure");
+    expect(state().reviewed!.elements[2].alt).toBe("Bar chart of enrolment by year");
+    expect(state().reviewed!.elements[1].alt).toBeUndefined();
+    expect(state().reviewed!.edits).toEqual(["#3 Figure alt text set"]);
+  });
+
+  it("move reorders and selects the moved element", () => {
+    state().move(3, 0);
+    expect(types()).toEqual(["P", "H1", "P", "Figure"]);
+    expect(state().selected).toBe(0);
+    expect(state().reviewed!.edits).toEqual(["reading order: #4 P moved to position 1"]);
+  });
+
+  it("move rejects out-of-range targets", () => {
+    state().move(0, 9);
+    expect(state().undoStack).toHaveLength(0);
+  });
+
+  it("remove deletes the element and keeps a valid selection", () => {
+    state().select(3);
+    state().remove(3);
+    expect(state().reviewed!.elements).toHaveLength(3);
+    expect(state().selected).toBe(2);
+  });
+
+  it("promote moves an artifact into reading order as a paragraph", () => {
+    state().promote(0); // the page-1 header sits above everything on page 1
+    expect(state().reviewed!.elements[0]).toMatchObject({ type: "P", text: "Running head" });
+    expect(state().reviewed!.artifacts).toHaveLength(1);
+    expect(state().selected).toBe(0);
+  });
+
+  it("title and language changes are logged", () => {
+    state().setTitle("Annual report");
+    state().setLang("en-GB");
+    expect(state().reviewed!.edits).toEqual(['title set to "Annual report"', "language set to en-GB"]);
+  });
+});
+
+describe("undo and redo", () => {
+  it("undo restores the document and the edit log; redo reapplies", () => {
+    state().retag(1, "H", 2);
+    state().move(3, 0);
+    const after = state().reviewed;
+    state().undo();
+    state().undo();
+    expect(state().reviewed).toEqual(doc());
+    state().redo();
+    state().redo();
+    expect(state().reviewed).toEqual(after);
+  });
+
+  it("a new command clears the redo stack", () => {
+    state().retag(1, "H", 2);
+    state().undo();
+    state().setTitle("Other");
+    expect(state().redoStack).toHaveLength(0);
+  });
+
+  it("undo keeps the selection inside the document", () => {
+    state().promote(1);
+    state().select(4);
+    state().undo();
+    expect(state().selected).toBe(3);
+  });
+
+  it("load resets history and dirty state", () => {
+    state().retag(1, "H", 2);
+    state().load(doc());
+    expect(state().undoStack).toHaveLength(0);
+    expect(state().dirty).toBe(false);
+  });
+});
+
+describe("promoteIndex", () => {
+  const els = doc().elements;
+  it("goes before the first element lower on the same page", () => {
+    expect(promoteIndex(els, { kind: "page_header", page: 1, bbox: [0, 600, 10, 695], text: "" })).toBe(1);
+  });
+  it("goes before the first element on a later page", () => {
+    expect(promoteIndex(els, { kind: "page_footer", page: 1, bbox: [0, 10, 10, 30], text: "" })).toBe(3);
+  });
+  it("goes last when nothing follows", () => {
+    expect(promoteIndex(els, { kind: "page_footer", page: 2, bbox: [0, 10, 10, 30], text: "" })).toBe(4);
+  });
+});
