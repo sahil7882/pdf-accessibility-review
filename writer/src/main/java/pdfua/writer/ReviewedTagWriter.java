@@ -401,97 +401,88 @@ public final class ReviewedTagWriter {
      * cell and is reported, so no table text silently becomes an Artifact.
      */
     private IObject buildTable(JsonNode e, int page, BoundingBox box, PagePool pool, int index) {
-        int nRows = e.path("rows").asInt();
-        int nCols = e.path("cols").asInt();
         boolean continues = e.path("continues").asBoolean(false);
-        int repeat = continues ? e.path("repeat_header_rows").asInt(0) : 0;
-        if (repeat >= nRows) {
-            report.add("WARNING #" + index + " Table: repeat_header_rows " + repeat + " leaves no rows, ignored");
-            repeat = 0;
+        List<JsonNode> nodes = new ArrayList<>();
+        List<TableGrid.Cell> specs = new ArrayList<>();
+        for (JsonNode c : e.get("cells")) {
+            nodes.add(c);
+            specs.add(new TableGrid.Cell(c.get("row").asInt(), c.get("col").asInt(),
+                c.path("row_span").asInt(1), c.path("col_span").asInt(1)));
         }
-        nRows -= repeat;
-        if (nRows < 1 || nCols < 1) {
-            report.add("WARNING #" + index + " Table: invalid grid " + nRows + "x" + nCols + ", skipped");
+        TableGrid grid = TableGrid.plan(e.path("rows").asInt(), e.path("cols").asInt(),
+            continues ? e.path("repeat_header_rows").asInt(0) : 0, specs);
+        for (TableGrid.Message m : grid.messages) {
+            report.add((m.warning() ? "WARNING #" : "#") + index + " Table: " + m.text());
+        }
+        if (!grid.valid) {
             return null;
         }
+        int nRows = grid.rows;
+        int nCols = grid.cols;
+        int repeat = grid.repeat;
         TableBorderRow[] rows = new TableBorderRow[nRows];
         for (int r = 0; r < nRows; r++) {
             rows[r] = new TableBorderRow(r, nCols, nextId++);
         }
+        // Cells claim their text in contract order, as the plan was made: a cell's bbox that overlaps an
+        // earlier cell's gets only what the earlier one left.
         List<TableBorderCell> cells = new ArrayList<>();
+        TableBorderCell[] built = new TableBorderCell[nodes.size()];
         Map<TableBorderCell, List<TextChunk>> cellChunks = new IdentityHashMap<>();
         int repeatedChunks = 0;
-        for (JsonNode c : e.get("cells")) {
-            int r = c.get("row").asInt() - repeat;
-            if (r < 0) {
-                // A header row repeated on this continuation page: the first part's header row
-                // already labels these columns, so its text here is a pagination Artifact.
-                if (c.hasNonNull("bbox")) {
-                    List<TextChunk> repeated = take(pool.texts, bbox(c, page));
-                    pagination.addAll(repeated);
-                    repeatedChunks += repeated.size();
-                }
-                if (r + c.path("row_span").asInt(1) > 0) {
-                    report.add("WARNING #" + index + " Table: cell (" + (r + repeat) + "," + c.get("col").asInt()
-                        + ") spans out of the repeated header rows, dropped with them");
-                }
-                continue;
-            }
-            int col = c.get("col").asInt();
-            int rs = c.path("row_span").asInt(1);
-            int cs = c.path("col_span").asInt(1);
-            if (r < 0 || col < 0 || r + rs > nRows || col + cs > nCols) {
-                report.add("WARNING #" + index + " Table: cell (" + r + "," + col + ") outside the grid, skipped");
-                continue;
-            }
+        for (int i = 0; i < nodes.size(); i++) {
+            JsonNode c = nodes.get(i);
+            TableGrid.Outcome o = grid.outcomes[i];
             BoundingBox cellBox = c.hasNonNull("bbox") ? bbox(c, page) : null;
-            // Overlapping cells would leave an earlier span with fewer slots than it claims, which gives
-            // rows of unequal width (veraPDF 7.2-42). Keep the grid consistent: an overlapping cell
-            // shrinks to its anchor slot, or, if that slot is taken too, its text joins the cell there.
-            if (overlaps(rows, r, col, rs, cs)) {
-                TableBorderCell owner = rows[r].getCells()[col];
-                if (owner != null) {
+            switch (o.fate()) {
+                case REPEATED -> {
+                    // A header row repeated on this continuation page: the first part's header row
+                    // already labels these columns, so its text here is a pagination Artifact.
                     if (cellBox != null) {
-                        cellChunks.get(owner).addAll(take(pool.texts, cellBox));
+                        List<TextChunk> repeated = take(pool.texts, cellBox);
+                        pagination.addAll(repeated);
+                        repeatedChunks += repeated.size();
                     }
-                    report.add("WARNING #" + index + " Table: cell (" + r + "," + col + ") lies on another cell,"
-                        + " merged into it");
-                    continue;
                 }
-                report.add("WARNING #" + index + " Table: cell (" + r + "," + col + ") span " + rs + "x" + cs
-                    + " overlaps another cell, reduced to 1x1");
-                rs = 1;
-                cs = 1;
-            }
-            TableBorderCell cell = new TableBorderCell(r, col, rs, cs, nextId++);
-            String header = c.path("header").asText("");
-            cell.setSemanticType(header.isEmpty() || header.equals("null")
-                ? SemanticType.TABLE_CELL : SemanticType.TABLE_HEADER);
-            if (cellBox != null) {
-                cell.setBoundingBox(cellBox);
-            }
-            for (int rr = r; rr < r + rs; rr++) {
-                for (int cc = col; cc < col + cs; cc++) {
-                    rows[rr].getCells()[cc] = cell;
+                case MERGED -> {
+                    if (cellBox != null) {
+                        cellChunks.get(built[o.owner()]).addAll(take(pool.texts, cellBox));
+                    }
+                }
+                case PLACED -> {
+                    TableBorderCell cell = new TableBorderCell(o.row(), o.col(), o.rowSpan(), o.colSpan(), nextId++);
+                    String header = c.path("header").asText("");
+                    cell.setSemanticType(header.isEmpty() || header.equals("null")
+                        ? SemanticType.TABLE_CELL : SemanticType.TABLE_HEADER);
+                    if (cellBox != null) {
+                        cell.setBoundingBox(cellBox);
+                    }
+                    built[i] = cell;
+                    cells.add(cell);
+                    cellChunks.put(cell, cellBox == null ? new ArrayList<>() : take(pool.texts, cellBox));
+                }
+                case OUTSIDE -> {
+                    // Skipped; its text is picked up below as stray table text.
                 }
             }
-            cells.add(cell);
-            cellChunks.put(cell, cellBox == null ? new ArrayList<>() : take(pool.texts, cellBox));
         }
-        // Grid slots nobody covered get an empty data cell, so every row is complete.
-        int filled = 0;
+        // Every grid slot points at its cell (a spanned cell fills several slots with the same object);
+        // slots nobody covered get an empty data cell, so every row is complete.
         for (int r = 0; r < nRows; r++) {
             for (int c = 0; c < nCols; c++) {
-                if (rows[r].getCells()[c] == null) {
-                    TableBorderCell empty = new TableBorderCell(r, c, 1, 1, nextId++);
-                    empty.setSemanticType(SemanticType.TABLE_CELL);
-                    empty.setBoundingBox(new BoundingBox(page, box.getLeftX(), box.getBottomY(), box.getLeftX(), box.getBottomY()));
-                    empty.setContents(new ArrayList<>());
-                    rows[r].getCells()[c] = empty;
-                    filled++;
+                int owner = grid.slots[r][c];
+                if (owner >= 0) {
+                    rows[r].getCells()[c] = built[owner];
+                    continue;
                 }
+                TableBorderCell empty = new TableBorderCell(r, c, 1, 1, nextId++);
+                empty.setSemanticType(SemanticType.TABLE_CELL);
+                empty.setBoundingBox(new BoundingBox(page, box.getLeftX(), box.getBottomY(), box.getLeftX(), box.getBottomY()));
+                empty.setContents(new ArrayList<>());
+                rows[r].getCells()[c] = empty;
             }
         }
+        int filled = grid.emptySlots();
         if (filled > 0) {
             report.add("#" + index + " Table: " + filled + " empty grid slot(s) filled with empty TD");
         }
@@ -557,17 +548,6 @@ public final class ReviewedTagWriter {
         }
         report.add("#" + index + " Table: " + nRows + "x" + nCols + ", " + cells.size() + " cells, " + headers + " header cells");
         return new TableBorder(box, rows, nRows, nCols);
-    }
-
-    static boolean overlaps(TableBorderRow[] rows, int r, int col, int rs, int cs) {
-        for (int rr = r; rr < r + rs; rr++) {
-            for (int cc = col; cc < col + cs; cc++) {
-                if (rows[rr].getCells()[cc] != null) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /**

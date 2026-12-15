@@ -152,7 +152,9 @@ Rules:
    text is skipped: a note if its text was already claimed by an earlier element (Docling often
    proposes a table and paragraphs over the same text) or if it has no text at all; a WARNING if
    the reviewed element has text but none is on the page in its bbox (a real loss).
-   - **Table** is built from the reviewed grid (`buildTable`): `TableBorderRow[]` whose cell
+   - **Table** is built from the reviewed grid. `TableGrid.plan` decides where each cell goes
+     (pure logic, no engine objects; covered by `WriterSelfTest`), then `buildTable` turns the plan
+     into `TableBorderRow[]` whose cell
      arrays point every grid slot at its `TableBorderCell` (a spanned cell fills several slots
      with the same object; that is how the engine sees spans). Headers use
      `setSemanticType(TABLE_HEADER)`. Each cell claims the chunks in its bbox → one
