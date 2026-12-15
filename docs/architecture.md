@@ -212,10 +212,34 @@ asserts it matches veraPDF on the export exactly. The pikepdf `inventory` only
 describes fonts (type, embedded, subset, standard-14); it lists fonts in resources that are never
 drawn, so never derive problems from it. The UI will show this report on upload.
 
+## Local server (`python -m pdfua_remediator serve`, D8)
+
+`pdfua_remediator/server/`: a FastAPI app bound to **127.0.0.1 only**, on a random free port by
+default, with a fresh token per launch.
+
+- **Access:** the printed link carries the token once (`/?token=…`); the server answers with an
+  HttpOnly, SameSite=Strict cookie and a redirect. API clients may send `Authorization: Bearer`.
+  The `Host` header must be the server's own address (stops DNS rebinding) and an `Origin`
+  header, when present, its own origin. Responses carry a strict Content-Security-Policy and
+  `Cache-Control: no-store`.
+- **Store** (`store.py`): SQLite for status, one folder per document under the per-user data
+  directory (`PDFUA_DATA_DIR` overrides): `original.pdf` (never modified), `blocks.json`,
+  `fonts.json`, `reviewed.json`, `export/`. Deleting a document removes the folder.
+- **Model worker** (`worker.py`): one long-lived *spawned* process runs detect → propose → font
+  report, one document at a time. Docling's models load once (the converter is cached); a crash
+  there doesn't take the API down, and documents left half-processed are queued again at the next
+  start.
+- **Export** runs in one background thread (the writer and veraPDF are separate processes):
+  `export(check=True)`; the result says `machine_checks_passed` — never "compliant" (D5).
+- **Saving a review** (`PUT …/reviewed`) checks the shape (types, pages, boxes) and always resets
+  `source` to the server's own copy of the original: a client can't point the writer at another file.
+- Progress: `GET …/events` streams status changes as server-sent events.
+
+The endpoint list is in `server/app.py`. The review UI (a static build in `frontend/dist`) is
+served from `/` by the same server.
+
 ## Components still to build
 
-- FastAPI server on 127.0.0.1 with a per-launch token; one model worker process; SQLite job
-  state; SSE progress.
 - Review UI: React 19 + TypeScript + Vite; pdfjs-dist renders pages; an **SVG** overlay for
   boxes (accessible, focusable); dnd-kit for keyboard reading-order changes; Zustand + Immer
   patches for undo and the audit log. pnpm, Vitest, Playwright + axe-core.

@@ -79,7 +79,12 @@ uv run python -m pdfua_remediator propose blocks.json IN.pdf -o reviewed.json
 uv run python -m pdfua_remediator export  reviewed.json -o OUT.pdf --check
 uv run python -m pdfua_remediator inspect OUT.pdf --original IN.pdf     # tree with text + fidelity
 uv run python -m pdfua_remediator validate OUT.pdf --flavour ua1
+
+uv run python -m pdfua_remediator serve       # local review server on 127.0.0.1 (prints a private link)
 ```
+
+The server keeps documents in your per-user data folder and never sends them anywhere. The review
+UI it will serve is in progress; until then it offers the API that runs the same pipeline.
 
 The reviewed-document format, the pipeline internals and the design decisions are in
 [`docs/architecture.md`](docs/architecture.md).

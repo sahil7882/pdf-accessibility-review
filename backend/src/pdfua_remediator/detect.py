@@ -19,6 +19,7 @@ This is the "proposal" the reviewer will later correct in the UI.
 from __future__ import annotations
 
 import ctypes
+import functools
 import re
 import time
 from dataclasses import asdict, dataclass, field
@@ -74,7 +75,9 @@ class DetectionResult:
         }
 
 
+@functools.lru_cache(maxsize=4)
 def _converter(ocr: bool, heading_levels: bool) -> DocumentConverter:
+    """Cached: a long-lived process (the server's model worker) loads the models once."""
     opts = PdfPipelineOptions()
     opts.do_ocr = ocr  # born-digital: never replace the real text layer with OCR text
     opts.do_table_structure = True
