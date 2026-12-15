@@ -1,0 +1,345 @@
+"""The local API (D8): documents never leave the machine.
+
+Bound to 127.0.0.1 only. Three checks stop other local processes and web pages (including DNS
+rebinding) from using it:
+  - a per-launch token: the URL printed at start carries it once (/?token=...); the server then
+    sets it as an HttpOnly, SameSite=Strict cookie. API clients may send `Authorization: Bearer`.
+  - the Host header must be this server's own address;
+  - an Origin header, when present, must be this server's own origin.
+
+Endpoints (all under /api, JSON unless noted):
+  GET    /health
+  GET    /documents                       list
+  POST   /documents                       upload a PDF (multipart "file"); processing starts
+  GET    /documents/{id}                  status
+  GET    /documents/{id}/events           status changes (server-sent events)
+  GET    /documents/{id}/original.pdf     the untouched upload
+  GET    /documents/{id}/reviewed         the contract (D3) to review
+  PUT    /documents/{id}/reviewed         save the reviewer's version
+  GET    /documents/{id}/fonts            the font report (D10)
+  POST   /documents/{id}/export           tag + finalize + check, in the background
+  GET    /documents/{id}/export.pdf       the exported PDF
+  DELETE /documents/{id}                  remove the document and all its files
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import secrets
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi import Path as PathParam
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
+from fastapi.staticfiles import StaticFiles
+
+from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
+from pdfua_remediator.server.worker import Worker
+
+COOKIE = "pdfua_token"
+MAX_UPLOAD = 200 * 1024 * 1024
+ELEMENT_TYPES = {"H", "P", "L", "Table", "Figure"}
+DocId = PathParam(pattern=r"^[0-9a-f]{32}$")
+
+# pdf.js renders with a worker from a blob or the same origin; no eval, no third-party sources.
+CSP = (
+    "default-src 'self'; script-src 'self'; worker-src 'self' blob:; img-src 'self' blob: data:; "
+    "style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; "
+    "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+)
+
+PLACEHOLDER = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>PDF/UA Remediator</title></head><body><main>
+<h1>PDF/UA Remediator</h1><p>The server is running. The review UI is not built
+(<code>frontend/dist</code> is missing); the API is at <code>/api</code>.</p>
+</main></body></html>"""
+
+
+def create_app(
+    store: Store,
+    token: str,
+    allowed_hosts: set[str],
+    worker: Worker,
+    static_dir: Path | None = None,
+) -> FastAPI:
+    origins = {f"http://{h}" for h in allowed_hosts}
+    exporter = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pdfua-export")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        worker.start()
+        try:
+            yield
+        finally:
+            worker.stop()
+            exporter.shutdown(wait=False, cancel_futures=True)
+
+    app = FastAPI(
+        title="PDF/UA Remediator", lifespan=lifespan, docs_url=None, redoc_url=None
+    )
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        if request.headers.get("host") not in allowed_hosts:
+            return _plain(421, "unknown host")
+        origin = request.headers.get("origin")
+        if origin is not None and origin not in origins:
+            return _plain(403, "cross-origin request refused")
+        given = request.query_params.get("token")
+        if request.url.path == "/" and given is not None:
+            if not secrets.compare_digest(given, token):
+                return _plain(401, "wrong token: open the link the server printed")
+            resp = RedirectResponse("/", status_code=303)
+            resp.set_cookie(COOKIE, token, httponly=True, samesite="strict", path="/")
+            return _secure(resp)
+        if not _authorised(request, token):
+            return _plain(
+                401, "open the link the server printed (it carries the access token)"
+            )
+        return _secure(await call_next(request))
+
+    def doc_or_404(doc_id: str) -> Document:
+        doc = store.get(doc_id)
+        if doc is None:
+            raise HTTPException(404, "no such document")
+        return doc
+
+    @app.get("/api/health")
+    def health() -> dict:
+        return {"ok": True}
+
+    @app.get("/api/documents")
+    def list_documents() -> list[dict]:
+        return [d.to_dict() for d in store.list()]
+
+    @app.post("/api/documents", status_code=201)
+    async def upload(file: UploadFile) -> dict:
+        data = await file.read(MAX_UPLOAD + 1)
+        if len(data) > MAX_UPLOAD:
+            raise HTTPException(413, f"larger than {MAX_UPLOAD // (1024 * 1024)} MB")
+        if not data.startswith(b"%PDF-"):
+            raise HTTPException(415, "not a PDF")
+        name = Path(file.filename or "document.pdf").name[:200]
+        doc = store.create(name, data)
+        worker.submit(doc.id)
+        return doc.to_dict()
+
+    @app.get("/api/documents/{doc_id}")
+    def get_document(doc_id: str = DocId) -> dict:
+        return doc_or_404(doc_id).to_dict()
+
+    @app.delete("/api/documents/{doc_id}", status_code=204)
+    def delete_document(doc_id: str = DocId) -> Response:
+        doc = doc_or_404(doc_id)
+        if doc.status not in PROCESSING_DONE or doc.export_status not in EXPORT_DONE:
+            raise HTTPException(409, "still being processed")
+        store.delete(doc_id)
+        return Response(status_code=204)
+
+    @app.get("/api/documents/{doc_id}/events")
+    async def events(request: Request, doc_id: str = DocId) -> StreamingResponse:
+        doc_or_404(doc_id)
+
+        async def stream():
+            last, idle = None, 0.0
+            while not await request.is_disconnected():
+                doc = store.get(doc_id)
+                if doc is None:
+                    return
+                state = (doc.status, doc.export_status, doc.error, doc.updated)
+                if state != last:
+                    last, idle = state, 0.0
+                    yield f"data: {json.dumps(doc.to_dict())}\n\n"
+                    if (
+                        doc.status in PROCESSING_DONE
+                        and doc.export_status in EXPORT_DONE
+                    ):
+                        return
+                elif idle >= 15:
+                    idle = 0.0
+                    yield ": keep-alive\n\n"
+                await asyncio.sleep(0.5)
+                idle += 0.5
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/documents/{doc_id}/original.pdf")
+    def original(doc_id: str = DocId) -> FileResponse:
+        doc = doc_or_404(doc_id)
+        return FileResponse(
+            store.original(doc_id), media_type="application/pdf", filename=doc.name
+        )
+
+    def ready(doc_id: str) -> Document:
+        doc = doc_or_404(doc_id)
+        if doc.status != "ready":
+            raise HTTPException(409, f"not ready ({doc.status})")
+        return doc
+
+    @app.get("/api/documents/{doc_id}/reviewed")
+    def get_reviewed(doc_id: str = DocId) -> dict:
+        ready(doc_id)
+        return store.read_json(doc_id, "reviewed.json")
+
+    @app.put("/api/documents/{doc_id}/reviewed")
+    async def put_reviewed(request: Request, doc_id: str = DocId) -> dict:
+        doc = ready(doc_id)
+        if doc.export_status == "exporting":
+            raise HTTPException(409, "an export is running")
+        try:
+            body = await request.json()
+        except ValueError as e:
+            raise HTTPException(400, "body is not JSON") from e
+        problems = validate_reviewed(body, doc.pages or 0)
+        if problems:
+            raise HTTPException(422, {"problems": problems})
+        # The writer opens `source`: it is the server's own copy, never a client-chosen path.
+        body["source"] = str(store.original(doc_id).resolve())
+        store.write_json(doc_id, "reviewed.json", body)
+        store.update(doc_id, export_status="none", export_result=None)
+        return {"saved": True}
+
+    @app.get("/api/documents/{doc_id}/fonts")
+    def fonts(doc_id: str = DocId) -> dict:
+        ready(doc_id)
+        return store.read_json(doc_id, "fonts.json")
+
+    @app.post("/api/documents/{doc_id}/export", status_code=202)
+    def start_export(doc_id: str = DocId) -> dict:
+        doc = ready(doc_id)
+        if doc.export_status == "exporting":
+            raise HTTPException(409, "an export is already running")
+        store.update(doc_id, export_status="exporting", export_result=None)
+        exporter.submit(run_export, store, doc_id)
+        return store.get(doc_id).to_dict()
+
+    @app.get("/api/documents/{doc_id}/export.pdf")
+    def exported(doc_id: str = DocId) -> FileResponse:
+        doc = doc_or_404(doc_id)
+        path = store.folder(doc_id) / "export" / "final.pdf"
+        if doc.export_status != "exported" or not path.exists():
+            raise HTTPException(409, "no export yet")
+        return FileResponse(
+            path,
+            media_type="application/pdf",
+            filename=f"{Path(doc.name).stem}-tagged.pdf",
+        )
+
+    if static_dir is not None and (static_dir / "index.html").exists():
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="ui")
+    else:
+
+        @app.get("/")
+        def placeholder() -> HTMLResponse:
+            return HTMLResponse(PLACEHOLDER)
+
+    return app
+
+
+def validate_reviewed(body: object, pages: int) -> list[str]:
+    """Shape checks on a saved reviewed document; the writer reports anything subtler."""
+    if not isinstance(body, dict):
+        return ["the reviewed document must be a JSON object"]
+    problems = []
+    for key, kind in (
+        ("elements", list),
+        ("artifacts", list),
+        ("title", str),
+        ("lang", str),
+    ):
+        if not isinstance(body.get(key), kind):
+            problems.append(f"'{key}' must be a {kind.__name__}")
+    for i, e in enumerate(body.get("elements") or []):
+        if not isinstance(e, dict):
+            problems.append(f"element #{i} is not an object")
+            continue
+        if e.get("type") not in ELEMENT_TYPES:
+            problems.append(f"element #{i}: unknown type {e.get('type')!r}")
+        page = e.get("page")
+        if not isinstance(page, int) or not 1 <= page <= pages:
+            problems.append(f"element #{i}: page {page!r} is not in 1..{pages}")
+        bbox = e.get("bbox")
+        if not (
+            isinstance(bbox, list)
+            and len(bbox) == 4
+            and all(isinstance(v, int | float) for v in bbox)
+            and bbox[0] <= bbox[2]
+            and bbox[1] <= bbox[3]
+        ):
+            problems.append(
+                f"element #{i}: bbox must be [x0, y0, x1, y1] with x0<=x1, y0<=y1"
+            )
+    return problems[:50]
+
+
+def run_export(store: Store, doc_id: str) -> None:
+    """Writer + finalize + checks for the saved reviewed document. Recorded, never raised."""
+    from pdfua_remediator.export import export
+
+    work = store.folder(doc_id) / "export"
+    try:
+        shutil.rmtree(work, ignore_errors=True)
+        result = export(
+            store.read_json(doc_id, "reviewed.json"),
+            work / "final.pdf",
+            check=True,
+            workdir=work,
+        )
+        store.update(
+            doc_id,
+            export_status="exported",
+            export_result={
+                # D5: "machine checks passed" is never "compliant"; the reviewer attests the rest.
+                "machine_checks_passed": not result.ua1_failed
+                and not result.fidelity_problems,
+                "ua1_failed": result.ua1_failed,
+                "fidelity_problems": result.fidelity_problems,
+                "fidelity_notes": result.fidelity_notes,
+                "writer_warnings": result.writer.warnings,
+                "text_left_as_artifact": result.writer.text_left_as_artifact,
+                "merged": result.finalize.merged,
+                "report": result.summary(),
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 - recorded for the UI
+        store.update(
+            doc_id,
+            export_status="export_failed",
+            export_result={"error": f"{type(exc).__name__}: {exc}"[:1000]},
+        )
+
+
+def _authorised(request: Request, token: str) -> bool:
+    given = request.cookies.get(COOKIE)
+    auth = request.headers.get("authorization", "")
+    if auth.startswith("Bearer "):
+        given = auth[len("Bearer ") :]
+    return given is not None and secrets.compare_digest(given, token)
+
+
+def _plain(status: int, message: str) -> Response:
+    return _secure(JSONResponse({"detail": message}, status_code=status))
+
+
+def _secure(resp: Response) -> Response:
+    resp.headers["Content-Security-Policy"] = CSP
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    if "cache-control" not in resp.headers:
+        resp.headers["Cache-Control"] = "no-store"
+    return resp

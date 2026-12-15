@@ -1,0 +1,305 @@
+"""The local API: access checks, processing, saving reviews, events, export, deletion.
+
+The worker runs in a thread with a stand-in detector, so these tests need neither Docling nor
+veraPDF; the export test runs only where the Java writer and veraPDF are installed."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from pdfua_remediator.server import worker as worker_mod
+from pdfua_remediator.server.app import create_app, validate_reviewed
+from pdfua_remediator.server.store import Store
+from pdfua_remediator.server.worker import Worker
+
+TOKEN = "test-token"
+HOST = "testserver"
+
+
+def make_pdf(path: Path) -> bytes:
+    from reportlab.pdfgen import canvas
+
+    ttf = next(
+        (
+            f
+            for f in (
+                Path("C:/Windows/Fonts/arial.ttf"),
+                Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+            )
+            if f.exists()
+        ),
+        None,
+    )
+    font = "Helvetica"
+    if ttf:
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        pdfmetrics.registerFont(TTFont("Body", str(ttf)))
+        font = "Body"
+    c = canvas.Canvas(str(path), pagesize=(612, 792))
+    c.setFont(font, 20)
+    c.drawString(72, 700, "Annual Report")
+    c.setFont(font, 11)
+    c.drawString(72, 660, "This paragraph explains the purpose of the report.")
+    c.showPage()
+    c.save()
+    return path.read_bytes()
+
+
+def fake_detect(pdf: Path) -> dict:
+    return {
+        "source": str(pdf),
+        "pages": [{"page": 1, "width": 612.0, "height": 792.0}],
+        "blocks": [
+            {"order": 0, "type": "title", "page": 1, "bbox": [70, 695, 260, 718],
+             "text": "Annual Report", "level": 1, "artifact": False},
+            {"order": 1, "type": "text", "page": 1, "bbox": [70, 655, 400, 672],
+             "text": "This paragraph explains the purpose of the report.", "artifact": False},
+        ],
+    }  # fmt: skip
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        worker_mod, "_fonts", lambda pdf: {"available": False, "reason": "test"}
+    )
+    store = Store(tmp_path / "data")
+    detect = {"fn": fake_detect}
+    app = create_app(
+        store, TOKEN, {HOST}, Worker(store, detect=lambda p: detect["fn"](p))
+    )
+    with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
+        yield client, store, detect, tmp_path
+
+
+def wait_for(client, doc_id, done, timeout=60) -> dict:
+    end = time.time() + timeout
+    while time.time() < end:
+        doc = client.get(f"/api/documents/{doc_id}").json()
+        if done(doc):
+            return doc
+        time.sleep(0.05)
+    raise AssertionError(f"timed out: {doc}")
+
+
+def upload(client, tmp_path) -> dict:
+    data = make_pdf(tmp_path / "report.pdf")
+    r = client.post(
+        "/api/documents", files={"file": ("report.pdf", data, "application/pdf")}
+    )
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+# --- access ---------------------------------------------------------------------------------
+
+
+def test_requests_without_the_token_are_refused(setup):
+    client, *_ = setup
+    assert client.get("/api/health", headers={"Authorization": ""}).status_code == 401
+    assert (
+        client.get("/api/health", headers={"Authorization": "Bearer nope"}).status_code
+        == 401
+    )
+    assert client.get("/api/health").json() == {"ok": True}
+
+
+def test_token_link_sets_a_strict_httponly_cookie(setup):
+    client, *_ = setup
+    bare = TestClient(client.app)
+    assert bare.get("/?token=wrong", follow_redirects=False).status_code == 401
+    r = bare.get(f"/?token={TOKEN}", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/"
+    cookie = r.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=strict" in cookie
+    assert bare.get("/api/health").status_code == 200  # the cookie now authorises
+
+
+def test_foreign_host_and_origin_are_refused(setup):
+    client, *_ = setup
+    # DNS rebinding: a page on evil.example resolves to 127.0.0.1 but sends its own Host.
+    assert (
+        client.get("/api/health", headers={"Host": "evil.example"}).status_code == 421
+    )
+    r = client.get("/api/health", headers={"Origin": "http://evil.example"})
+    assert r.status_code == 403
+    assert (
+        client.get("/api/health", headers={"Origin": f"http://{HOST}"}).status_code
+        == 200
+    )
+
+
+def test_security_headers(setup):
+    client, *_ = setup
+    h = client.get("/api/health").headers
+    assert "frame-ancestors 'none'" in h["content-security-policy"]
+    assert h["x-content-type-options"] == "nosniff" and h["cache-control"] == "no-store"
+
+
+# --- processing -----------------------------------------------------------------------------
+
+
+def test_upload_is_processed_into_a_reviewable_document(setup):
+    client, store, _, tmp_path = setup
+    doc = upload(client, tmp_path)
+    assert doc["status"] == "queued" and doc["name"] == "report.pdf"
+    doc = wait_for(client, doc["id"], lambda d: d["status"] in ("ready", "failed"))
+    assert doc["status"] == "ready" and doc["pages"] == 1, doc
+    reviewed = client.get(f"/api/documents/{doc['id']}/reviewed").json()
+    assert [e["type"] for e in reviewed["elements"]] == ["H", "P"]
+    assert reviewed["title"] == "Annual Report"
+    assert Path(reviewed["source"]) == store.original(doc["id"]).resolve()
+    assert client.get(f"/api/documents/{doc['id']}/fonts").json()["available"] is False
+    pdf = client.get(f"/api/documents/{doc['id']}/original.pdf")
+    assert pdf.content.startswith(b"%PDF-")
+    assert [d["id"] for d in client.get("/api/documents").json()] == [doc["id"]]
+
+
+def test_not_a_pdf_is_refused(setup):
+    client, *_ = setup
+    r = client.post(
+        "/api/documents", files={"file": ("x.pdf", b"hello", "application/pdf")}
+    )
+    assert r.status_code == 415
+
+
+def test_a_failing_detector_is_recorded_not_raised(setup):
+    client, _, detect, tmp_path = setup
+
+    def boom(pdf):
+        raise RuntimeError("model crashed")
+
+    detect["fn"] = boom
+    doc = upload(client, tmp_path)
+    doc = wait_for(client, doc["id"], lambda d: d["status"] in ("ready", "failed"))
+    assert (
+        doc["status"] == "failed"
+        and "detecting: RuntimeError: model crashed" in doc["error"]
+    )
+    assert client.get(f"/api/documents/{doc['id']}/reviewed").status_code == 409
+
+
+def test_unknown_or_malformed_ids(setup):
+    client, *_ = setup
+    assert client.get("/api/documents/" + "0" * 32).status_code == 404
+    assert client.get("/api/documents/..%2F..%2Fetc").status_code in (404, 422)
+
+
+def test_events_stream_until_ready(setup):
+    client, _, _, tmp_path = setup
+    doc = upload(client, tmp_path)
+    seen = []
+    with client.stream("GET", f"/api/documents/{doc['id']}/events") as r:
+        assert r.headers["content-type"].startswith("text/event-stream")
+        for line in r.iter_lines():
+            if line.startswith("data: "):
+                seen.append(json.loads(line[6:])["status"])
+    assert seen[-1] == "ready"
+
+
+def test_interrupted_documents_are_queued_again_at_start(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker_mod, "_fonts", lambda pdf: {"available": False})
+    store = Store(tmp_path / "data")
+    doc = store.create("a.pdf", make_pdf(tmp_path / "a.pdf"))
+    store.update(doc.id, status="detecting")  # the previous run stopped mid-way
+    app = create_app(store, TOKEN, {HOST}, Worker(store, detect=fake_detect))
+    with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
+        assert wait_for(client, doc.id, lambda d: d["status"] == "ready")
+
+
+# --- saving the review ----------------------------------------------------------------------
+
+
+def test_saving_a_review_validates_it_and_keeps_the_server_source(setup):
+    client, store, _, tmp_path = setup
+    doc = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )
+    url = f"/api/documents/{doc['id']}/reviewed"
+    reviewed = client.get(url).json()
+
+    bad = dict(reviewed, elements=[{"type": "Blink", "page": 9, "bbox": [5, 5, 1, 1]}])
+    r = client.put(url, json=bad)
+    assert r.status_code == 422
+    problems = r.json()["detail"]["problems"]
+    assert any("unknown type" in p for p in problems)
+    assert any("page 9" in p for p in problems) and any("bbox" in p for p in problems)
+
+    reviewed["elements"][0]["level"] = 1
+    reviewed["title"] = "Annual Report 2026"
+    reviewed["source"] = (
+        "C:/somewhere/else.pdf"  # a client can't point the writer elsewhere
+    )
+    assert client.put(url, json=reviewed).status_code == 200
+    saved = client.get(url).json()
+    assert saved["title"] == "Annual Report 2026"
+    assert Path(saved["source"]) == store.original(doc["id"]).resolve()
+
+
+def test_validate_reviewed_shape():
+    ok = {"title": "t", "lang": "en-US", "artifacts": [],
+          "elements": [{"type": "P", "page": 1, "bbox": [0, 0, 10, 10]}]}  # fmt: skip
+    assert validate_reviewed(ok, 1) == []
+    assert validate_reviewed([], 1) == ["the reviewed document must be a JSON object"]
+    assert "'title' must be a str" in validate_reviewed(dict(ok, title=None), 1)
+
+
+def test_delete_removes_every_file(setup):
+    client, store, _, tmp_path = setup
+    doc = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )
+    folder = store.folder(doc["id"])
+    assert folder.exists()
+    assert client.delete(f"/api/documents/{doc['id']}").status_code == 204
+    assert (
+        not folder.exists()
+        and client.get(f"/api/documents/{doc['id']}").status_code == 404
+    )
+
+
+# --- export ---------------------------------------------------------------------------------
+
+
+def _export_tools() -> bool:
+    from pdfua_remediator.verapdf import VeraPdfNotFound, find_verapdf
+    from pdfua_remediator.writer import WriterNotFound, classpath
+
+    try:
+        classpath()
+        find_verapdf()
+    except WriterNotFound, VeraPdfNotFound:
+        return False
+    return shutil.which("java") is not None
+
+
+@pytest.mark.skipif(not _export_tools(), reason="Java writer or veraPDF not installed")
+def test_export_end_to_end(setup):
+    client, _, _, tmp_path = setup
+    doc = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )
+    assert client.get(f"/api/documents/{doc['id']}/export.pdf").status_code == 409
+    r = client.post(f"/api/documents/{doc['id']}/export")
+    assert r.status_code == 202 and r.json()["export_status"] == "exporting"
+    doc = wait_for(
+        client,
+        doc["id"],
+        lambda d: d["export_status"] in ("exported", "export_failed"),
+        180,
+    )
+    assert doc["export_status"] == "exported", doc["export_result"]
+    result = doc["export_result"]
+    assert result["fidelity_problems"] == [] and result["writer_warnings"] == []
+    assert result["machine_checks_passed"] is (not result["ua1_failed"])
+    pdf = client.get(f"/api/documents/{doc['id']}/export.pdf")
+    assert pdf.content.startswith(b"%PDF-")
+    assert "report-tagged.pdf" in pdf.headers["content-disposition"]

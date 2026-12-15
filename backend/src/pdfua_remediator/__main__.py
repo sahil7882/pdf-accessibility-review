@@ -6,6 +6,7 @@ python -m pdfua_remediator propose BLOCKS.json INPUT.pdf -o reviewed.json [--lan
 python -m pdfua_remediator export REVIEWED.json -o OUT.pdf [--check] [--workdir DIR]
 python -m pdfua_remediator validate FILE.pdf [--flavour ua1 ...]
 python -m pdfua_remediator inspect TAGGED.pdf [--original ORIGINAL.pdf]
+python -m pdfua_remediator serve [--port N] [--data-dir DIR] [--no-browser]
 
 Exit codes: 0 done; 1 done but a check failed (export --check, validate, inspect --original),
 or the export was refused (a merge it could not do safely, a writer failure); 2 bad usage.
@@ -72,6 +73,13 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--original", type=Path, help="also check pixels and text against the original"
     )
+    p = sub.add_parser(
+        "serve",
+        help="start the local review server (127.0.0.1 only) and open the browser",
+    )
+    p.add_argument("--port", type=int, default=0, help="default: a random free port")
+    p.add_argument("--data-dir", type=Path, help="where documents are kept")
+    p.add_argument("--no-browser", action="store_true", help="only print the link")
     return parser
 
 
@@ -84,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         "export": _export,
         "validate": _validate,
         "inspect": _inspect,
+        "serve": _serve,
     }[args.command](args)
 
 
@@ -203,6 +212,13 @@ def _inspect(args: argparse.Namespace) -> int:
     if not fid.problems:
         print("fidelity: pixels and characters identical")
     return 1 if fid.problems else 0
+
+
+def _serve(args: argparse.Namespace) -> int:
+    from pdfua_remediator.server.run import serve
+
+    serve(port=args.port, data_dir=args.data_dir, open_browser=not args.no_browser)
+    return 0
 
 
 if __name__ == "__main__":
