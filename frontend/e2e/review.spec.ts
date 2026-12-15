@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import type { DocumentInfo, Element, Reviewed } from "../src/types";
+import type { Artifact, DocumentInfo, Element, Reviewed } from "../src/types";
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
@@ -111,8 +111,12 @@ async function openReview(page: Page) {
 test("document list: links to a ready document and has no axe violations", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
+  await expect(page.getByRole("link", { name: "Open workbench: layout.pdf" })).toBeVisible();
+  await expect(page.getByText("Ready to review")).toBeVisible();
+  await expectNoAxeViolations(page);
+  // The table layout too.
+  await page.getByRole("button", { name: "Table" }).click();
   await expect(page.getByRole("link", { name: "layout.pdf" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "Ready to review" })).toBeVisible();
   await expectNoAxeViolations(page);
 });
 
@@ -122,7 +126,7 @@ test("review screen has no axe violations", async ({ page }) => {
   await expectNoAxeViolations(page);
   // Again with an element selected, so the inspector's form is checked too.
   await page.getByRole("button", { name: /^#1 H1, reading order 1/ }).click();
-  await expect(page.getByLabel("Tag")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Tag" })).toBeVisible();
   await expectNoAxeViolations(page);
 });
 
@@ -135,19 +139,19 @@ test("overlay boxes are keyboard operable and drive the inspector", async ({ pag
   const second = page.getByRole("button", { name: /^#2 P, reading order 2/ });
   await expect(second).toBeFocused();
   await expect(second).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("heading", { name: /Element #2 P/ })).toBeVisible();
+  await expect(page.getByText("#2 · P · p1")).toBeVisible();
 });
 
 test("retag, undo and save send the edited contract", async ({ page }) => {
   const saved = await mockApi(page);
   await openReview(page);
   await page.getByRole("button", { name: /^#2 P, reading order 2/ }).click();
-  await page.getByLabel("Tag").selectOption("H2");
+  await page.getByRole("button", { name: "H2, heading level 2" }).click();
   await expect(page.getByRole("button", { name: "Undo: #2 P retagged as H2" })).toBeEnabled();
   await page.getByRole("button", { name: "Undo: #2 P retagged as H2" }).click();
   await expect(page.getByRole("button", { name: "Redo: #2 P retagged as H2" })).toBeEnabled();
   await page.getByRole("button", { name: "Redo: #2 P retagged as H2" }).click();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
   expect(saved).toHaveLength(1);
   expect(saved[0].elements[1]).toMatchObject({ type: "H", level: 2 });
@@ -177,7 +181,7 @@ test("export reports machine checks without claiming accessibility", async ({ pa
   await mockApi(page);
   await openReview(page);
   await page.getByRole("button", { name: "Export tagged PDF" }).click();
-  await expect(page.getByText("Machine checks passed")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Export and checks" }).getByText("Machine checks passed")).toBeVisible();
   await expect(page.getByText(/A person must still confirm/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Download tagged PDF" })).toBeVisible();
 });
@@ -198,9 +202,46 @@ test("300 boxes on one page render and stay responsive", async ({ page }) => {
   // Selecting the last box re-renders overlay, list and inspector together.
   const t0 = Date.now();
   await page.getByRole("button", { name: /^#300 P, reading order 300/ }).click();
-  await expect(page.getByRole("heading", { name: /Element #300 P/ })).toBeVisible();
+  await expect(page.getByText("#300 · P · p1")).toBeVisible();
   const selectMs = Date.now() - t0;
   test.info().annotations.push({ type: "timing", description: `load ${loaded} ms, select ${selectMs} ms` });
   expect(loaded).toBeLessThan(5000);
   expect(selectMs).toBeLessThan(1000);
+
+  // The reading order is paged (100 rows) and turned to the page holding the selection.
+  const list = page.getByRole("list", { name: "Reading order elements" });
+  await expect(list.locator("li")).toHaveCount(100);
+  const pager = page.getByRole("navigation", { name: "Reading order list pages" }).first();
+  await expect(pager).toContainText("201–300 of 300");
+  await expect(list.getByText("Cell 300")).toBeVisible();
+  await pager.getByRole("button", { name: "Show previous items" }).click();
+  await expect(pager).toContainText("101–200 of 300");
+  await expect(list.getByText("Cell 101", { exact: true })).toBeVisible();
+});
+
+test("long lists never make the workbench page scroll", async ({ page }) => {
+  // Each Promote button carries a visually hidden label; unpositioned panes let those labels
+  // escape the scrolling panel and stretch the document.
+  const artifacts: Artifact[] = Array.from({ length: 120 }, (_, i) => ({
+    kind: "page_header",
+    page: 1,
+    bbox: [40, 800 - i, 300, 810 - i],
+    text: `Running header ${i + 1}`,
+  }));
+  const elements: Element[] = Array.from({ length: 400 }, (_, i) => ({
+    type: "P",
+    page: 1 + (i % 3),
+    bbox: [40, 700 - (i % 30) * 20, 500, 715 - (i % 30) * 20],
+    text: `Paragraph ${i + 1}`,
+  }));
+  await mockApi(page, { ...REVIEWED, elements, artifacts });
+  await openReview(page);
+  for (const name of [/^All/, /^Needs review/, /^Page \d/]) {
+    await page.getByRole("button", { name }).click();
+    const { scroll, view } = await page.evaluate(() => ({
+      scroll: document.scrollingElement!.scrollHeight,
+      view: window.innerHeight,
+    }));
+    expect(scroll, `document height in view ${name}`).toBeLessThanOrEqual(view);
+  }
 });

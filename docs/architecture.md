@@ -259,6 +259,16 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   patches (undo/redo) and as a line in the contract's `edits` log. The skeleton covers retag H/P and
   heading level, Figure alt text, remove (content becomes an Artifact), promote furniture to content,
   title and language. Table grids and list items are not editable yet.
+- **Review aids:** each element gets notes, from the detector's flags plus UI checks (figure
+  without alt text, table without header cells, skipped heading level, more than one H1). The
+  reading order filters to "Needs review", and a dock steps through elements and jumps to the next
+  one to review. The page fits the pane width by default, with fixed zoom steps and a switch that
+  hides the boxes. Below 1024 px one pane shows at a time, chosen by tabs.
+- **Long documents:** a 700-page book has over 10,000 elements. Review notes are computed once
+  per edit; the reading order has a "Page n" view (the default above 300 elements) and pages its
+  lists 100 rows at a time, turning to the list page that holds the selection; headers/footers and
+  the document library are paged too. The page bitmap renders off screen and boxes are drawn only
+  over the page whose bitmap is shown.
 - **Export:** saves, then runs the server's export and reports "machine checks passed" or the failed
   rules (D5), with the reminder that reading order, alt text, headings and table headers still need
   a person.

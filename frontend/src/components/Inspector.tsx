@@ -1,22 +1,30 @@
-import { useEffect, useState } from "react";
-import { describe, useReview } from "../store";
-import type { ReviewFlag } from "../types";
+import { AlertTriangle, ArrowUpFromLine, ChevronDown, Image as ImageIcon, Layers, ListChecks, Table2, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Pager, pageSlice } from "./Pager";
+import { columnHeaders, furnitureGroups, missingAlt, notesFor, pageRanges, tagOf, TYPE_NAME, type Note } from "../review";
+import { useReview } from "../store";
+import { toast } from "../toasts";
 
-function Flags({ flags }: { flags?: ReviewFlag[] }) {
-  if (!flags?.length) return null;
+function Notes({ notes }: { notes: Note[] }) {
+  if (!notes.length) return null;
   return (
-    <ul className="flags">
-      {flags.map((f, i) => (
-        <li key={i} className={`flag ${f.level}`}>
-          <strong>{f.level === "decide" ? "Decide" : "Check"}:</strong> {f.message}
+    <ul className="notes">
+      {notes.map((n) => (
+        <li key={n.code} className={`note ${n.level}`}>
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>
+            <strong>{n.level === "decide" ? "Decide:" : "Check:"}</strong> {n.message}
+          </span>
         </li>
       ))}
     </ul>
   );
 }
 
-/** Edit the selected element. Only the edits the skeleton supports: tag, heading level, alt text,
- * remove. Table grids and list items are reviewed in later iterations. */
+const LEVELS = [1, 2, 3, 4, 5, 6];
+
+/** Edit the selected element: what the writer supports today (tag and heading level, alt text,
+ * remove). The page text is shown, never edited: export does not change what is on the page. */
 export function Inspector() {
   const reviewed = useReview((s) => s.reviewed);
   const index = useReview((s) => s.selected);
@@ -24,107 +32,240 @@ export function Inspector() {
   const setAlt = useReview((s) => s.setAlt);
   const remove = useReview((s) => s.remove);
   const e = index === null ? undefined : reviewed?.elements[index];
+  const notes = useMemo(() => notesFor(reviewed?.elements ?? []), [reviewed]);
   const [alt, setAltDraft] = useState(e?.alt ?? "");
   useEffect(() => setAltDraft(e?.alt ?? ""), [e?.alt, index]);
 
-  if (!e || index === null) {
-    return (
-      <section className="inspector" aria-labelledby="inspector-heading">
-        <h2 id="inspector-heading">Element</h2>
-        <p className="hint">Select an element on the page or in the reading order.</p>
-      </section>
-    );
-  }
-  const tag = e.type === "H" ? `H${e.level ?? 1}` : e.type;
+  const tone = e ? `t-${e.type}${missingAlt(e) ? " missing" : ""}` : "";
   return (
-    <section className="inspector" aria-labelledby="inspector-heading">
-      <h2 id="inspector-heading">
-        Element {describe(e, index)} <span className="muted">page {e.page}</span>
-      </h2>
-      <Flags flags={e.review} />
-      {(e.type === "H" || e.type === "P") && (
-        <div className="field">
-          <label htmlFor="tag-select">Tag</label>
-          <select
-            id="tag-select"
-            value={tag}
-            onChange={(ev) => {
-              const v = ev.target.value;
-              if (v === "P") retag(index, "P");
-              else retag(index, "H", Number(v.slice(1)));
-            }}
-          >
-            <option value="P">P — paragraph</option>
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <option key={n} value={`H${n}`}>
-                H{n} — heading level {n}
-              </option>
-            ))}
-          </select>
+    <section className={`card inspector ${tone}`} aria-labelledby="inspector-heading">
+      <div className="card-head tinted">
+        {e && (
+          <span className="watermark-word" aria-hidden="true">
+            {TYPE_NAME[e.type]}
+          </span>
+        )}
+        <h2 id="inspector-heading" className="mono-title">
+          Element inspector
+        </h2>
+        {e && index !== null && (
+          <span className="pill pill-light">
+            #{index + 1} · {tagOf(e)} · p{e.page}
+          </span>
+        )}
+      </div>
+
+      {!e || index === null ? (
+        <div className="empty-pane">
+          <Layers size={28} aria-hidden="true" />
+          <p className="strong">No element selected</p>
+          <p className="hint">Select an element on the page or in the reading order.</p>
+        </div>
+      ) : (
+        <div className="card-body stack-sm">
+          <Notes notes={notes[index] ?? []} />
+
+          {e.type === "H" || e.type === "P" ? (
+            <div>
+              <p className="field-label" id="tag-label">
+                Tag
+              </p>
+              <div className="tag-grid" role="group" aria-labelledby="tag-label">
+                {LEVELS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={e.type === "H" && (e.level ?? 1) === n}
+                    aria-label={`H${n}, heading level ${n}`}
+                    onClick={() => retag(index, "H", n)}
+                  >
+                    H{n}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-pressed={e.type === "P"}
+                  aria-label="P, paragraph"
+                  onClick={() => retag(index, "P")}
+                >
+                  P
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="hint small">
+              Tag: {TYPE_NAME[e.type]}. Changing a {TYPE_NAME[e.type].toLowerCase()} into another type is not
+              supported yet.
+            </p>
+          )}
+
+          {e.type === "L" && (
+            <div className="context-box">
+              <p className="context-title">
+                <ListChecks size={14} aria-hidden="true" /> List: {e.items?.length ?? 0} items
+                {e.continues && " · continues on the next page"}
+              </p>
+              <ul className="context-list">
+                {(e.items ?? []).slice(0, 5).map((item, i) => (
+                  <li key={i}>{item.text}</li>
+                ))}
+              </ul>
+              {(e.items?.length ?? 0) > 5 && <p className="hint small">and {(e.items?.length ?? 0) - 5} more</p>}
+            </div>
+          )}
+
+          {e.type === "Table" && (
+            <div className="context-box">
+              <p className="context-title">
+                <Table2 size={14} aria-hidden="true" /> Table: {e.rows}×{e.cols},{" "}
+                {e.cells?.filter((c) => c.header).length ?? 0} header cells
+                {e.continues && " · continues on the next page"}
+              </p>
+              <div className="chip-row">
+                {columnHeaders(e).map((h, i) => (
+                  <span key={i} className="th-chip">
+                    TH: {h}
+                  </span>
+                ))}
+              </div>
+              {!!e.repeat_header_rows && (
+                <p className="hint small">
+                  {e.repeat_header_rows} repeated header row{e.repeat_header_rows > 1 ? "s" : ""} on this page are
+                  skipped (read once).
+                </p>
+              )}
+            </div>
+          )}
+
+          {e.type === "Figure" && (
+            <div>
+              <div className="field-label-row">
+                <label htmlFor="alt-text" className="field-label">
+                  <ImageIcon size={14} aria-hidden="true" /> Alternative text
+                </label>
+                <span className={`pill ${alt.trim() ? "pill-ok" : "pill-danger"}`}>
+                  {alt.trim() ? "Added" : "Missing"}
+                </span>
+              </div>
+              <textarea
+                id="alt-text"
+                rows={4}
+                value={alt}
+                aria-describedby="alt-hint"
+                placeholder="What does the figure show, and why does it matter here?"
+                onChange={(ev) => setAltDraft(ev.target.value)}
+                onBlur={() => setAlt(index, alt.trim())}
+              />
+              <p className="hint small" id="alt-hint">
+                Describe what the figure shows and why it matters. Saved when you leave the field.
+              </p>
+            </div>
+          )}
+
+          {e.text && (
+            <div>
+              <p className="field-label">Text on the page</p>
+              <blockquote className="page-text">{e.text}</blockquote>
+            </div>
+          )}
+
+          <div className="remove-row">
+            <button
+              type="button"
+              className="btn btn-outline-danger btn-sm"
+              aria-describedby="remove-hint"
+              onClick={() => {
+                remove(index);
+                toast("Removed from the structure. Its content becomes an Artifact.", "info");
+              }}
+            >
+              <Trash2 size={14} aria-hidden="true" /> Remove from structure
+            </button>
+            <p className="hint small" id="remove-hint">
+              Its content becomes an Artifact, which screen readers skip.
+            </p>
+          </div>
         </div>
       )}
-      {e.type === "Figure" && (
-        <div className="field">
-          <label htmlFor="alt-text">Alternative text</label>
-          <textarea
-            id="alt-text"
-            rows={4}
-            value={alt}
-            aria-describedby="alt-hint"
-            onChange={(ev) => setAltDraft(ev.target.value)}
-            onBlur={() => setAlt(index, alt.trim())}
-          />
-          <p className="hint" id="alt-hint">
-            Describe what the figure shows and why it matters. A figure without alt text fails review.
-          </p>
-        </div>
-      )}
-      {e.type === "Table" && (
-        <p className="hint">
-          Table: {e.rows}×{e.cols}, {e.cells?.filter((c) => c.header).length ?? 0} header cells.
-        </p>
-      )}
-      {e.type === "L" && <p className="hint">List: {e.items?.length ?? 0} items.</p>}
-      {e.text && (
-        <details className="text-preview">
-          <summary>Text</summary>
-          <p>{e.text}</p>
-        </details>
-      )}
-      <button type="button" className="danger" onClick={() => remove(index)}>
-        Remove element (its content becomes an Artifact)
-      </button>
     </section>
   );
 }
 
-/** Running headers, footers and page numbers, which are left out of the reading order. Ones that
- * read like content are flagged; promoting one makes it a paragraph, read once. */
+/** Running headers, footers and page numbers, grouped by repeated text. Ones that read like
+ * content are flagged; promoting one makes its first occurrence a paragraph, read once. */
+function pagesText(pages: number[]): string {
+  if (pages.length === 1) return `page ${pages[0]}`;
+  const ranges = pageRanges(pages);
+  // Running headers often sit on every other page: "pages 21–93 (37 pages)" reads better than 37 numbers.
+  return ranges.split(", ").length > 4
+    ? `pages ${Math.min(...pages)}–${Math.max(...pages)} (${new Set(pages).size} pages)`
+    : `pages ${ranges}`;
+}
+
+// Flagged groups come first; a long book can have hundreds of distinct running headers.
+const FURNITURE_PAGE = 20;
+
 export function Furniture() {
   const artifacts = useReview((s) => s.reviewed?.artifacts ?? []);
   const promote = useReview((s) => s.promote);
-  if (!artifacts.length) return null;
-  const order = artifacts
-    .map((a, i) => ({ a, i }))
-    .sort((x, y) => Number(!!y.a.review?.length) - Number(!!x.a.review?.length));
+  const [open, setOpen] = useState(true);
+  const [listPage, setListPage] = useState(0);
+  const groups = useMemo(() => furnitureGroups(artifacts), [artifacts]);
+  const { start, end } = pageSlice(groups.length, FURNITURE_PAGE, listPage);
+  const shown = groups.slice(start, end);
   return (
-    <section className="furniture" aria-labelledby="furniture-heading">
-      <h2 id="furniture-heading">Headers and footers ({artifacts.length})</h2>
-      <p className="hint">Skipped by screen readers. Promote one if it is real content.</p>
-      <ul>
-        {order.map(({ a, i }) => (
-          <li key={i}>
-            <span className="muted">
-              {a.kind.replace("page_", "")}, page {a.page}:
-            </span>{" "}
-            {a.text.slice(0, 90)}
-            <Flags flags={a.review} />
-            <button type="button" className="link-button" onClick={() => promote(i)}>
-              Promote to content<span className="visually-hidden">: {a.text.slice(0, 40)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+    <section className="card" aria-labelledby="furniture-heading">
+      <h2 id="furniture-heading" className="card-head-button">
+        <button type="button" aria-expanded={open} aria-controls="furniture-body" onClick={() => setOpen(!open)}>
+          <span className="mono-title">
+            Headers and footers <span className="count-pill">{artifacts.length}</span>
+          </span>
+          <ChevronDown size={16} className={open ? "rotate" : ""} aria-hidden="true" />
+        </button>
+      </h2>
+      <div id="furniture-body" className="card-body stack-sm" hidden={!open}>
+        <p className="hint small">Skipped by screen readers. Promote one if it is real content.</p>
+        {groups.length === 0 ? (
+          <p className="empty-line">No headers or footers detected.</p>
+        ) : (
+          <ul className="furniture-list">
+            {shown.map((g) => (
+              <li key={g.key} className={`furniture-item${g.review.length ? " flagged" : ""}`}>
+                {g.review.length > 0 && (
+                  <Notes notes={g.review.filter((f, i, all) => all.findIndex((x) => x.code === f.code) === i)} />
+                )}
+                <div className="furniture-row">
+                  <div className="furniture-text">
+                    <p>{g.text}</p>
+                    <span className="mono-small">
+                      {g.kind} · {pagesText(g.pages)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-dark btn-sm"
+                    onClick={() => {
+                      promote(g.indexes[0]);
+                      toast(`Promoted to reading order as a paragraph (page ${g.pages[0]}).`);
+                    }}
+                  >
+                    <ArrowUpFromLine size={13} aria-hidden="true" />
+                    Promote<span className="visually-hidden"> to content: {g.text.slice(0, 50)}</span>
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Pager
+          label="Header and footer list pages"
+          total={groups.length}
+          size={FURNITURE_PAGE}
+          index={listPage}
+          onChange={setListPage}
+          compact
+        />
+      </div>
     </section>
   );
 }

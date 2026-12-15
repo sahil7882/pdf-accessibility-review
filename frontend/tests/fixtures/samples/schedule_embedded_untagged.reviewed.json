@@ -1,0 +1,1365 @@
+{
+  "source": "schedule_embedded_untagged.pdf",
+  "title": "ENGL 1301 Composition I: Course Schedule",
+  "lang": "en-US",
+  "edits": [],
+  "elements": [
+    {
+      "type": "H",
+      "page": 1,
+      "bbox": [
+        116.96,
+        692.28,
+        495.04,
+        708.88
+      ],
+      "text": "ENGL 1301 Composition I: Course Schedule",
+      "level": 1
+    },
+    {
+      "type": "H",
+      "page": 1,
+      "bbox": [
+        78.0,
+        664.28,
+        231.01,
+        680.88
+      ],
+      "text": "About this course",
+      "level": 1
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        645.93,
+        519.38,
+        655.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late"
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        633.93,
+        462.68,
+        643.16
+      ],
+      "text": "work is accepted up to three days after the deadline with a ten percent penalty per day."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        609.93,
+        519.89,
+        631.16
+      ],
+      "text": "Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        579.93,
+        519.38,
+        601.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        555.93,
+        519.89,
+        577.16
+      ],
+      "text": "Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        525.93,
+        519.38,
+        547.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        501.93,
+        519.89,
+        523.16
+      ],
+      "text": "Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        471.93,
+        519.38,
+        493.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        459.93,
+        519.89,
+        469.16
+      ],
+      "text": "Accommodations are arranged through the Disability Resource Center; please contact the instructor"
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        447.93,
+        227.5,
+        457.16
+      ],
+      "text": "during the first two weeks of term."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        417.93,
+        519.38,
+        439.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        393.93,
+        519.89,
+        415.16
+      ],
+      "text": "Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        363.93,
+        519.38,
+        385.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        339.93,
+        519.89,
+        361.16
+      ],
+      "text": "Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        309.93,
+        519.38,
+        331.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        285.93,
+        519.89,
+        307.16
+      ],
+      "text": "Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        255.93,
+        519.38,
+        277.16
+      ],
+      "text": "Students are expected to attend every session and complete the weekly readings before class. Late work is accepted up to three days after the deadline with a ten percent penalty per day."
+    },
+    {
+      "type": "P",
+      "page": 1,
+      "bbox": [
+        78.0,
+        231.93,
+        519.89,
+        253.16
+      ],
+      "text": "Accommodations are arranged through the Disability Resource Center; please contact the instructor during the first two weeks of term."
+    },
+    {
+      "type": "H",
+      "page": 1,
+      "bbox": [
+        78.0,
+        210.28,
+        267.04,
+        226.88
+      ],
+      "text": "What you will practise",
+      "level": 1
+    },
+    {
+      "type": "L",
+      "page": 1,
+      "bbox": [
+        84.0,
+        83.93,
+        416.7,
+        201.16
+      ],
+      "items": [
+        {
+          "bbox": [
+            84.0,
+            191.93,
+            416.7,
+            201.16
+          ],
+          "text": "Reading a text closely and summarising its argument in your own words."
+        },
+        {
+          "bbox": [
+            84.0,
+            173.93,
+            363.37,
+            183.16
+          ],
+          "text": "Planning an essay with a clear thesis and a logical structure."
+        },
+        {
+          "bbox": [
+            84.0,
+            155.93,
+            323.34,
+            165.16
+          ],
+          "text": "Finding, evaluating and citing sources in MLA style."
+        },
+        {
+          "bbox": [
+            84.0,
+            137.93,
+            281.12,
+            147.16
+          ],
+          "text": "Giving and using peer feedback on drafts."
+        },
+        {
+          "bbox": [
+            84.0,
+            119.93,
+            290.55,
+            129.16
+          ],
+          "text": "Revising for clarity, concision and audience."
+        },
+        {
+          "bbox": [
+            84.0,
+            101.93,
+            299.44,
+            111.16
+          ],
+          "text": "Editing grammar, punctuation and mechanics."
+        },
+        {
+          "bbox": [
+            84.0,
+            83.93,
+            308.3,
+            93.16
+          ],
+          "text": "Writing a reflective cover letter for your portfolio."
+        }
+      ]
+    },
+    {
+      "type": "L",
+      "page": 2,
+      "bbox": [
+        84.0,
+        665.93,
+        332.23,
+        711.16
+      ],
+      "items": [
+        {
+          "bbox": [
+            84.0,
+            701.93,
+            294.44,
+            711.16
+          ],
+          "text": "Presenting an argument orally in a short talk."
+        },
+        {
+          "bbox": [
+            84.0,
+            683.93,
+            332.23,
+            693.16
+          ],
+          "text": "Managing a multi-week writing project with deadlines."
+        },
+        {
+          "bbox": [
+            84.0,
+            665.93,
+            317.47,
+            675.16
+          ],
+          "text": "Using the library's databases and interlibrary loan."
+        }
+      ],
+      "continues": true,
+      "review": [
+        {
+          "code": "list-continues",
+          "level": "confirm",
+          "message": "Joined to the list on page 1 (element 21, same indent). Undo if this is a new list."
+        }
+      ]
+    },
+    {
+      "type": "H",
+      "page": 2,
+      "bbox": [
+        78.0,
+        644.28,
+        223.06,
+        660.88
+      ],
+      "text": "Weekly schedule",
+      "level": 1
+    },
+    {
+      "type": "Table",
+      "page": 2,
+      "bbox": [
+        81.4,
+        109.36,
+        530.21,
+        639.39
+      ],
+      "text": "",
+      "rows": 12,
+      "cols": 3,
+      "cells": [
+        {
+          "row": 0,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            575.16,
+            144.53,
+            639.39
+          ],
+          "header": "column",
+          "text": "Week",
+          "bold": 1.0
+        },
+        {
+          "row": 0,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            575.16,
+            363.49,
+            639.39
+          ],
+          "header": "column",
+          "text": "Topic",
+          "bold": 1.0
+        },
+        {
+          "row": 0,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            575.16,
+            530.21,
+            639.39
+          ],
+          "header": "column",
+          "text": "Due",
+          "bold": 1.0
+        },
+        {
+          "row": 1,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            531.16,
+            144.53,
+            575.16
+          ],
+          "header": null,
+          "text": "Week 1",
+          "bold": 0.0
+        },
+        {
+          "row": 1,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            531.16,
+            363.49,
+            575.16
+          ],
+          "header": null,
+          "text": "Introductions; the writing process",
+          "bold": 0.0
+        },
+        {
+          "row": 1,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            531.16,
+            530.21,
+            575.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 2,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            487.16,
+            144.53,
+            531.16
+          ],
+          "header": null,
+          "text": "Week 2",
+          "bold": 0.0
+        },
+        {
+          "row": 2,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            487.16,
+            363.49,
+            531.16
+          ],
+          "header": null,
+          "text": "Close reading",
+          "bold": 0.0
+        },
+        {
+          "row": 2,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            487.16,
+            530.21,
+            531.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 3,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            443.16,
+            144.53,
+            487.16
+          ],
+          "header": null,
+          "text": "Week 3",
+          "bold": 0.0
+        },
+        {
+          "row": 3,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            443.16,
+            363.49,
+            487.16
+          ],
+          "header": null,
+          "text": "Summary and response",
+          "bold": 0.0
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            443.16,
+            530.21,
+            487.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 4,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            399.16,
+            144.53,
+            443.16
+          ],
+          "header": null,
+          "text": "Week 4",
+          "bold": 0.0
+        },
+        {
+          "row": 4,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            399.16,
+            363.49,
+            443.16
+          ],
+          "header": null,
+          "text": "Thesis statements",
+          "bold": 0.0
+        },
+        {
+          "row": 4,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            399.16,
+            530.21,
+            443.16
+          ],
+          "header": null,
+          "text": "Essay draft",
+          "bold": 0.0
+        },
+        {
+          "row": 5,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            355.16,
+            144.53,
+            399.16
+          ],
+          "header": null,
+          "text": "Week 5",
+          "bold": 0.0
+        },
+        {
+          "row": 5,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            355.16,
+            363.49,
+            399.16
+          ],
+          "header": null,
+          "text": "Paragraph structure",
+          "bold": 0.0
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            355.16,
+            530.21,
+            399.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 6,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            311.16,
+            144.53,
+            355.16
+          ],
+          "header": null,
+          "text": "Week 6",
+          "bold": 0.0
+        },
+        {
+          "row": 6,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            311.16,
+            363.49,
+            355.16
+          ],
+          "header": null,
+          "text": "Using evidence",
+          "bold": 0.0
+        },
+        {
+          "row": 6,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            311.16,
+            530.21,
+            355.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 7,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            267.16,
+            144.53,
+            311.16
+          ],
+          "header": null,
+          "text": "Week 7",
+          "bold": 0.0
+        },
+        {
+          "row": 7,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            267.16,
+            363.49,
+            311.16
+          ],
+          "header": null,
+          "text": "Research questions",
+          "bold": 0.0
+        },
+        {
+          "row": 7,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            267.16,
+            530.21,
+            311.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 8,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            223.16,
+            144.53,
+            267.16
+          ],
+          "header": null,
+          "text": "Week 8",
+          "bold": 0.0
+        },
+        {
+          "row": 8,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            223.16,
+            363.49,
+            267.16
+          ],
+          "header": null,
+          "text": "Finding sources",
+          "bold": 0.0
+        },
+        {
+          "row": 8,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            223.16,
+            530.21,
+            267.16
+          ],
+          "header": null,
+          "text": "Essay draft",
+          "bold": 0.0
+        },
+        {
+          "row": 9,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            179.16,
+            144.53,
+            223.16
+          ],
+          "header": null,
+          "text": "Week 9",
+          "bold": 0.0
+        },
+        {
+          "row": 9,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            179.16,
+            363.49,
+            223.16
+          ],
+          "header": null,
+          "text": "Evaluating sources",
+          "bold": 0.0
+        },
+        {
+          "row": 9,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            179.16,
+            530.21,
+            223.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 10,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            135.16,
+            144.53,
+            179.16
+          ],
+          "header": null,
+          "text": "Week 10",
+          "bold": 0.0
+        },
+        {
+          "row": 10,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            135.16,
+            363.49,
+            179.16
+          ],
+          "header": null,
+          "text": "MLA citation",
+          "bold": 0.0
+        },
+        {
+          "row": 10,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            135.16,
+            530.21,
+            179.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 11,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.4,
+            109.36,
+            144.53,
+            135.16
+          ],
+          "header": null,
+          "text": "Week 11",
+          "bold": 0.0
+        },
+        {
+          "row": 11,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            109.36,
+            363.49,
+            135.16
+          ],
+          "header": null,
+          "text": "Drafting the argument",
+          "bold": 0.0
+        },
+        {
+          "row": 11,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            363.49,
+            109.36,
+            530.21,
+            135.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        }
+      ]
+    },
+    {
+      "type": "Table",
+      "page": 3,
+      "bbox": [
+        81.31,
+        449.44,
+        530.23,
+        715.37
+      ],
+      "text": "",
+      "rows": 6,
+      "cols": 3,
+      "cells": [
+        {
+          "row": 0,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.31,
+            651.16,
+            144.53,
+            715.37
+          ],
+          "header": "column",
+          "text": "Week",
+          "bold": 1.0
+        },
+        {
+          "row": 0,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            651.16,
+            339.59,
+            715.37
+          ],
+          "header": "column",
+          "text": "Topic",
+          "bold": 1.0
+        },
+        {
+          "row": 0,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            339.59,
+            651.16,
+            530.23,
+            715.37
+          ],
+          "header": "column",
+          "text": "Due",
+          "bold": 1.0
+        },
+        {
+          "row": 1,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.31,
+            607.16,
+            144.53,
+            651.16
+          ],
+          "header": null,
+          "text": "Week 12",
+          "bold": 0.0
+        },
+        {
+          "row": 1,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            607.16,
+            339.59,
+            651.16
+          ],
+          "header": null,
+          "text": "Peer review workshop",
+          "bold": 0.0
+        },
+        {
+          "row": 1,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            339.59,
+            607.16,
+            530.23,
+            651.16
+          ],
+          "header": null,
+          "text": "Essay draft",
+          "bold": 0.0
+        },
+        {
+          "row": 2,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.31,
+            563.16,
+            144.53,
+            607.16
+          ],
+          "header": null,
+          "text": "Week 13",
+          "bold": 0.0
+        },
+        {
+          "row": 2,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            563.16,
+            339.59,
+            607.16
+          ],
+          "header": null,
+          "text": "Revision strategies",
+          "bold": 0.0
+        },
+        {
+          "row": 2,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            339.59,
+            563.16,
+            530.23,
+            607.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 3,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.31,
+            519.16,
+            144.53,
+            563.16
+          ],
+          "header": null,
+          "text": "Week 14",
+          "bold": 0.0
+        },
+        {
+          "row": 3,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            519.16,
+            339.59,
+            563.16
+          ],
+          "header": null,
+          "text": "Editing and style",
+          "bold": 0.0
+        },
+        {
+          "row": 3,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            339.59,
+            519.16,
+            530.23,
+            563.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 4,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.31,
+            475.16,
+            144.53,
+            519.16
+          ],
+          "header": null,
+          "text": "Week 15",
+          "bold": 0.0
+        },
+        {
+          "row": 4,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            475.16,
+            339.59,
+            519.16
+          ],
+          "header": null,
+          "text": "Portfolio preparation",
+          "bold": 0.0
+        },
+        {
+          "row": 4,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            339.59,
+            475.16,
+            530.23,
+            519.16
+          ],
+          "header": null,
+          "text": "Reading response",
+          "bold": 0.0
+        },
+        {
+          "row": 5,
+          "col": 0,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            81.31,
+            449.44,
+            144.53,
+            475.16
+          ],
+          "header": null,
+          "text": "Week 16",
+          "bold": 0.0
+        },
+        {
+          "row": 5,
+          "col": 1,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            144.53,
+            449.44,
+            339.59,
+            475.16
+          ],
+          "header": null,
+          "text": "Final presentations",
+          "bold": 0.0
+        },
+        {
+          "row": 5,
+          "col": 2,
+          "row_span": 1,
+          "col_span": 1,
+          "bbox": [
+            339.59,
+            449.44,
+            530.23,
+            475.16
+          ],
+          "header": null,
+          "text": "Essay draft",
+          "bold": 0.0
+        }
+      ],
+      "continues": true,
+      "repeat_header_rows": 1,
+      "review": [
+        {
+          "code": "table-continues",
+          "level": "confirm",
+          "message": "Joined to the table on page 2 (element 24, 3 columns): same column layout; its repeated header row will be left as a pagination artifact. Undo if they are separate tables."
+        }
+      ]
+    },
+    {
+      "type": "P",
+      "page": 3,
+      "bbox": [
+        78.0,
+        431.93,
+        330.91,
+        441.16
+      ],
+      "text": "The schedule may change; check the course site weekly."
+    }
+  ],
+  "artifacts": [
+    {
+      "kind": "page_footer",
+      "page": 1,
+      "bbox": [
+        72.0,
+        32.98,
+        368.59,
+        50.37
+      ],
+      "text": "Students who need disability accommodations should contact Accessibility Services (room 114, 555-0100) before the first week of class.",
+      "group": "students who need disability accommodations should contact accessibility services (room #, #-#) before the first week of class.",
+      "pages": [
+        1,
+        2,
+        3
+      ],
+      "review": [
+        {
+          "code": "furniture-has-content",
+          "level": "decide",
+          "message": "This page footer on 3 pages is marked as page decoration, so screen readers will skip it, but it reads like real content. If the information is not elsewhere in the document, make this first occurrence content."
+        }
+      ]
+    },
+    {
+      "kind": "page_footer",
+      "page": 1,
+      "bbox": [
+        514.64,
+        27.14,
+        540.0,
+        34.53
+      ],
+      "text": "Page 1",
+      "group": "page #",
+      "pages": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "kind": "page_footer",
+      "page": 2,
+      "bbox": [
+        72.0,
+        32.98,
+        368.59,
+        50.37
+      ],
+      "text": "Students who need disability accommodations should contact Accessibility Services (room 114, 555-0100) before the first week of class.",
+      "group": "students who need disability accommodations should contact accessibility services (room #, #-#) before the first week of class.",
+      "pages": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "kind": "page_footer",
+      "page": 2,
+      "bbox": [
+        514.64,
+        27.14,
+        540.0,
+        34.53
+      ],
+      "text": "Page 2",
+      "group": "page #",
+      "pages": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "kind": "page_footer",
+      "page": 3,
+      "bbox": [
+        72.0,
+        42.98,
+        368.59,
+        50.37
+      ],
+      "text": "Students who need disability accommodations should contact Accessibility Services",
+      "group": "students who need disability accommodations should contact accessibility services (room #, #-#) before the first week of class.",
+      "pages": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "kind": "page_footer",
+      "page": 3,
+      "bbox": [
+        72.0,
+        32.98,
+        255.2,
+        40.37
+      ],
+      "text": "(room 114, 555-0100) before the first week of class.",
+      "group": "students who need disability accommodations should contact accessibility services (room #, #-#) before the first week of class.",
+      "pages": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "kind": "page_footer",
+      "page": 3,
+      "bbox": [
+        514.64,
+        27.14,
+        540.0,
+        34.53
+      ],
+      "text": "Page 3",
+      "group": "page #",
+      "pages": [
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "dropped": []
+}

@@ -1,102 +1,114 @@
-import { useEffect, useState } from "react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Download, FileOutput, Loader2, RotateCcw } from "lucide-react";
 import { api } from "../api";
 import type { DocumentInfo } from "../types";
 
 interface Props {
   doc: DocumentInfo;
-  /** Saves the review if it has unsaved changes; resolves false if saving failed. */
-  saveFirst: () => Promise<boolean>;
-  onChange: (doc: DocumentInfo) => void;
+  startError: string | null;
+  onExport: () => void;
 }
+
+const REMINDER =
+  "Machine checks cannot judge reading order, alt text quality, heading levels or table headers. A person must still confirm those before the document is called accessible.";
 
 /** Export the tagged PDF and show what the machine checks found. Wording follows D5: a pass is
  * "machine checks passed", never a claim that the document is accessible. */
-export function ExportPanel({ doc, saveFirst, onChange }: Props) {
-  const [error, setError] = useState<string | null>(null);
+export function ExportPanel({ doc, startError, onExport }: Props) {
   const exporting = doc.export_status === "exporting";
-
-  useEffect(() => {
-    if (!exporting) return;
-    return api.watch(doc.id, onChange);
-  }, [doc.id, exporting, onChange]);
-
-  async function start() {
-    setError(null);
-    if (!(await saveFirst())) return;
-    try {
-      onChange(await api.startExport(doc.id));
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-
   const r = doc.export_result;
   const failed = Object.entries(r?.ua1_failed ?? {});
   return (
-    <section className="export-panel" aria-labelledby="export-heading">
-      <h2 id="export-heading">Export</h2>
-      <button type="button" onClick={start} disabled={exporting}>
-        {exporting ? "Exporting…" : "Export tagged PDF"}
-      </button>
-      <div role="status" className="status-line">
-        {exporting && "Writing tags and running veraPDF. This takes a few seconds."}
-        {error && <span className="error-text">Export could not start: {error}</span>}
-      </div>
-      {doc.export_status === "export_failed" && (
-        <p className="error-text">Export failed: {r?.error ?? "unknown error"}</p>
-      )}
-      {doc.export_status === "exported" && r && (
-        <div className="export-result">
-          {r.machine_checks_passed ? (
-            <p className="ok-text">
-              <strong>Machine checks passed</strong> (veraPDF, PDF/UA-1).
-            </p>
+    <section className="card" aria-labelledby="export-heading">
+      <div className="card-body stack-sm">
+        <h2 id="export-heading" className="mono-title">
+          Export and checks
+        </h2>
+        <button type="button" className="btn btn-dark btn-block" onClick={onExport} disabled={exporting}>
+          {exporting ? (
+            <Loader2 size={14} className="spin" aria-hidden="true" />
           ) : (
-            <>
-              <p className="error-text">
-                <strong>Machine checks found {failed.length} failed rule(s)</strong> (veraPDF, PDF/UA-1):
-              </p>
-              <ul>
-                {failed.map(([rule, text]) => (
-                  <li key={rule}>
-                    <code>{rule}</code> {text}
-                  </li>
-                ))}
-              </ul>
-            </>
+            <FileOutput size={14} aria-hidden="true" />
           )}
-          {!!r.fidelity_problems?.length && (
-            <>
-              <p className="error-text">The page content changed (this is a bug, please report it):</p>
-              <ul>
-                {r.fidelity_problems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            </>
+          {exporting ? "Exporting and checking…" : "Export tagged PDF"}
+        </button>
+
+        <div role="status" className="export-status">
+          {exporting && (
+            <div className="result-box neutral">
+              <p className="mono-small strong">Writing tags and running veraPDF (PDF/UA-1)…</p>
+              <div className="progress" aria-hidden="true">
+                <span />
+              </div>
+            </div>
           )}
-          {!!r.writer_warnings?.length && (
-            <details>
-              <summary>Writer warnings ({r.writer_warnings.length})</summary>
-              <ul>
-                {r.writer_warnings.map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            </details>
+          {startError && (
+            <p className="alert alert-error">
+              <AlertCircle size={16} aria-hidden="true" /> Export could not start: {startError}
+            </p>
           )}
-          {!!r.merged?.length && (
-            <p className="hint">Merged across pages: {r.merged.join("; ")}</p>
-          )}
-          <p className="hint">
-            Machine checks cannot judge reading order, alt text quality, heading levels or table
-            headers. A person must still confirm those before the document is called accessible.
-          </p>
-          <a className="button-link" href={api.exportUrl(doc.id)} download>
-            Download tagged PDF
-          </a>
         </div>
-      )}
+
+        {doc.export_status === "export_failed" && (
+          <div className="result-box bad">
+            <p className="result-title">
+              <AlertCircle size={16} aria-hidden="true" /> Export failed
+            </p>
+            <p className="mono-small">{r?.error ?? "unknown error"}</p>
+            <button type="button" className="btn btn-danger btn-sm" onClick={onExport}>
+              <RotateCcw size={14} aria-hidden="true" /> Retry export
+            </button>
+          </div>
+        )}
+
+        {doc.export_status === "exported" && r && (
+          <div className={`result-box ${r.machine_checks_passed ? "good" : "bad"}`}>
+            {r.machine_checks_passed ? (
+              <p className="result-title">
+                <CheckCircle2 size={16} aria-hidden="true" /> Machine checks passed (veraPDF, PDF/UA-1)
+              </p>
+            ) : (
+              <>
+                <p className="result-title">
+                  <AlertTriangle size={16} aria-hidden="true" /> Machine checks found {failed.length} failed rule
+                  {failed.length === 1 ? "" : "s"} (veraPDF, PDF/UA-1)
+                </p>
+                <ul className="rule-list">
+                  {failed.map(([rule, text]) => (
+                    <li key={rule}>
+                      <code>{rule}</code> <span>{text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {!!r.fidelity_problems?.length && (
+              <>
+                <p className="strong">The page content changed. This is a bug; please report it:</p>
+                <ul className="rule-list">
+                  {r.fidelity_problems.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {!!r.writer_warnings?.length && (
+              <details>
+                <summary>Writer warnings ({r.writer_warnings.length})</summary>
+                <ul className="rule-list">
+                  {r.writer_warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {!!r.merged?.length && <p className="small">Merged across pages: {r.merged.join("; ")}</p>}
+            <p className="small">{REMINDER}</p>
+            <a className="btn btn-light btn-block" href={api.exportUrl(doc.id)} download>
+              <Download size={14} aria-hidden="true" /> Download tagged PDF
+            </a>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
