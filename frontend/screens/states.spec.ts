@@ -275,6 +275,8 @@ async function exportWith(page: Page, name: string, exportAs: Partial<DocumentIn
   await mockApi(page, { exportAs });
   await openReview(page);
   await page.getByRole("button", { name: "Export tagged PDF" }).click();
+  // The schedule has an open header/footer decision, so export asks first.
+  await page.getByRole("button", { name: "Export anyway" }).click();
   await shot(page, name);
 }
 
@@ -384,3 +386,12 @@ test("31 documents, paged library", async ({ page }) => {
   await shot(page, "31-documents-paged");
 });
 
+
+test("32 export, open decisions ask first", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/#/doc/${"b".repeat(32)}`); // syllabus: a figure without alt text, a flagged header
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: "Export tagged PDF" }).click();
+  await page.getByRole("button", { name: "Review first" }).waitFor();
+  await shot(page, "32-export-confirm-open-decisions");
+});

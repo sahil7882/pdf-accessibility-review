@@ -568,3 +568,12 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
   background: var(--ink); color: #fff; font-family: var(--font-mono); font-size: 0.7rem;
 }
 .pager:not(.compact) { max-width: 22rem; margin: 1.25rem auto 0; }
+
+/* Export checklist: open decisions before export. */
+.checklist { border-radius: 14px; padding: 0.7rem 0.8rem; border: 1px solid var(--line); display: grid; gap: 0.45rem; }
+.checklist.open { background: #fff7e6; border-color: rgb(194 106 5 / 0.35); }
+.checklist.clear { background: #effaf3; border-color: rgb(5 150 105 / 0.3); }
+.checklist-title { display: flex; align-items: center; gap: 0.4rem; font-weight: 700; font-size: 0.82rem; }
+.checklist-items { margin: 0; padding-left: 1.2rem; font-size: 0.8rem; display: grid; gap: 0.15rem; }
+.checklist .btn { justify-self: start; }
+.confirm-export { border-radius: 14px; padding: 0.7rem 0.8rem; border: 1px solid var(--ink); background: var(--panel); display: grid; gap: 0.5rem; }

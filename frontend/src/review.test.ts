@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { furnitureGroups, notesFor, pageRanges, summary } from "./review";
+import { furnitureGroups, notesFor, openDecisions, pageRanges, summary } from "./review";
 import type { Artifact, Element } from "./types";
 import { pageSlice } from "./components/Pager";
 
@@ -83,5 +83,35 @@ describe("pageSlice", () => {
     expect(pageSlice(250, 100, 2)).toEqual({ pages: 3, current: 2, start: 200, end: 250 });
     expect(pageSlice(250, 100, 9)).toEqual({ pages: 3, current: 2, start: 200, end: 250 });
     expect(pageSlice(0, 100, 0)).toEqual({ pages: 1, current: 0, start: 0, end: 0 });
+  });
+});
+
+describe("openDecisions", () => {
+  const fig = (alt?: string): Element => ({ type: "Figure", page: 1, bbox: box, alt });
+  it("counts decisions by kind and points at the first element", () => {
+    const elements: Element[] = [
+      { type: "P", page: 1, bbox: box, text: "x" },
+      fig(),
+      fig("A chart"),
+      { type: "Table", page: 2, bbox: box, rows: 1, cols: 1, cells: [] },
+      { type: "P", page: 2, bbox: box, text: "y", review: [{ code: "maybe-heading", level: "decide", message: "m" }] },
+      { type: "P", page: 2, bbox: box, text: "z", review: [{ code: "x", level: "confirm", message: "m" }] },
+    ];
+    const artifacts: Artifact[] = [
+      { kind: "page_header", page: 1, bbox: box, text: "Notice", review: [{ code: "c", level: "decide", message: "m" }] },
+      { kind: "page_footer", page: 1, bbox: box, text: "1" },
+    ];
+    const open = openDecisions(elements, artifacts);
+    expect(open.total).toBe(4);
+    expect(open.first).toBe(1);
+    expect(open.lines).toEqual([
+      "1 figure without alt text",
+      "1 table without header cells",
+      "1 element the detector asks you to decide on",
+      "1 header or footer that may be real content",
+    ]);
+  });
+  it("is empty when nothing is open", () => {
+    expect(openDecisions([fig("ok")], [])).toEqual({ total: 0, first: null, lines: [] });
   });
 });

@@ -245,3 +245,50 @@ test("long lists never make the workbench page scroll", async ({ page }) => {
     expect(scroll, `document height in view ${name}`).toBeLessThanOrEqual(view);
   }
 });
+
+test("export asks before exporting with open decisions", async ({ page }) => {
+  const elements: Element[] = [
+    ...REVIEWED.elements.slice(0, 2),
+    { type: "Figure", page: 1, bbox: [300, 300, 400, 400], alt: "" },
+  ];
+  let exports = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/export")) exports++;
+  });
+  await mockApi(page, { ...REVIEWED, elements });
+  await openReview(page);
+  const panel = page.getByRole("region", { name: "Export and checks" });
+  await expect(panel.getByText("Before export: 1 decision open")).toBeVisible();
+  await expect(panel.getByText("1 figure without alt text")).toBeVisible();
+
+  // First click asks; "Review first" (focused) selects the figure and exports nothing.
+  await panel.getByRole("button", { name: "Export tagged PDF" }).click();
+  await expect(panel.getByText("1 decision is still open. Export anyway?")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Review first" })).toBeFocused();
+  await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze().then((r) =>
+    expect(r.violations.map((v) => v.id)).toEqual([]),
+  );
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("#3 · Figure · p1")).toBeVisible();
+  expect(exports).toBe(0);
+
+  // Adding alt text closes the decision; export then runs without asking.
+  await page.getByRole("textbox", { name: /alt/i }).fill("A diagram of the layout");
+  await page.getByRole("textbox", { name: /alt/i }).blur();
+  await expect(panel.getByText("No open decisions")).toBeVisible();
+  await panel.getByRole("button", { name: "Export tagged PDF" }).click();
+  await expect(panel.getByText("Machine checks passed")).toBeVisible();
+  expect(exports).toBe(1);
+});
+
+test("export anyway still exports", async ({ page }) => {
+  const elements: Element[] = [...REVIEWED.elements.slice(0, 2), { type: "Figure", page: 1, bbox: [300, 300, 400, 400] }];
+  await mockApi(page, { ...REVIEWED, elements });
+  await openReview(page);
+  const panel = page.getByRole("region", { name: "Export and checks" });
+  // The top-bar button asks too, and moves focus to the question.
+  await page.getByRole("button", { name: "Export PDF", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Review first" })).toBeFocused();
+  await panel.getByRole("button", { name: "Export anyway" }).click();
+  await expect(panel.getByText("Machine checks passed")).toBeVisible();
+});

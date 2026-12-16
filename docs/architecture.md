@@ -269,6 +269,10 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   lists 100 rows at a time, turning to the list page that holds the selection; headers/footers and
   the document library are paged too. The page bitmap renders off screen and boxes are drawn only
   over the page whose bitmap is shown.
+- **Export checklist:** the export card lists the decisions still open (figures without alt text,
+  tables without header cells, detector "decide" flags, headers/footers that may be content), with a
+  link to the first. Exporting with any open asks first ("Review first" / "Export anyway"), from
+  either export button. Nothing is blocked: the reviewer decides (D5).
 - **Export:** saves, then runs the server's export and reports "machine checks passed" or the failed
   rules (D5), with the reminder that reading order, alt text, headings and table headers still need
   a person.
