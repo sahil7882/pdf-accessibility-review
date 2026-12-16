@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { furnitureGroups, notesFor, openDecisions, pageRanges, summary } from "./review";
+import { furnitureGroups, notesFor, openDecisions, pageRanges, summary, tableOverlaps } from "./review";
 import type { Artifact, Element } from "./types";
 import { pageSlice } from "./components/Pager";
 
@@ -93,7 +93,7 @@ describe("openDecisions", () => {
       { type: "P", page: 1, bbox: box, text: "x" },
       fig(),
       fig("A chart"),
-      { type: "Table", page: 2, bbox: box, rows: 1, cols: 1, cells: [] },
+      { type: "Table", page: 2, bbox: [200, 200, 300, 300], rows: 1, cols: 1, cells: [] },
       { type: "P", page: 2, bbox: box, text: "y", review: [{ code: "maybe-heading", level: "decide", message: "m" }] },
       { type: "P", page: 2, bbox: box, text: "z", review: [{ code: "x", level: "confirm", message: "m" }] },
     ];
@@ -113,5 +113,34 @@ describe("openDecisions", () => {
   });
   it("is empty when nothing is open", () => {
     expect(openDecisions([fig("ok")], [])).toEqual({ total: 0, first: null, lines: [] });
+  });
+});
+
+describe("table overlaps", () => {
+  const table: Element = {
+    type: "Table", page: 1, bbox: [100, 100, 400, 300], rows: 2, cols: 2,
+    cells: [{ row: 0, col: 0, text: "Name", header: "column", bbox: [100, 250, 250, 300] }],
+  } as Element;
+  const inside: Element = { type: "P", page: 1, bbox: [110, 200, 390, 240], text: "Ada 1815" };
+  const mostlyOut: Element = { type: "P", page: 1, bbox: [100, 280, 400, 380], text: "Caption above" };
+  const otherPage: Element = { type: "P", page: 2, bbox: [110, 200, 390, 240], text: "Ada 1815" };
+
+  it("finds text mostly inside a table on the same page", () => {
+    const o = tableOverlaps([table, inside, mostlyOut, otherPage]);
+    expect([...o.byTable]).toEqual([[0, [1]]]);
+    expect([...o.byText]).toEqual([[1, 0]]);
+  });
+
+  it("notes both sides and counts one decision per table", () => {
+    const elements = [inside, table];
+    const notes = notesFor(elements);
+    expect(notes[0].map((n) => n.code)).toEqual(["overlaps-table"]);
+    expect(notes[0][0].message).toContain("table #2");
+    expect(notes[1].map((n) => n.code)).toEqual(["overlaps-text"]);
+    expect(notes[1][0].message).toContain("Another element (#1)");
+    const open = openDecisions(elements, []);
+    expect(open.lines).toEqual(["1 table whose text is also tagged as text"]);
+    expect(open.total).toBe(1);
+    expect(open.first).toBe(0);
   });
 });

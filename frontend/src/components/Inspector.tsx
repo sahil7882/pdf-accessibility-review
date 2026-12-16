@@ -1,8 +1,8 @@
 import { AlertTriangle, ArrowUpFromLine, ChevronDown, Image as ImageIcon, Layers, ListChecks, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Pager, pageSlice } from "./Pager";
-import { columnHeaders, furnitureGroups, missingAlt, notesFor, pageRanges, tagOf, TYPE_NAME, type Note } from "../review";
-import { useReview } from "../store";
+import { columnHeaders, furnitureGroups, missingAlt, notesFor, pageRanges, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
+import { describe, useReview } from "../store";
 import { toast } from "../toasts";
 
 function Notes({ notes }: { notes: Note[] }) {
@@ -23,6 +23,72 @@ function Notes({ notes }: { notes: Note[] }) {
 
 const LEVELS = [1, 2, 3, 4, 5, 6];
 
+/**
+ * A table and text elements over the same words: the reviewer keeps one reading. Removing the
+ * other lets what is kept tag those words (the writer tags each word once, first come first served).
+ */
+function OverlapChoice({ index }: { index: number }) {
+  const elements = useReview((s) => s.reviewed!.elements);
+  const select = useReview((s) => s.select);
+  const keepReading = useReview((s) => s.keepReading);
+  const overlaps = tableOverlaps(elements);
+  const table = elements[index].type === "Table" ? index : overlaps.byText.get(index);
+  const texts = table === undefined ? undefined : overlaps.byTable.get(table);
+  if (table === undefined || !texts?.length) return null;
+  const keepText = texts.includes(index) ? index : texts[0];
+  const n = texts.length;
+  return (
+    <div className="context-box overlap-box" role="group" aria-labelledby="overlap-title">
+      <p className="context-title" id="overlap-title">
+        <Table2 size={14} aria-hidden="true" /> Two readings of the same text
+      </p>
+      <ul className="context-list">
+        <li>
+          <button type="button" className="link-button" onClick={() => select(table)}>
+            {describe(elements[table], table)}
+          </button>{" "}
+          {summary(elements[table]).slice(0, 60)}
+        </li>
+        {texts.slice(0, 5).map((i) => (
+          <li key={i}>
+            <button type="button" className="link-button" onClick={() => select(i)}>
+              {describe(elements[i], i)}
+            </button>{" "}
+            {summary(elements[i]).slice(0, 60)}
+          </li>
+        ))}
+        {n > 5 && <li className="muted">and {n - 5} more</li>}
+      </ul>
+      <div className="button-row">
+        <button
+          type="button"
+          className="btn btn-dark btn-sm"
+          onClick={() => {
+            keepReading(table, texts);
+            toast(`Kept the table; removed ${n} text element${n === 1 ? "" : "s"}.`);
+          }}
+        >
+          Keep the table
+        </button>
+        <button
+          type="button"
+          className="btn btn-light btn-sm"
+          onClick={() => {
+            keepReading(keepText, [table]);
+            toast("Kept the text; removed the table.");
+          }}
+        >
+          Keep the text
+        </button>
+      </div>
+      <p className="hint small">
+        Keep the table to read it cell by cell, or the text to read it as {n === 1 ? "a paragraph" : "paragraphs"}.
+        Words that what you keep does not cover are not read aloud. Undo reverses either choice.
+      </p>
+    </div>
+  );
+}
+
 /** Edit the selected element: what the writer supports today (tag and heading level, alt text,
  * remove). The page text is shown, never edited: export does not change what is on the page. */
 export function Inspector() {
@@ -41,9 +107,7 @@ export function Inspector() {
     <section className={`card inspector ${tone}`} aria-labelledby="inspector-heading">
       <div className="card-head tinted">
         {e && (
-          <span className="watermark-word" aria-hidden="true">
-            {TYPE_NAME[e.type]}
-          </span>
+          <span className="watermark-word" aria-hidden="true" data-mark={TYPE_NAME[e.type]} />
         )}
         <h2 id="inspector-heading" className="mono-title">
           Element inspector
@@ -64,6 +128,7 @@ export function Inspector() {
       ) : (
         <div className="card-body stack-sm">
           <Notes notes={notes[index] ?? []} />
+          <OverlapChoice index={index} />
 
           {e.type === "H" || e.type === "P" ? (
             <div>

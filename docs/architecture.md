@@ -269,6 +269,11 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   lists 100 rows at a time, turning to the list page that holds the selection; headers/footers and
   the document library are paged too. The page bitmap renders off screen and boxes are drawn only
   over the page whose bitmap is shown.
+- **Table/text overlaps:** a P, H or L with at least half its box inside a table on the same page
+  is shown as two readings of the same words (notes on both, a checklist line per table). The
+  inspector offers "Keep the table" or "Keep the text"; the other side is removed in one undoable
+  step logged as `overlap on page N: kept #a, removed #b…`. The writer then tags the words once,
+  in what was kept (it assigns each word to the first element in reading order that claims it).
 - **Export checklist:** the export card lists the decisions still open (figures without alt text,
   tables without header cells, detector "decide" flags, headers/footers that may be content), with a
   link to the first. Exporting with any open asks first ("Review first" / "Export anyway"), from

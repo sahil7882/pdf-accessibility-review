@@ -74,6 +74,23 @@ describe("commands", () => {
     expect(state().selected).toBe(2);
   });
 
+  it("keepReading removes the other reading in one undoable step and selects the kept element", () => {
+    state().keepReading(2, [0, 1]); // keep the figure, drop the heading and the paragraph
+    expect(types()).toEqual(["Figure", "P"]);
+    expect(state().selected).toBe(0);
+    expect(state().reviewed!.edits).toEqual(["overlap on page 1: kept #3 Figure, removed #1 H1, #2 P"]);
+    state().undo();
+    expect(types()).toEqual(["H1", "P", "Figure", "P"]);
+    state().keepReading(0, [2]);
+    expect(types()).toEqual(["H1", "P", "P"]);
+    expect(state().selected).toBe(0);
+  });
+
+  it("keepReading ignores a keep that is also dropped", () => {
+    state().keepReading(1, [1]);
+    expect(state().undoStack).toHaveLength(0);
+  });
+
   it("promote moves an artifact into reading order as a paragraph", () => {
     state().promote(0); // the page-1 header sits above everything on page 1
     expect(state().reviewed!.elements[0]).toMatchObject({ type: "P", text: "Running head" });

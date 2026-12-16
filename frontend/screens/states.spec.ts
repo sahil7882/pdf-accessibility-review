@@ -52,6 +52,7 @@ interface Mock {
   getFails?: boolean;
   saveFails?: boolean;
   exportAs?: Partial<DocumentInfo>; // what POST export returns
+  edit?: (r: Reviewed) => Reviewed; // change the sample's reviewed JSON before serving it
 }
 
 async function mockApi(page: Page, mock: Mock = {}) {
@@ -70,7 +71,7 @@ async function mockApi(page: Page, mock: Mock = {}) {
       return route.fulfill({ status: 500, json: { detail: "the document store could not be read" } });
     if (rest === "") return route.fulfill({ json: info(sample) });
     if (rest === "/original.pdf") return route.fulfill({ body: pdf(sample), contentType: "application/pdf" });
-    if (rest === "/reviewed" && method === "GET") return route.fulfill({ json: reviewed(sample) });
+    if (rest === "/reviewed" && method === "GET") return route.fulfill({ json: (mock.edit ?? ((r) => r))(reviewed(sample)) });
     if (rest === "/reviewed" && method === "PUT")
       return mock.saveFails
         ? route.fulfill({ status: 422, json: { detail: { problems: ["element 3: bbox outside the page"] } } })
@@ -394,4 +395,35 @@ test("32 export, open decisions ask first", async ({ page }) => {
   await page.getByRole("button", { name: "Export tagged PDF" }).click();
   await page.getByRole("button", { name: "Review first" }).waitFor();
   await shot(page, "32-export-confirm-open-decisions");
+});
+
+test("33 review, table and text over the same words", async ({ page }) => {
+  // Docling's failure mode on some real documents: paragraphs proposed over a table's rows.
+  await mockApi(page, {
+    edit: (r) => {
+      const t = r.elements.findIndex((e) => e.type === "Table");
+      const table = r.elements[t];
+      const rows = new Map<number, { text: string[]; bbox: number[] }>();
+      for (const c of table.cells ?? []) {
+        if (!c.bbox) continue;
+        const row = rows.get(c.row) ?? { text: [], bbox: [Infinity, Infinity, -Infinity, -Infinity] };
+        row.text.push(c.text);
+        row.bbox = [Math.min(row.bbox[0], c.bbox[0]), Math.min(row.bbox[1], c.bbox[1]), Math.max(row.bbox[2], c.bbox[2]), Math.max(row.bbox[3], c.bbox[3])];
+        rows.set(c.row, row);
+      }
+      const paragraphs = [...rows.values()].slice(1, 4).map((row) => ({
+        type: "P" as const,
+        page: table.page,
+        bbox: row.bbox as [number, number, number, number],
+        text: row.text.join(" "),
+      }));
+      r.elements.splice(t + 1, 0, ...paragraphs);
+      return r;
+    },
+  });
+  await page.goto(`/#/doc/${"b".repeat(32)}`);
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: /^#10 P, reading order 10/ }).click();
+  await page.getByRole("group", { name: "Two readings of the same text" }).waitFor();
+  await shot(page, "33-review-table-text-overlap");
 });

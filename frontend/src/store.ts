@@ -31,6 +31,8 @@ export interface ReviewState {
   setAlt: (index: number, alt: string) => void;
   move: (from: number, to: number) => void;
   remove: (index: number) => void;
+  /** Keep one reading of text that two elements cover: remove `drop` in one step, select `keep`. */
+  keepReading: (keep: number, drop: number[]) => void;
   promote: (artifactIndex: number) => void;
   setTitle: (title: string) => void;
   setLang: (lang: string) => void;
@@ -153,6 +155,23 @@ export const useReview = create<ReviewState>()((set, get) => {
           d.elements.splice(index, 1);
         },
         n === 0 ? null : Math.min(index, n - 1),
+      );
+    },
+
+    keepReading: (keep, drop) => {
+      const elements = get().reviewed?.elements;
+      if (!elements || !elements[keep] || drop.length === 0 || drop.includes(keep)) return;
+      const gone = [...new Set(drop)].filter((i) => elements[i]).sort((a, b) => a - b);
+      const label =
+        `overlap on page ${elements[keep].page}: kept ${describe(elements[keep], keep)}, removed ` +
+        gone.map((i) => describe(elements[i], i)).join(", ");
+      const keptAt = keep - gone.filter((i) => i < keep).length;
+      command(
+        label,
+        (d) => {
+          for (const i of [...gone].reverse()) d.elements.splice(i, 1);
+        },
+        keptAt,
       );
     },
 
