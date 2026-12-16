@@ -5,7 +5,7 @@
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from "immer";
 import { create } from "zustand";
 import { headerFor, unionBox } from "./review";
-import type { Artifact, Element, ElementType, Reviewed } from "./types";
+import type { Artifact, BBox, Element, ElementType, Reviewed } from "./types";
 
 enablePatches();
 
@@ -47,9 +47,18 @@ export interface ReviewState {
   /** Replace a list with one paragraph per item (text that only looked like a list). */
   listToParagraphs: (index: number) => void;
   promote: (artifactIndex: number) => void;
+  /** Move or resize an element's box; `text` is what the new box covers (H and P only). */
+  setBox: (index: number, bbox: BBox, text?: string) => void;
+  /** Add an element the detector missed, placed in reading order by its position. */
+  addElement: (element: Element) => void;
   setTitle: (title: string) => void;
   setLang: (lang: string) => void;
 }
+
+/** Elements whose box is the whole story: lists and tables are made of their items and cells. */
+export const BOXED = new Set<ElementType>(["H", "P", "Figure"]);
+
+const boxLabel = (b: BBox) => `[${b.join(", ")}]`;
 
 const HEADER_FLAGS = new Set(["table-no-headers", "table-headers-from-style"]);
 
@@ -60,7 +69,7 @@ export function describe(e: Element, index: number): string {
 
 /** Where promoted furniture goes in reading order: before the first element on a later page, or
  * lower on the same page (the same rule as the backend's review.promote). */
-export function promoteIndex(elements: Element[], artifact: Artifact): number {
+export function promoteIndex(elements: Element[], artifact: Pick<Artifact, "page" | "bbox"> & Partial<Artifact>): number {
   const top = artifact.bbox[3];
   const at = elements.findIndex(
     (e) => e.page > artifact.page || (e.page === artifact.page && e.bbox[3] < top),
@@ -290,6 +299,32 @@ export const useReview = create<ReviewState>()((set, get) => {
         (d) => {
           d.elements.splice(at, 0, { type: "P", page: a.page, bbox: [...a.bbox], text: a.text });
           d.artifacts.splice(artifactIndex, 1);
+        },
+        at,
+      );
+    },
+
+    setBox: (index, bbox, text) => {
+      const e = get().reviewed?.elements[index];
+      if (!e || !BOXED.has(e.type)) return;
+      const box = bbox.map((v) => Math.round(v * 100) / 100) as BBox;
+      if (box.every((v, i) => v === e.bbox[i])) return;
+      command(`${describe(e, index)} box changed to ${boxLabel(box)}`, (d) => {
+        const el = d.elements[index];
+        el.bbox = box;
+        if (text !== undefined && (el.type === "H" || el.type === "P")) el.text = text;
+      });
+    },
+
+    addElement: (element) => {
+      const r = get().reviewed;
+      if (!r || !BOXED.has(element.type)) return;
+      const box = element.bbox.map((v) => Math.round(v * 100) / 100) as BBox;
+      const at = promoteIndex(r.elements, { page: element.page, bbox: box });
+      command(
+        `${describe(element, at)} added on page ${element.page} at ${boxLabel(box)}`,
+        (d) => {
+          d.elements.splice(at, 0, { ...element, bbox: box });
         },
         at,
       );

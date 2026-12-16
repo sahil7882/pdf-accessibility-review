@@ -116,18 +116,62 @@ export function tableOverlaps(elements: Element[]): Overlaps {
   return result;
 }
 
+const TEXT_TYPES = new Set(["H", "P", "L"]);
+
+/**
+ * Text elements whose box lies mostly on an earlier text element's box (≥ half of the smaller
+ * box). The writer tags each word once, in the first element in reading order, so the later one
+ * loses the shared words. Detectors rarely do this; a drawn or resized box can.
+ * Returns: later element index -> the earlier one it overlaps.
+ */
+export function textOverlaps(elements: Element[]): Map<number, number> {
+  const cached = textOverlapCache.get(elements);
+  if (cached) return cached;
+  const byPage = new Map<number, number[]>();
+  elements.forEach((e, i) => {
+    if (TEXT_TYPES.has(e.type)) byPage.set(e.page, [...(byPage.get(e.page) ?? []), i]);
+  });
+  const result = new Map<number, number>();
+  const area = (b: BBox) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+  for (const indexes of byPage.values()) {
+    for (let j = 1; j < indexes.length; j++) {
+      const b = elements[indexes[j]].bbox;
+      for (let k = 0; k < j; k++) {
+        const a = elements[indexes[k]].bbox;
+        const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+        const h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+        const smaller = Math.min(area(a), area(b));
+        if (w > 0 && h > 0 && smaller > 0 && (w * h) / smaller >= OVERLAP_SHARE) {
+          result.set(indexes[j], indexes[k]);
+          break;
+        }
+      }
+    }
+  }
+  textOverlapCache.set(elements, result);
+  return result;
+}
+const textOverlapCache = new WeakMap<Element[], Map<number, number>>();
+
 const refs = (indexes: number[]) =>
   indexes.length > 4
     ? `${indexes.slice(0, 3).map((i) => `#${i + 1}`).join(", ")} and ${indexes.length - 3} more`
     : indexes.map((i) => `#${i + 1}`).join(", ");
 
 /** Notes that checking an element cannot answer: they need an edit. */
-export const NEEDS_EDIT = new Set(["figure-no-alt", "table-no-headers", "overlaps-table", "overlaps-text"]);
+export const NEEDS_EDIT = new Set([
+  "figure-no-alt",
+  "table-no-headers",
+  "overlaps-table",
+  "overlaps-text",
+  "overlaps-element",
+]);
 
 function computeNotes(elements: Element[]): Note[][] {
   let previousLevel: number | null = null;
   let seenH1 = false;
   const overlaps = tableOverlaps(elements);
+  const shared = textOverlaps(elements);
   return elements.map((e, index) => {
     const notes: Note[] = (e.review ?? []).map((f) => ({ ...f }));
     const add = (note: Note) => {
@@ -181,6 +225,14 @@ function computeNotes(elements: Element[]): Note[][] {
         code: "overlaps-text",
         level: "decide",
         message: `${texts.length === 1 ? "Another element" : `${texts.length} other elements`} (${refs(texts)}) cover text inside this table. Keep one reading: the table, or the text without the table.`,
+      });
+    }
+    const earlier = shared.get(index);
+    if (earlier !== undefined) {
+      notes.push({
+        code: "overlaps-element",
+        level: "decide",
+        message: `Its box lies over #${earlier + 1}. Words in both boxes are tagged once, in #${earlier + 1}, which comes first. Resize one of the boxes, or remove one.`,
       });
     }
     // Checking an element answers its "check" notes and the detector's flags; what only an edit

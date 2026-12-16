@@ -268,8 +268,8 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   heading level, Figure alt text, remove (content becomes an Artifact), promote furniture to content,
   title and language. Lists: join an item with the next (one item the detector split in two: the
   boxes are unioned, the texts joined), add the paragraph right after a list on the same page as its
-  last item (the list box grows to hold it), or turn a list into one P per item. Table grids are
-  not editable yet.
+  last item (the list box grows to hold it), or turn a list into one P per item. Boxes: see
+  below. Table grids are not editable yet.
 - **Review aids:** each element gets notes, from the detector's flags plus UI checks (figure
   without alt text, table without header cells, skipped heading level, more than one H1). The
   reading order filters to "Needs review", and a dock steps through elements and jumps to the next
@@ -293,6 +293,18 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   inspector offers "Keep the table" or "Keep the text"; the other side is removed in one undoable
   step logged as `overlap on page N: kept #a, removed #b…`. The writer then tags the words once,
   in what was kept (it assigns each word to the first element in reading order that claims it).
+- **Boxes:** H, P and Figure boxes can be moved and resized (lists and tables are made of their
+  items and cells, so their outer box is not edited). Drag a corner of the selected box, or type
+  its edges (points, origin bottom-left) in the inspector. "Add box" draws a new element for
+  content the detector missed: text under it makes a P (retag it as a heading), none a Figure.
+  It goes into reading order by position (the same rule as promoting furniture). An H or P takes
+  the text its new box covers: pdf.js text runs whose centre is inside the box, the writer's
+  rule, so it is a preview of what the writer tags (`src/pageText.ts`, page /Rotate and CropBox
+  applied by the viewport). Dragged boxes are whole points. Logged as `#n P box changed to
+  [x0, y0, x1, y1]` / `#n P added on page N at [...]`.
+- **Text boxes over each other:** an H, P or L with at least half of the smaller box over an
+  earlier one on the same page gets an `overlaps-element` decision: the writer tags the shared
+  words in the earlier element and skips the later one (checked in `test_export.py`).
 - **Export checklist:** the export card lists the decisions still open (figures without alt text,
   tables without header cells, detector "decide" flags, headers/footers that may be content), with a
   link to the first. Exporting with any open asks first ("Review first" / "Export anyway"), from

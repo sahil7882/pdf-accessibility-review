@@ -269,3 +269,34 @@ describe("list commands", () => {
     expect(types()).toEqual(["H1", "L", "P", "P"]);
   });
 });
+
+describe("box commands", () => {
+  it("setBox moves a box, takes the text it now covers, and undoes", () => {
+    state().setBox(1, [72, 480.123, 500, 690], "Intro and more");
+    const p = state().reviewed!.elements[1];
+    expect(p.bbox).toEqual([72, 480.12, 500, 690]);
+    expect(p.text).toBe("Intro and more");
+    expect(state().reviewed!.edits).toEqual(["#2 P box changed to [72, 480.12, 500, 690]"]);
+    state().undo();
+    expect(state().reviewed!.elements[1].text).toBe("Intro");
+  });
+
+  it("setBox keeps a figure's text out and ignores an unchanged box", () => {
+    state().setBox(2, [72, 200, 300, 480], "label");
+    expect(state().undoStack).toHaveLength(0);
+    state().setBox(2, [70, 200, 300, 480], "axis label");
+    expect(state().reviewed!.elements[2].text).toBeUndefined();
+  });
+
+  it("addElement places the new element in reading order by position and selects it", () => {
+    state().addElement({ type: "P", page: 1, bbox: [72, 150, 500, 190], text: "Missed" });
+    expect(types()).toEqual(["H1", "P", "Figure", "P", "P"]);
+    expect(state().selected).toBe(3);
+    expect(state().reviewed!.edits).toEqual(["#4 P added on page 1 at [72, 150, 500, 190]"]);
+  });
+
+  it("addElement and setBox leave lists and tables alone", () => {
+    state().addElement({ type: "Table", page: 1, bbox: [0, 0, 10, 10] });
+    expect(state().undoStack).toHaveLength(0);
+  });
+});

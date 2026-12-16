@@ -466,3 +466,87 @@ test("list items are joined, a missed item is added, and a false list becomes pa
     "#2 L turned into 3 paragraphs",
   ]);
 });
+
+/** Screen position of a point given in contract space (points, origin bottom-left) on the shown page. */
+async function screenPoint(page: Page, x: number, y: number) {
+  return page.locator("svg.overlay").evaluate(
+    (svg, [px, py]) => {
+      const r = svg.getBoundingClientRect();
+      const [, , w, h] = svg.getAttribute("viewBox")!.split(" ").map(Number);
+      return { x: r.left + (px / w) * r.width, y: r.top + ((h - py) / h) * r.height };
+    },
+    [x, y] as const,
+  );
+}
+
+test("boxes are drawn, dragged and typed, and take the text they cover", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+
+  // Draw a box over empty space at the bottom of page 1: no text under it, so a figure.
+  await page.getByRole("button", { name: "Add box" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Drag on the page" })).toBeVisible();
+  const a = await screenPoint(page, 100, 300);
+  const b = await screenPoint(page, 300, 150);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2);
+  await page.mouse.move(b.x, b.y);
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: /^#4 Figure, reading order 4/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add box", pressed: false })).toBeVisible();
+
+  // Drag the bottom-right corner of paragraph #2 up past paragraph 1's last line.
+  await page.getByRole("button", { name: /^#2 P, reading order 2/ }).click();
+  const corner = page.locator("rect.handle-se");
+  const from = await corner.boundingBox();
+  const to = await screenPoint(page, 537.89, 640);
+  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+
+  // Keyboard: the heading on the rotated page 2, set by its edges.
+  await page.getByRole("button", { name: "Next page" }).click();
+  await page.getByRole("button", { name: /^#5 H1, reading order 5/ }).click();
+  await inspector.getByText("Box position").click();
+  const edges = inspector.getByRole("group", { name: /Box edges/ });
+  await edges.getByRole("spinbutton", { name: "Right" }).fill("100");
+  await edges.getByRole("spinbutton", { name: "Right" }).press("Enter");
+  await expect(inspector.getByText("Box position [72, 536, 100, 554]")).toBeVisible();
+  await edges.getByRole("spinbutton", { name: "Right" }).fill("220");
+  await edges.getByRole("spinbutton", { name: "Right" }).press("Enter");
+  await expect(edges.getByRole("spinbutton", { name: "Right" })).toHaveValue("220");
+  // And on page 3, whose CropBox is offset: shrink the heading to its first word, then restore it.
+  await page.getByRole("button", { name: "Next page" }).click();
+  await page.getByRole("button", { name: /^#8 H1, reading order 8/ }).click();
+  await inspector.getByText("Box position").click();
+  const right = inspector.getByRole("group", { name: /Box edges/ }).getByRole("spinbutton", { name: "Right" });
+  await right.fill("215");
+  await right.press("Enter");
+  await expect(inspector.getByText("Box position [72, 716, 215, 734]")).toBeVisible();
+  await page.getByRole("button", { name: /^#8 H1, reading order 8/ }).focus(); // shortcuts stay native in fields
+
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
+
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  const els = saved[0].elements;
+  expect(els[3]).toMatchObject({ type: "Figure", page: 1, alt: "" });
+  expect(els[3].bbox.map(Math.round)).toEqual([100, 150, 300, 300]);
+  const p = els[1];
+  expect(p.bbox[1]).toBeGreaterThan(630);
+  expect(p.text).toMatch(/^Paragraph 1\. This paragraph/);
+  expect(p.text!.length).toBeLessThan(REVIEWED.elements[1].text!.length);
+  expect(els[4]).toMatchObject({ type: "H", bbox: [72, 535.86, 220, 554.36], text: "A rotated page" });
+  expect(saved[0].edits[0]).toBe("#4 Figure added on page 1 at [100, 150, 300, 300]");
+  expect(saved[0].edits[1]).toMatch(/^#2 P box changed to /);
+  expect(saved[0].edits.slice(2)).toEqual([
+    "#5 H1 box changed to [72, 535.86, 100, 554.36]",
+    "#5 H1 box changed to [72, 535.86, 220, 554.36]",
+    "#8 H1 box changed to [72, 715.86, 215, 734.36]",
+  ]);
+  expect(els[7].text).toBe("An offset page");
+});

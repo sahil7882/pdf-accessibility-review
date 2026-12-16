@@ -330,3 +330,68 @@ def test_cli_export_of_a_reviewed_list(tmp_path, capsys):
     assert "LBody  | Bring water" in tree  # the added item
     assert tagged_text_ratio(out) == 1.0
     assert fidelity(src, out).problems == []
+
+
+@pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
+def test_cli_export_of_drawn_and_overlapping_boxes(tmp_path, capsys):
+    """Boxes from the review UI: a paragraph the reviewer drew for a line the detector missed
+    (whole points), and a box drawn over an earlier one. The UI tells the reviewer the shared
+    words are tagged once, in the earlier element; this checks the writer does that."""
+    src = tmp_path / "boxes.pdf"
+    make_pdf(
+        src,
+        [
+            [
+                (700, "Field notes", 18),
+                (660, "The first paragraph was detected.", 11),
+                (630, "This line was missed by the detector.", 11),
+            ]
+        ],
+    )
+    reviewed = {
+        "source": str(src),
+        "title": "Field notes",
+        "lang": "en-US",
+        "elements": [
+            {
+                "type": "H",
+                "level": 1,
+                "page": 1,
+                "bbox": [70, 695, 260, 716],
+                "text": "Field notes",
+            },
+            {
+                "type": "P",
+                "page": 1,
+                "bbox": [70, 655, 400, 672],
+                "text": "The first paragraph was detected.",
+            },
+            {
+                "type": "P",
+                "page": 1,
+                "bbox": [70, 650, 400, 676],
+                "text": "The first paragraph was detected.",
+            },
+            {
+                "type": "P",
+                "page": 1,
+                "bbox": [70, 626, 400, 642],
+                "text": "This line was missed by the detector.",
+            },
+        ],
+        "artifacts": [],
+    }
+    rpath, out = tmp_path / "reviewed.json", tmp_path / "out.pdf"
+    rpath.write_text(json.dumps(reviewed), encoding="utf-8")
+
+    code = cli(["export", str(rpath), "-o", str(out), "--workdir", str(tmp_path / "w")])
+
+    assert code == 0, capsys.readouterr()
+    tree = structure_tree(out)
+    paragraphs = [line.strip() for line in tree if line.strip().startswith("P ")]
+    assert paragraphs == [
+        "P  | The first paragraph was detected.",
+        "P  | This line was missed by the detector.",
+    ]
+    assert tagged_text_ratio(out) == 1.0
+    assert fidelity(src, out).problems == []
