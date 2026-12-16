@@ -1,11 +1,17 @@
-import { AlertCircle, AlertTriangle, CheckCircle2, Download, FileOutput, Loader2, RotateCcw } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRight, CheckCircle2, Download, FileOutput, ListChecks, Loader2, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useRef } from "react";
 import { api } from "../api";
+import { openDecisions } from "../review";
+import { useReview } from "../store";
 import type { DocumentInfo } from "../types";
 
 interface Props {
   doc: DocumentInfo;
   startError: string | null;
   onExport: () => void;
+  onJump: (index: number) => void; // select an element and show it
+  confirming: boolean; // export was asked for with decisions open
+  onConfirming: (asking: boolean) => void;
 }
 
 const REMINDER =
@@ -13,8 +19,31 @@ const REMINDER =
 
 /** Export the tagged PDF and show what the machine checks found. Wording follows D5: a pass is
  * "machine checks passed", never a claim that the document is accessible. */
-export function ExportPanel({ doc, startError, onExport }: Props) {
+export function ExportPanel({ doc, startError, onExport, onJump, confirming, onConfirming: setConfirming }: Props) {
   const exporting = doc.export_status === "exporting";
+  const elements = useReview((s) => s.reviewed?.elements);
+  const artifacts = useReview((s) => s.reviewed?.artifacts);
+  const open = useMemo(() => openDecisions(elements ?? [], artifacts ?? []), [elements, artifacts]);
+  // Exporting with open decisions asks first (ReviewScreen holds the state, so the top-bar
+  // button asks too): a figure without alt text exports, but a screen reader user gets nothing.
+  const reviewFirst = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirming) {
+      reviewFirst.current?.scrollIntoView({ block: "nearest" });
+      reviewFirst.current?.focus();
+    }
+  }, [confirming]);
+  useEffect(() => {
+    if (open.total === 0) setConfirming(false);
+  }, [open.total, setConfirming]);
+  const jumpToFirst = () => {
+    setConfirming(false);
+    if (open.first !== null) return onJump(open.first);
+    // Only headers/footers are open: take the reviewer to that card.
+    const heading = document.querySelector<HTMLButtonElement>("#furniture-heading button");
+    heading?.scrollIntoView({ block: "start" });
+    heading?.focus();
+  };
   const r = doc.export_result;
   const failed = Object.entries(r?.ua1_failed ?? {});
   return (
@@ -23,7 +52,55 @@ export function ExportPanel({ doc, startError, onExport }: Props) {
         <h2 id="export-heading" className="mono-title">
           Export and checks
         </h2>
-        <button type="button" className="btn btn-dark btn-block" onClick={onExport} disabled={exporting}>
+        <div className={`checklist ${open.total ? "open" : "clear"}`}>
+          <p className="checklist-title">
+            <ListChecks size={15} aria-hidden="true" />
+            {open.total ? `Before export: ${open.total} decision${open.total === 1 ? "" : "s"} open` : "No open decisions"}
+          </p>
+          {open.total ? (
+            <>
+              <ul className="checklist-items">
+                {open.lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <button type="button" className="btn btn-light btn-sm" onClick={jumpToFirst}>
+                {open.first !== null ? "Go to the first" : "Go to headers and footers"}{" "}
+                <ArrowRight size={13} aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <p className="small">Still check the reading order and heading levels yourself.</p>
+          )}
+        </div>
+        {confirming ? (
+          <div className="confirm-export" role="group" aria-labelledby="confirm-export-text">
+            <p id="confirm-export-text" className="small strong">
+              {open.total} decision{open.total === 1 ? " is" : "s are"} still open. Export anyway?
+            </p>
+            <div className="button-row">
+              <button ref={reviewFirst} type="button" className="btn btn-dark btn-sm" onClick={jumpToFirst}>
+                Review first
+              </button>
+              <button
+                type="button"
+                className="btn btn-light btn-sm"
+                onClick={() => {
+                  setConfirming(false);
+                  onExport();
+                }}
+              >
+                Export anyway
+              </button>
+            </div>
+          </div>
+        ) : (
+        <button
+          type="button"
+          className="btn btn-dark btn-block"
+          onClick={() => (open.total ? setConfirming(true) : onExport())}
+          disabled={exporting}
+        >
           {exporting ? (
             <Loader2 size={14} className="spin" aria-hidden="true" />
           ) : (
@@ -31,6 +108,7 @@ export function ExportPanel({ doc, startError, onExport }: Props) {
           )}
           {exporting ? "Exporting and checking…" : "Export tagged PDF"}
         </button>
+        )}
 
         <div role="status" className="export-status">
           {exporting && (

@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "../api";
 import { openPdf } from "../pdf";
-import { notesFor } from "../review";
+import { notesFor, openDecisions } from "../review";
 import { useReview } from "../store";
 import { toast } from "../toasts";
 import type { DocumentInfo } from "../types";
@@ -88,6 +88,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
   const [pane, setPane] = useState<Pane>("page");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [confirmExport, setConfirmExport] = useState(false);
   const s = useReview();
   const [viewport, width] = useWidth();
 
@@ -197,8 +198,19 @@ export function ReviewScreen({ docId }: { docId: string }) {
     [notes],
   );
 
+  const openCount = useMemo(
+    () => openDecisions(elements, s.reviewed?.artifacts ?? []).total,
+    [elements, s.reviewed?.artifacts],
+  );
+  // Both export buttons ask first while decisions are open (see ExportPanel).
+  const requestExport = () => {
+    if (openCount === 0) return void startExport();
+    setConfirmExport(true);
+    setPane("details");
+  };
+
   const exportButton = (
-    <button type="button" className="btn btn-dark" onClick={() => void startExport()} disabled={!doc || exporting}>
+    <button type="button" className="btn btn-dark" onClick={requestExport} disabled={!doc || exporting}>
       {exporting ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <FileOutput size={14} aria-hidden="true" />}
       Export PDF
     </button>
@@ -422,7 +434,17 @@ export function ReviewScreen({ docId }: { docId: string }) {
 
         <aside className="pane pane-right" aria-label="Details">
           <Inspector />
-          <ExportPanel doc={doc} startError={exportError} onExport={() => void startExport()} />
+          <ExportPanel
+            doc={doc}
+            startError={exportError}
+            onExport={() => void startExport()}
+            confirming={confirmExport}
+            onConfirming={setConfirmExport}
+            onJump={(index) => {
+              s.select(index);
+              setPane("page");
+            }}
+          />
           <Furniture />
         </aside>
       </main>

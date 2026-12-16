@@ -161,3 +161,37 @@ export function pageRanges(pages: number[]): string {
   }
   return parts.join(", ");
 }
+
+/** What the reviewer still has to decide before export, counted for the export checklist. */
+export interface OpenDecisions {
+  total: number;
+  first: number | null; // first element (reading order) with a decision, to jump to
+  lines: string[]; // "2 figures without alt text", in a stable order
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export function openDecisions(elements: Element[], artifacts: Artifact[]): OpenDecisions {
+  const notes = notesFor(elements);
+  let figures = 0;
+  let tables = 0;
+  let flagged = 0;
+  let first: number | null = null;
+  notes.forEach((list, index) => {
+    const decide = list.filter((n) => n.level === "decide");
+    if (!decide.length) return;
+    first ??= index;
+    if (decide.some((n) => n.code === "figure-no-alt")) figures++;
+    else if (decide.some((n) => n.code === "table-no-headers")) tables++;
+    else flagged++;
+  });
+  const furniture = furnitureGroups(artifacts).filter((g) => g.review.some((f) => f.level === "decide")).length;
+  const lines = [
+    figures && plural(figures, "figure without alt text", "figures without alt text"),
+    tables && plural(tables, "table without header cells", "tables without header cells"),
+    flagged && plural(flagged, "element the detector asks you to decide on", "elements the detector asks you to decide on"),
+    furniture &&
+      plural(furniture, "header or footer that may be real content", "headers or footers that may be real content"),
+  ].filter((l): l is string => Boolean(l));
+  return { total: figures + tables + flagged + furniture, first, lines };
+}
