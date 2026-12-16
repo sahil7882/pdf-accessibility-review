@@ -76,6 +76,8 @@ export interface ExportResult {
   writer_warnings?: string[];
   text_left_as_artifact?: number | null;
   merged?: string[];
+  /** The reviewer's attestation at export (D5, D12): counts, not a verdict. */
+  review?: { elements: number; checked: number; figures_without_alt: number; tables_without_headers: number };
   report?: string[];
   error?: string;
 }

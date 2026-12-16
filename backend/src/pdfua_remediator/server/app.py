@@ -287,6 +287,8 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
             problems.append(
                 f"element #{i}: bbox must be [x0, y0, x1, y1] with x0<=x1, y0<=y1"
             )
+        if "confirmed" in e and not isinstance(e["confirmed"], bool):
+            problems.append(f"element #{i}: confirmed must be true or false")
     return problems[:50]
 
 
@@ -316,6 +318,7 @@ def run_export(store: Store, doc_id: str) -> None:
                 "writer_warnings": result.writer.warnings,
                 "text_left_as_artifact": result.writer.text_left_as_artifact,
                 "merged": result.finalize.merged,
+                "review": result.review,
                 "report": result.summary(),
             },
         )

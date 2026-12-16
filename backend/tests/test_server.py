@@ -250,6 +250,10 @@ def test_validate_reviewed_shape():
     assert validate_reviewed(ok, 1) == []
     assert validate_reviewed([], 1) == ["the reviewed document must be a JSON object"]
     assert "'title' must be a str" in validate_reviewed(dict(ok, title=None), 1)
+    checked = dict(ok, elements=[dict(ok["elements"][0], confirmed=True)])
+    assert validate_reviewed(checked, 1) == []
+    bad = dict(ok, elements=[dict(ok["elements"][0], confirmed="yes")])
+    assert validate_reviewed(bad, 1) == ["element #0: confirmed must be true or false"]
 
 
 def test_delete_removes_every_file(setup):
@@ -300,6 +304,9 @@ def test_export_end_to_end(setup):
     result = doc["export_result"]
     assert result["fidelity_problems"] == [] and result["writer_warnings"] == []
     assert result["machine_checks_passed"] is (not result["ua1_failed"])
+    # Nothing was checked in this test: the attestation says so instead of implying a review.
+    assert result["review"]["checked"] == 0
+    assert result["review"]["elements"] > 0
     pdf = client.get(f"/api/documents/{doc['id']}/export.pdf")
     assert pdf.content.startswith(b"%PDF-")
     assert "report-tagged.pdf" in pdf.headers["content-disposition"]
