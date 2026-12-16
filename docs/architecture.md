@@ -266,7 +266,10 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
 - **Edits:** every change is a named command in a Zustand store (`src/store.ts`) recorded as Immer
   patches (undo/redo) and as a line in the contract's `edits` log. The skeleton covers retag H/P and
   heading level, Figure alt text, remove (content becomes an Artifact), promote furniture to content,
-  title and language. Table grids and list items are not editable yet.
+  title and language. Lists: join an item with the next (one item the detector split in two: the
+  boxes are unioned, the texts joined), add the paragraph right after a list on the same page as its
+  last item (the list box grows to hold it), or turn a list into one P per item. Table grids are
+  not editable yet.
 - **Review aids:** each element gets notes, from the detector's flags plus UI checks (figure
   without alt text, table without header cells, skipped heading level, more than one H1). The
   reading order filters to "Needs review", and a dock steps through elements and jumps to the next

@@ -200,3 +200,72 @@ describe("promoteIndex", () => {
     expect(promoteIndex(els, { kind: "page_footer", page: 2, bbox: [0, 10, 10, 30], text: "" })).toBe(4);
   });
 });
+
+describe("list commands", () => {
+  const listDoc = (): Reviewed => ({
+    ...doc(),
+    elements: [
+      { type: "H", level: 1, page: 1, bbox: [72, 700, 500, 730], text: "Title" },
+      {
+        type: "L",
+        page: 1,
+        bbox: [72, 560, 500, 690],
+        items: [
+          { bbox: [72, 660, 500, 690], text: "• first item" },
+          { bbox: [90, 640, 400, 658], text: "wraps here" },
+          { bbox: [72, 560, 500, 630], text: "• second item" },
+        ],
+      },
+      { type: "P", page: 1, bbox: [72, 500, 480, 550], text: "• third item" },
+      { type: "P", page: 2, bbox: [72, 600, 500, 700], text: "More" },
+    ],
+  });
+  beforeEach(() => state().load(listDoc()));
+  const list = () => state().reviewed!.elements[1];
+
+  it("mergeListItems joins an item with the next: one box, one text", () => {
+    state().mergeListItems(1, 0);
+    expect(list().items).toEqual([
+      { bbox: [72, 640, 500, 690], text: "• first item wraps here" },
+      { bbox: [72, 560, 500, 630], text: "• second item" },
+    ]);
+    expect(state().reviewed!.edits).toEqual(["#2 L items 1 and 2 merged"]);
+    state().undo();
+    expect(list().items).toHaveLength(3);
+  });
+
+  it("mergeListItems ignores the last item", () => {
+    state().mergeListItems(1, 2);
+    expect(state().undoStack).toHaveLength(0);
+  });
+
+  it("appendToList moves the paragraph after a list into it and grows the list box", () => {
+    state().appendToList(2);
+    expect(types()).toEqual(["H1", "L", "P"]);
+    expect(list().items?.at(-1)).toEqual({ bbox: [72, 500, 480, 550], text: "• third item" });
+    expect(list().bbox).toEqual([72, 500, 500, 690]);
+    expect(state().selected).toBe(1);
+    expect(state().reviewed!.edits).toEqual(["#3 P added to #2 L as item 4"]);
+  });
+
+  it("appendToList needs a list just before, on the same page", () => {
+    state().appendToList(3); // after a P
+    state().listToParagraphs(1);
+    state().appendToList(1); // after an H
+    expect(state().undoStack).toHaveLength(1);
+  });
+
+  it("listToParagraphs replaces the list with one paragraph per item, in order", () => {
+    state().listToParagraphs(1);
+    expect(types()).toEqual(["H1", "P", "P", "P", "P", "P"]);
+    expect(state().reviewed!.elements[3]).toEqual({
+      type: "P",
+      page: 1,
+      bbox: [72, 560, 500, 630],
+      text: "• second item",
+    });
+    expect(state().reviewed!.edits).toEqual(["#2 L turned into 3 paragraphs"]);
+    state().undo();
+    expect(types()).toEqual(["H1", "L", "P", "P"]);
+  });
+});

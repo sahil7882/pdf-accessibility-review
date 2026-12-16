@@ -273,3 +273,60 @@ def test_cli_export_end_to_end(tmp_path, capsys):
     assert fidelity(src, out).problems == []
     with pikepdf.open(out) as pdf:
         assert str(pdf.docinfo.Title) == "Annual Report"
+
+
+@pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
+def test_cli_export_of_a_reviewed_list(tmp_path, capsys):
+    """The list as the review UI leaves it: a wrapped item joined into one (its box is the union
+    of the two lines) and a missed last item added from the paragraph after the list."""
+    src = tmp_path / "list.pdf"
+    make_pdf(
+        src,
+        [
+            [
+                (700, "Packing list", 18),
+                (660, "• Bring a pen", 11),
+                (644, "   and paper", 11),
+                (624, "• Arrive early", 11),
+                (604, "• Bring water", 11),
+            ]
+        ],
+    )
+    reviewed = {
+        "source": str(src),
+        "title": "Packing list",
+        "lang": "en-US",
+        "elements": [
+            {
+                "type": "H",
+                "level": 1,
+                "page": 1,
+                "bbox": [70, 695, 260, 716],
+                "text": "Packing list",
+            },
+            {
+                "type": "L",
+                "page": 1,
+                "bbox": [70, 600, 300, 672],
+                "items": [
+                    {"bbox": [70, 640, 300, 672], "text": "• Bring a pen and paper"},
+                    {"bbox": [70, 620, 300, 636], "text": "• Arrive early"},
+                    {"bbox": [70, 600, 300, 616], "text": "• Bring water"},
+                ],
+            },
+        ],
+        "artifacts": [],
+    }
+    rpath, out = tmp_path / "reviewed.json", tmp_path / "out.pdf"
+    rpath.write_text(json.dumps(reviewed), encoding="utf-8")
+
+    code = cli(["export", str(rpath), "-o", str(out), "--workdir", str(tmp_path / "w")])
+
+    assert code == 0, capsys.readouterr()
+    counts = structure_counts(out)
+    assert counts.get("L") == 1 and counts.get("LI") == 3 and counts.get("Lbl") == 3
+    tree = "\n".join(structure_tree(out))
+    assert "LBody  | Bring a pen and paper" in tree  # the joined item is one LI
+    assert "LBody  | Bring water" in tree  # the added item
+    assert tagged_text_ratio(out) == 1.0
+    assert fidelity(src, out).problems == []

@@ -451,3 +451,12 @@ test("35 review, elements checked", async ({ page }) => {
   await page.getByRole("button", { name: /^#7 H1, reading order 7/ }).click();
   await shot(page, "35-review-checked");
 });
+
+test("36 review, list item editor", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/#/doc/${"b".repeat(32)}`); // syllabus: a 3-item list
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: /^#6 L, reading order 6/ }).click();
+  await page.getByRole("list", { name: "List items" }).scrollIntoViewIfNeeded();
+  await shot(page, "36-review-list-items");
+});
