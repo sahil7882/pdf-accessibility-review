@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, GripVertical, Keyboard } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, CheckCircle2, ChevronDown, ChevronUp, GripVertical, Keyboard } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { notesFor, summary, tagOf, type Note } from "../review";
 import { describe, useReview } from "../store";
@@ -90,6 +90,12 @@ const Row = memo(function Row({
             </span>
           )}
         </span>{" "}
+        {e.confirmed && notes.length === 0 && (
+          <span className="checked-mark" title="Checked">
+            <Check size={13} aria-hidden="true" />
+            <span className="visually-hidden">checked</span>
+          </span>
+        )}
         <span className="page-pill">
           <span className="visually-hidden">page </span>
           <span aria-hidden="true">p</span>
@@ -135,6 +141,7 @@ export function OrderList({ page }: { page: number }) {
   const selected = useReview((s) => s.selected);
   const select = useReview((s) => s.select);
   const move = useReview((s) => s.move);
+  const setChecked = useReview((s) => s.setChecked);
   const [scope, setScope] = useState<Scope>(() =>
     useReview.getState().reviewed!.elements.length > PAGE_SCOPE_FROM ? "page" : "all",
   );
@@ -148,6 +155,11 @@ export function OrderList({ page }: { page: number }) {
   const notes = useMemo(() => notesFor(elements), [elements]);
   const issues = useMemo(() => notes.filter((n) => n.length > 0).length, [notes]);
   const onPage = useMemo(() => elements.reduce((n, e) => n + Number(e.page === page), 0), [elements, page]);
+  const checked = useMemo(() => elements.reduce((n, e) => n + Number(Boolean(e.confirmed)), 0), [elements]);
+  const uncheckedOnPage = useMemo(
+    () => elements.flatMap((e, i) => (e.page === page && !e.confirmed ? [i] : [])),
+    [elements, page],
+  );
   const shown = useMemo(() => {
     const rows: { e: Element; index: number }[] = [];
     elements.forEach((e, index) => {
@@ -228,6 +240,27 @@ export function OrderList({ page }: { page: number }) {
           <p className="moving-banner">
             Moving #{moving + 1} — arrow keys to move, Space to drop, Esc to cancel
           </p>
+        )}
+        <div className="checked-progress">
+          <span className="mono-small">
+            Checked <strong>{checked}</strong> / {elements.length}
+          </span>
+          <meter min={0} max={elements.length || 1} value={checked} aria-label="Elements checked" />
+        </div>
+        {scope === "page" && uncheckedOnPage.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-light btn-sm"
+            onClick={() =>
+              setChecked(
+                uncheckedOnPage,
+                true,
+                `page ${page}: ${uncheckedOnPage.length} element${uncheckedOnPage.length === 1 ? "" : "s"} checked`,
+              )
+            }
+          >
+            <CheckCheck size={14} aria-hidden="true" /> Check all {uncheckedOnPage.length} on page {page}
+          </button>
         )}
         {!sortable && <p className="hint small">Reordering is available in the Page and All views.</p>}
       </div>

@@ -20,7 +20,8 @@ function label(e: Element, index: number, notes: number): string {
   return (
     `${describe(e, index)}, reading order ${index + 1}` +
     (text ? `: ${text.slice(0, 80)}` : "") +
-    (notes ? `; ${notes} review note${notes > 1 ? "s" : ""}` : "")
+    (notes ? `; ${notes} review note${notes > 1 ? "s" : ""}` : "") +
+    (e.confirmed ? "; checked" : "")
   );
 }
 
@@ -151,7 +152,7 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays }: Prop
             const r = toSvg(e.bbox, size);
             const isSelected = index === selected;
             const count = notes[index]?.length ?? 0;
-            const chip = `${index + 1}${count ? " !" : ""}`;
+            const chip = `${index + 1}${count ? " !" : e.confirmed ? " ✓" : ""}`;
             const chipW = (chip.length * 6 + 8) * px;
             const chipH = 14 * px;
             const chipX = Math.max(0, r.x - chipW - 2 * px);
@@ -173,7 +174,7 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays }: Prop
                   onClick={() => select(index)}
                   onKeyDown={(ev) => onKey(ev, position, index)}
                 />
-                <g aria-hidden="true" className={`chip${count ? " warn" : ""}`}>
+                <g aria-hidden="true" className={`chip${count ? " warn" : e.confirmed ? " ok" : ""}`}>
                   <rect x={chipX} y={chipY} width={chipW} height={chipH} rx={3 * px} />
                   <text x={chipX + chipW / 2} y={chipY + chipH * 0.72} fontSize={9.5 * px} textAnchor="middle">
                     {chip}
