@@ -427,3 +427,13 @@ test("33 review, table and text over the same words", async ({ page }) => {
   await page.getByRole("group", { name: "Two readings of the same text" }).waitFor();
   await shot(page, "33-review-table-text-overlap");
 });
+
+test("34 review, table header editor", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/#/doc/${"b".repeat(32)}`); // syllabus: the Grading table, 5×3
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: /^#8 Table, reading order 8/ }).click();
+  await page.getByRole("group", { name: "Header columns at the left" }).getByRole("button", { name: "1" }).click();
+  await page.getByRole("table", { name: /Preview/ }).scrollIntoViewIfNeeded();
+  await shot(page, "34-review-table-headers");
+});

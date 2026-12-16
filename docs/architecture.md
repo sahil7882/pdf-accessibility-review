@@ -269,6 +269,11 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   lists 100 rows at a time, turning to the list page that holds the selection; headers/footers and
   the document library are paged too. The page bitmap renders off screen and boxes are drawn only
   over the page whose bitmap is shown.
+- **Table headers:** the inspector sets headers as a pattern, n header rows at the top (cells get
+  `header: "column"`) and m header columns at the left (`"row"`), with a preview rendered as a real
+  `th`/`td` table. Headers that follow no such pattern show as "Custom" until a pattern replaces
+  them. Choosing one clears the proposal's `table-no-headers` / `table-headers-from-style` flags
+  and logs `#n Table headers: …` in `edits`.
 - **Table/text overlaps:** a P, H or L with at least half its box inside a table on the same page
   is shown as two readings of the same words (notes on both, a checklist line per table). The
   inspector offers "Keep the table" or "Keep the text"; the other side is removed in one undoable

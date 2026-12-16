@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowUpFromLine, ChevronDown, Image as ImageIcon, Layers, ListChecks, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Pager, pageSlice } from "./Pager";
-import { columnHeaders, furnitureGroups, missingAlt, notesFor, pageRanges, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
+import { furnitureGroups, headerPattern, missingAlt, notesFor, pageRanges, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
 import { describe, useReview } from "../store";
 import { toast } from "../toasts";
 
@@ -22,6 +22,99 @@ function Notes({ notes }: { notes: Note[] }) {
 }
 
 const LEVELS = [1, 2, 3, 4, 5, 6];
+const PREVIEW_ROWS = 6;
+
+/**
+ * Header cells as a pattern: n header rows at the top (column headers), m header columns at the
+ * left (row headers). Covers what real tables do; a per-cell pattern shows as "Custom" until the
+ * reviewer picks one. The preview is a real table, so screen reader users can check it too.
+ */
+function TableHeaders({ index }: { index: number }) {
+  const e = useReview((s) => s.reviewed!.elements[index]);
+  const setTableHeaders = useReview((s) => s.setTableHeaders);
+  const cells = e.cells ?? [];
+  if (!cells.length) return <p className="hint small">This table has no cells to set headers on.</p>;
+  const pattern = headerPattern(e);
+  const rowCount = e.rows ?? Math.max(...cells.map((c) => c.row)) + 1;
+  const colCount = e.cols ?? Math.max(...cells.map((c) => c.col)) + 1;
+  const current = pattern ?? { rows: -1, cols: -1 };
+  const choose = (rows: number, cols: number) => setTableHeaders(index, rows, cols);
+  const options = (max: number) => Array.from({ length: max + 1 }, (_, n) => n);
+  const shownRows = Array.from({ length: Math.min(rowCount, PREVIEW_ROWS) }, (_, r) =>
+    cells.filter((c) => c.row === r).sort((a, b) => a.col - b.col),
+  );
+  return (
+    <div className="stack-sm">
+      <div className="header-picker">
+        <p className="field-label" id="header-rows-label">
+          Header rows at the top
+        </p>
+        <div className="segmented small" role="group" aria-labelledby="header-rows-label">
+          {options(Math.min(3, rowCount - 1)).map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={current.rows === n}
+              onClick={() => choose(n, pattern ? pattern.cols : 0)}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+        <p className="field-label" id="header-cols-label">
+          Header columns at the left
+        </p>
+        <div className="segmented small" role="group" aria-labelledby="header-cols-label">
+          {options(Math.min(2, colCount - 1)).map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={current.cols === n}
+              onClick={() => choose(pattern ? pattern.rows : 0, n)}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!pattern && (
+        <p className="note confirm small">
+          Custom headers: they follow no row/column pattern. Choosing a number above replaces them.
+        </p>
+      )}
+      <div className="mini-table-wrap">
+        <table className="mini-table">
+          <caption>
+            Preview{rowCount > PREVIEW_ROWS ? `: first ${PREVIEW_ROWS} of ${rowCount} rows` : ""}
+          </caption>
+          <tbody>
+            {shownRows.map((row, r) => (
+              <tr key={r}>
+                {row.map((c) => {
+                  const Cell = c.header ? "th" : "td";
+                  return (
+                    <Cell
+                      key={c.col}
+                      rowSpan={c.row_span > 1 ? c.row_span : undefined}
+                      colSpan={c.col_span > 1 ? c.col_span : undefined}
+                      scope={c.header === "column" ? "col" : c.header === "row" ? "row" : undefined}
+                    >
+                      {c.text.length > 24 ? `${c.text.slice(0, 24)}…` : c.text || <span className="muted">(empty)</span>}
+                    </Cell>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint small">
+        A screen reader reads the header with each data cell, so the listener knows which column or row a value
+        belongs to.
+      </p>
+    </div>
+  );
+}
 
 /**
  * A table and text elements over the same words: the reviewer keeps one reading. Removing the
@@ -186,13 +279,7 @@ export function Inspector() {
                 {e.cells?.filter((c) => c.header).length ?? 0} header cells
                 {e.continues && " · continues on the next page"}
               </p>
-              <div className="chip-row">
-                {columnHeaders(e).map((h, i) => (
-                  <span key={i} className="th-chip">
-                    TH: {h}
-                  </span>
-                ))}
-              </div>
+              <TableHeaders index={index} />
               {!!e.repeat_header_rows && (
                 <p className="hint small">
                   {e.repeat_header_rows} repeated header row{e.repeat_header_rows > 1 ? "s" : ""} on this page are

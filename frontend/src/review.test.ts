@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { furnitureGroups, notesFor, openDecisions, pageRanges, summary, tableOverlaps } from "./review";
+import { furnitureGroups, headerPattern, notesFor, openDecisions, pageRanges, summary, tableOverlaps } from "./review";
 import type { Artifact, Element } from "./types";
 import { pageSlice } from "./components/Pager";
 
@@ -142,5 +142,24 @@ describe("table overlaps", () => {
     expect(open.lines).toEqual(["1 table whose text is also tagged as text"]);
     expect(open.total).toBe(1);
     expect(open.first).toBe(0);
+  });
+});
+
+describe("headerPattern", () => {
+  const grid = (kinds: (string | null)[][]): Element => ({
+    type: "Table", page: 1, bbox: box, rows: kinds.length, cols: kinds[0].length,
+    cells: kinds.flatMap((r, row) =>
+      r.map((k, col) => ({ row, col, row_span: 1, col_span: 1, bbox: null, header: k as "column" | "row" | null, text: `${row}${col}` })),
+    ),
+  });
+  it("reads header rows on top and header columns at the left", () => {
+    expect(headerPattern(grid([["column", "column"], [null, null]]))).toEqual({ rows: 1, cols: 0 });
+    expect(headerPattern(grid([["column", "column"], ["row", null], ["row", null]]))).toEqual({ rows: 1, cols: 1 });
+    expect(headerPattern(grid([["row", null], ["row", null]]))).toEqual({ rows: 0, cols: 1 });
+    expect(headerPattern(grid([[null, null], [null, null]]))).toEqual({ rows: 0, cols: 0 });
+  });
+  it("returns null for headers outside the pattern", () => {
+    expect(headerPattern(grid([[null, "column"], [null, null]]))).toBeNull();
+    expect(headerPattern(grid([["column", null], [null, null]]))).toBeNull();
   });
 });

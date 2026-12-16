@@ -586,3 +586,12 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
   color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
 }
 .overlap-box { border-color: rgb(194 106 5 / 0.45); background: #fff7e6; }
+
+/* Table header editor */
+.header-picker { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.4rem 0.75rem; }
+.header-picker .field-label { margin: 0; }
+.mini-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.mini-table { border-collapse: collapse; width: 100%; font-size: 0.72rem; }
+.mini-table caption { caption-side: top; text-align: left; padding: 0.35rem 0.5rem; font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); }
+.mini-table th, .mini-table td { border: 1px solid var(--line); padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
+.mini-table th { background: #fdecd2; font-weight: 700; }

@@ -3,7 +3,7 @@
 // edit state, so they update as the reviewer works. None of them is a PDF/UA verdict (D5): they
 // point at what a person should look at.
 
-import type { Artifact, Element, ReviewFlag } from "./types";
+import type { Artifact, Element, ReviewFlag, TableCell } from "./types";
 
 export type NoteLevel = ReviewFlag["level"];
 
@@ -266,4 +266,29 @@ export function openDecisions(elements: Element[], artifacts: Artifact[]): OpenD
       plural(furniture, "header or footer that may be real content", "headers or footers that may be real content"),
   ].filter((l): l is string => Boolean(l));
   return { total: figures + tables + overlapping + flagged + furniture, first, lines };
+}
+
+/** Header kind a cell gets from "n header rows at the top, m header columns at the left". */
+export function headerFor(row: number, col: number, rows: number, cols: number): TableCell["header"] {
+  if (row < rows) return "column";
+  if (col < cols) return "row";
+  return null;
+}
+
+/**
+ * The table's headers as "header rows at the top, header columns at the left", or null when they
+ * follow no such pattern (the reviewer then sees "Custom" and can replace it with a pattern).
+ */
+export function headerPattern(e: Element): { rows: number; cols: number } | null {
+  const cells = e.cells ?? [];
+  if (!cells.length) return { rows: 0, cols: 0 };
+  const maxRow = Math.max(...cells.map((c) => c.row));
+  const maxCol = Math.max(...cells.map((c) => c.col));
+  let rows = 0;
+  while (rows <= maxRow && cells.filter((c) => c.row === rows).every((c) => c.header === "column")) rows++;
+  let cols = 0;
+  while (cols <= maxCol && cells.filter((c) => c.col === cols && c.row >= rows).every((c) => c.header === "row")) cols++;
+  if (rows > maxRow) rows = maxRow + 1;
+  const fits = cells.every((c) => c.header === headerFor(c.row, c.col, rows, cols));
+  return fits ? { rows, cols } : null;
 }
