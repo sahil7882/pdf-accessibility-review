@@ -4,7 +4,7 @@
 
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from "immer";
 import { create } from "zustand";
-import { headerFor } from "./review";
+import { headerFor, unionBox } from "./review";
 import type { Artifact, Element, ElementType, Reviewed } from "./types";
 
 enablePatches();
@@ -40,6 +40,12 @@ export interface ReviewState {
   checkAndNext: (index: number) => void;
   /** Header rows at the top (column headers) and header columns at the left (row headers). */
   setTableHeaders: (index: number, rows: number, cols: number) => void;
+  /** Join list item `item` with the one after it (one item the detector split in two). */
+  mergeListItems: (index: number, item: number) => void;
+  /** Add the paragraph at `index` to the list just before it, as its last item. */
+  appendToList: (index: number) => void;
+  /** Replace a list with one paragraph per item (text that only looked like a list). */
+  listToParagraphs: (index: number) => void;
   promote: (artifactIndex: number) => void;
   setTitle: (title: string) => void;
   setLang: (lang: string) => void;
@@ -225,6 +231,53 @@ export const useReview = create<ReviewState>()((set, get) => {
           if (!t.review.length) delete t.review;
         }
       });
+    },
+
+    mergeListItems: (index, item) => {
+      const e = get().reviewed?.elements[index];
+      const items = e?.type === "L" ? e.items : undefined;
+      if (!e || !items?.[item] || !items[item + 1]) return;
+      command(`${describe(e, index)} items ${item + 1} and ${item + 2} merged`, (d) => {
+        const list = d.elements[index].items!;
+        const [a, b] = [list[item], list[item + 1]];
+        a.bbox = unionBox(a.bbox, b.bbox);
+        a.text = [a.text.trim(), b.text.trim()].filter(Boolean).join(" ");
+        list.splice(item + 1, 1);
+      });
+    },
+
+    appendToList: (index) => {
+      const els = get().reviewed?.elements;
+      const p = els?.[index];
+      const list = els?.[index - 1];
+      if (!p || !list || p.type !== "P" || list.type !== "L" || list.page !== p.page) return;
+      command(
+        `${describe(p, index)} added to ${describe(list, index - 1)} as item ${(list.items?.length ?? 0) + 1}`,
+        (d) => {
+          const l = d.elements[index - 1];
+          (l.items ??= []).push({ bbox: [...p.bbox], text: p.text ?? "" });
+          l.bbox = unionBox(l.bbox, p.bbox);
+          d.elements.splice(index, 1);
+        },
+        index - 1,
+      );
+    },
+
+    listToParagraphs: (index) => {
+      const e = get().reviewed?.elements[index];
+      const items = e?.type === "L" ? e.items : undefined;
+      if (!e || !items?.length) return;
+      command(
+        `${describe(e, index)} turned into ${items.length} paragraph${items.length === 1 ? "" : "s"}`,
+        (d) => {
+          d.elements.splice(
+            index,
+            1,
+            ...items.map((it) => ({ type: "P" as const, page: e.page, bbox: [...it.bbox] as Element["bbox"], text: it.text })),
+          );
+        },
+        index,
+      );
     },
 
     promote: (artifactIndex) => {

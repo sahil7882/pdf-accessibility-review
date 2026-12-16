@@ -428,3 +428,41 @@ test("the reviewer marks elements as checked, one by one or by page", async ({ p
   expect(saved[0].elements.map((e) => e.confirmed)).toEqual([true, true, true, true]);
   expect(saved[0].edits).toEqual(["#2 H3 checked", "page 1: 3 elements checked"]);
 });
+
+test("list items are joined, a missed item is added, and a false list becomes paragraphs", async ({ page }) => {
+  const list: Element = {
+    type: "L", page: 1, bbox: [100, 400, 450, 560],
+    items: [
+      { bbox: [100, 530, 450, 560], text: "• Bring a pen" },
+      { bbox: [118, 505, 400, 528], text: "and paper" },
+      { bbox: [100, 400, 450, 500], text: "• Arrive early" },
+    ],
+  };
+  const extra: Element = { type: "P", page: 1, bbox: [100, 350, 450, 395], text: "• Bring water" };
+  const saved = await mockApi(page, { ...REVIEWED, elements: [REVIEWED.elements[0], list, extra], artifacts: [] });
+  await openReview(page);
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+
+  await page.getByRole("button", { name: /^#3 P, reading order 3/ }).click();
+  await inspector.getByRole("button", { name: "Add to the list above" }).click();
+  const items = inspector.getByRole("list", { name: "List items" }).getByRole("listitem");
+  await expect(items).toHaveCount(4);
+
+  await inspector.getByRole("button", { name: "Join item 1 with item 2" }).click();
+  await expect(items).toHaveCount(3);
+  await expect(items.first()).toContainText("• Bring a pen and paper");
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
+
+  await inspector.getByRole("button", { name: "Not a list: make 3 paragraphs" }).click();
+  await expect(page.getByRole("button", { name: /^#4 P, reading order 4/ })).toBeVisible();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0].elements.map((e) => e.type)).toEqual([REVIEWED.elements[0].type, "P", "P", "P"]);
+  expect(saved[0].elements[1].bbox).toEqual([100, 505, 450, 560]);
+  expect(saved[0].edits).toEqual([
+    "#3 P added to #2 L as item 4",
+    "#2 L items 1 and 2 merged",
+    "#2 L turned into 3 paragraphs",
+  ]);
+});

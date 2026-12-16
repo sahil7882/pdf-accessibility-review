@@ -3,7 +3,7 @@
 // edit state, so they update as the reviewer works. None of them is a PDF/UA verdict (D5): they
 // point at what a person should look at.
 
-import type { Artifact, Element, ReviewFlag, TableCell } from "./types";
+import type { Artifact, BBox, Element, ReviewFlag, TableCell } from "./types";
 
 export type NoteLevel = ReviewFlag["level"];
 
@@ -11,6 +11,11 @@ export interface Note {
   code: string;
   level: NoteLevel; // "decide": the reviewer must act; "confirm": the reviewer should check
   message: string;
+}
+
+/** The smallest box that holds both boxes. */
+export function unionBox(a: BBox, b: BBox): BBox {
+  return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 }
 
 /** The tag as a reviewer reads it: H2, P, L, Table, Figure. */

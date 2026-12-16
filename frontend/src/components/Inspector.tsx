@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, Layers, ListChecks, Table2, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, Layers, ListChecks, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Pager, pageSlice } from "./Pager";
 import { furnitureGroups, headerPattern, missingAlt, notesFor, pageRanges, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
@@ -112,6 +112,89 @@ function TableHeaders({ index }: { index: number }) {
         A screen reader reads the header with each data cell, so the listener knows which column or row a value
         belongs to.
       </p>
+    </div>
+  );
+}
+
+const LIST_PAGE = 8;
+
+/**
+ * The items of a list, as the writer will tag them (one LI each). Detectors split a wrapped item
+ * in two, or call text a list that isn't one: the reviewer joins items or turns the list back
+ * into paragraphs.
+ */
+function ListItems({ index }: { index: number }) {
+  const e = useReview((s) => s.reviewed!.elements[index]);
+  const mergeListItems = useReview((s) => s.mergeListItems);
+  const listToParagraphs = useReview((s) => s.listToParagraphs);
+  const [page, setPage] = useState(0);
+  const items = e.items ?? [];
+  const { start, end } = pageSlice(items.length, LIST_PAGE, page);
+  return (
+    <div className="stack-sm">
+      <ol className="list-items" start={start + 1} aria-label="List items">
+        {items.slice(start, end).map((item, k) => {
+          const i = start + k;
+          return (
+            <li key={i}>
+              <span className="list-item-text">{item.text.trim() || <span className="muted">(no text)</span>}</span>
+              {i + 1 < items.length && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm list-join"
+                  onClick={() => {
+                    mergeListItems(index, i);
+                    toast(`Items ${i + 1} and ${i + 2} joined`);
+                  }}
+                  aria-label={`Join item ${i + 1} with item ${i + 2}`}
+                  title="Join with the next item (one item split in two)"
+                >
+                  <Merge size={13} aria-hidden="true" /> Join with next
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <Pager label="List item pages" total={items.length} size={LIST_PAGE} index={page} onChange={setPage} compact />
+      {items.length > 0 && (
+        <button
+          type="button"
+          className="btn btn-light btn-sm"
+          onClick={() => {
+            listToParagraphs(index);
+            toast(`List turned into ${items.length} paragraph${items.length === 1 ? "" : "s"}`);
+          }}
+        >
+          <Pilcrow size={14} aria-hidden="true" /> Not a list: make {items.length === 1 ? "it a paragraph" : `${items.length} paragraphs`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** A paragraph right after a list on the same page may be the list's missed last item. */
+function JoinList({ index }: { index: number }) {
+  const prev = useReview((s) => s.reviewed!.elements[index - 1]);
+  const e = useReview((s) => s.reviewed!.elements[index]);
+  const appendToList = useReview((s) => s.appendToList);
+  if (!prev || prev.type !== "L" || prev.page !== e.page) return null;
+  return (
+    <div className="context-box">
+      <p className="context-title">
+        <ListChecks size={14} aria-hidden="true" /> Follows a list ({describe(prev, index - 1)})
+      </p>
+      <p className="hint small">If this paragraph is the list's last item, add it so it is read as one.</p>
+      <button
+        type="button"
+        className="btn btn-light btn-sm"
+        onClick={() => {
+          appendToList(index);
+          toast(`Added to ${describe(prev, index - 1)} as an item`);
+        }}
+      >
+        <ListChecks size={14} aria-hidden="true" /> Add to the list above
+      </button>
     </div>
   );
 }
@@ -265,6 +348,8 @@ export function Inspector() {
                 </button>
               </div>
             </div>
+          ) : e.type === "L" ? (
+            <p className="hint small">Tag: List. If it is not really a list, turn it into paragraphs below.</p>
           ) : (
             <p className="hint small">
               Tag: {TYPE_NAME[e.type]}. Changing a {TYPE_NAME[e.type].toLowerCase()} into another type is not
@@ -272,18 +357,15 @@ export function Inspector() {
             </p>
           )}
 
+          {e.type === "P" && <JoinList index={index} />}
+
           {e.type === "L" && (
             <div className="context-box">
               <p className="context-title">
                 <ListChecks size={14} aria-hidden="true" /> List: {e.items?.length ?? 0} items
                 {e.continues && " · continues on the next page"}
               </p>
-              <ul className="context-list">
-                {(e.items ?? []).slice(0, 5).map((item, i) => (
-                  <li key={i}>{item.text}</li>
-                ))}
-              </ul>
-              {(e.items?.length ?? 0) > 5 && <p className="hint small">and {(e.items?.length ?? 0) - 5} more</p>}
+              <ListItems key={index} index={index} />
             </div>
           )}
 
