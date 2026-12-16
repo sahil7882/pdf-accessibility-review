@@ -338,3 +338,45 @@ test("table and text over the same words: the reviewer keeps one reading", async
   expect(saved[0].elements.map((e) => e.type)).toEqual([REVIEWED.elements[0].type, "P", "P"]);
   expect(saved[0].edits).toEqual(["overlap on page 1: kept #4 P, removed #2 Table"]);
 });
+
+test("table headers are set by pattern, previewed as a real table and saved", async ({ page }) => {
+  const cell = (row: number, col: number, text: string) => ({
+    row, col, row_span: 1, col_span: 1, bbox: [100 + col * 150, 250 - row * 50, 250 + col * 150, 300 - row * 50] as [number, number, number, number],
+    header: null, text,
+  });
+  const table: Element = {
+    type: "Table", page: 1, bbox: [100, 150, 400, 300], rows: 3, cols: 2,
+    cells: [cell(0, 0, "Name"), cell(0, 1, "Born"), cell(1, 0, "Ada"), cell(1, 1, "1815"), cell(2, 0, "Alan"), cell(2, 1, "1912")],
+    review: [{ code: "table-no-headers", level: "decide", message: "No header cells were detected." }],
+  };
+  const saved = await mockApi(page, { ...REVIEWED, elements: [REVIEWED.elements[0], table], artifacts: [] });
+  await openReview(page);
+  const exportPanel = page.getByRole("region", { name: "Export and checks" });
+  await expect(exportPanel.getByText("1 table without header cells")).toBeVisible();
+
+  await page.getByRole("button", { name: /^#2 Table, reading order 2/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  const rowsGroup = inspector.getByRole("group", { name: "Header rows at the top" });
+  await expect(rowsGroup.getByRole("button", { name: "0" })).toHaveAttribute("aria-pressed", "true");
+  await rowsGroup.getByRole("button", { name: "1" }).click();
+  await expect(rowsGroup.getByRole("button", { name: "1" })).toHaveAttribute("aria-pressed", "true");
+
+  const preview = inspector.getByRole("table", { name: "Preview" });
+  await expect(preview.getByRole("columnheader")).toHaveText(["Name", "Born"]);
+  await expect(preview.getByRole("cell")).toHaveText(["Ada", "1815", "Alan", "1912"]);
+  await expect(exportPanel.getByText("No open decisions")).toBeVisible();
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
+
+  await inspector.getByRole("group", { name: "Header columns at the left" }).getByRole("button", { name: "1" }).click();
+  await expect(preview.getByRole("rowheader")).toHaveText(["Ada", "Alan"]);
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  const t = saved[0].elements[1];
+  expect(t.cells!.map((c) => c.header)).toEqual(["column", "column", "row", null, "row", null]);
+  expect(t.review).toBeUndefined();
+  expect(saved[0].edits).toEqual([
+    "#2 Table headers: 1 header row, 0 header columns",
+    "#2 Table headers: 1 header row, 1 header column",
+  ]);
+});

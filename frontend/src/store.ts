@@ -4,6 +4,7 @@
 
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from "immer";
 import { create } from "zustand";
+import { headerFor } from "./review";
 import type { Artifact, Element, ElementType, Reviewed } from "./types";
 
 enablePatches();
@@ -33,10 +34,14 @@ export interface ReviewState {
   remove: (index: number) => void;
   /** Keep one reading of text that two elements cover: remove `drop` in one step, select `keep`. */
   keepReading: (keep: number, drop: number[]) => void;
+  /** Header rows at the top (column headers) and header columns at the left (row headers). */
+  setTableHeaders: (index: number, rows: number, cols: number) => void;
   promote: (artifactIndex: number) => void;
   setTitle: (title: string) => void;
   setLang: (lang: string) => void;
 }
+
+const HEADER_FLAGS = new Set(["table-no-headers", "table-headers-from-style"]);
 
 export function describe(e: Element, index: number): string {
   const kind = e.type === "H" ? `H${e.level ?? 1}` : e.type;
@@ -173,6 +178,21 @@ export const useReview = create<ReviewState>()((set, get) => {
         },
         keptAt,
       );
+    },
+
+    setTableHeaders: (index, rows, cols) => {
+      const e = get().reviewed?.elements[index];
+      if (!e || e.type !== "Table" || !e.cells?.length) return;
+      const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
+      command(`${describe(e, index)} headers: ${n(rows, "header row")}, ${n(cols, "header column")}`, (d) => {
+        const t = d.elements[index];
+        for (const c of t.cells ?? []) c.header = headerFor(c.row, c.col, rows, cols);
+        // The reviewer has now decided the headers: the proposal's header to-dos are done.
+        if (t.review) {
+          t.review = t.review.filter((f) => !HEADER_FLAGS.has(f.code));
+          if (!t.review.length) delete t.review;
+        }
+      });
     },
 
     promote: (artifactIndex) => {

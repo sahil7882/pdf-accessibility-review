@@ -86,6 +86,32 @@ describe("commands", () => {
     expect(state().selected).toBe(0);
   });
 
+  it("setTableHeaders applies a header pattern, clears the header to-dos and undoes", () => {
+    const cells = [0, 1].flatMap((row) =>
+      [0, 1].map((col) => ({ row, col, row_span: 1, col_span: 1, bbox: null, header: null, text: `${row}${col}` })),
+    );
+    state().load({
+      ...doc(),
+      elements: [
+        {
+          type: "Table", page: 1, bbox: [72, 100, 500, 300], rows: 2, cols: 2, cells,
+          review: [
+            { code: "table-no-headers", level: "decide", message: "m" },
+            { code: "table-grid-repaired", level: "confirm", message: "m" },
+          ],
+        },
+      ],
+    });
+    state().setTableHeaders(0, 1, 1);
+    const t = state().reviewed!.elements[0];
+    expect(t.cells!.map((c) => c.header)).toEqual(["column", "column", "row", null]);
+    expect(t.review!.map((f) => f.code)).toEqual(["table-grid-repaired"]);
+    expect(state().reviewed!.edits).toEqual(["#1 Table headers: 1 header row, 1 header column"]);
+    state().undo();
+    expect(state().reviewed!.elements[0].cells!.every((c) => c.header === null)).toBe(true);
+    expect(state().reviewed!.elements[0].review).toHaveLength(2);
+  });
+
   it("keepReading ignores a keep that is also dropped", () => {
     state().keepReading(1, [1]);
     expect(state().undoStack).toHaveLength(0);
