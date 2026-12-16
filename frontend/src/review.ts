@@ -116,6 +116,9 @@ const refs = (indexes: number[]) =>
     ? `${indexes.slice(0, 3).map((i) => `#${i + 1}`).join(", ")} and ${indexes.length - 3} more`
     : indexes.map((i) => `#${i + 1}`).join(", ");
 
+/** Notes that checking an element cannot answer: they need an edit. */
+export const NEEDS_EDIT = new Set(["figure-no-alt", "table-no-headers", "overlaps-table", "overlaps-text"]);
+
 function computeNotes(elements: Element[]): Note[][] {
   let previousLevel: number | null = null;
   let seenH1 = false;
@@ -175,7 +178,9 @@ function computeNotes(elements: Element[]): Note[][] {
         message: `${texts.length === 1 ? "Another element" : `${texts.length} other elements`} (${refs(texts)}) cover text inside this table. Keep one reading: the table, or the text without the table.`,
       });
     }
-    return notes;
+    // Checking an element answers its "check" notes and the detector's flags; what only an edit
+    // can fix stays until it is fixed.
+    return e.confirmed ? notes.filter((n) => NEEDS_EDIT.has(n.code)) : notes;
   });
 }
 

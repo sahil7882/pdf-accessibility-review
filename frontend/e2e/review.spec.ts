@@ -380,3 +380,42 @@ test("table headers are set by pattern, previewed as a real table and saved", as
     "#2 Table headers: 1 header row, 1 header column",
   ]);
 });
+
+test("the reviewer marks elements as checked, one by one or by page", async ({ page }) => {
+  const elements: Element[] = [
+    { type: "H", level: 1, page: 1, bbox: [72, 700, 500, 730], text: "Title" },
+    { type: "H", level: 3, page: 1, bbox: [72, 650, 500, 680], text: "Skipped level" },
+    { type: "P", page: 1, bbox: [72, 500, 500, 640], text: "Body" },
+    { type: "P", page: 1, bbox: [72, 400, 500, 480], text: "More" },
+  ];
+  const saved = await mockApi(page, { ...REVIEWED, elements, artifacts: [] });
+  await openReview(page);
+  const order = page.getByRole("region", { name: "Reading order" });
+  await expect(order.getByText("Checked 0 / 4")).toBeVisible();
+  await expect(order.getByRole("button", { name: /^Needs review/ })).toContainText("1");
+
+  // Checking the skipped heading answers its "check" note.
+  await page.getByRole("button", { name: /^#2 H3, reading order 2/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await inspector.getByRole("button", { name: "Mark as checked" }).click();
+  await expect(inspector.getByRole("button", { name: "Checked" })).toHaveAttribute("aria-pressed", "true");
+  await expect(order.getByRole("button", { name: /^Needs review/ })).toContainText("0");
+  await expect(page.getByRole("button", { name: /^#2 H3, reading order 2.*; checked$/ })).toBeVisible();
+
+  // "Check and go to next" on an already-checked element just moves on to the next unchecked one.
+  await inspector.getByRole("button", { name: "Check and go to next" }).click();
+  await expect(page.getByText("#3 · P · p1")).toBeVisible();
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
+
+  // The rest of the page in one step.
+  await order.getByRole("button", { name: /^Page 1/ }).click();
+  await order.getByRole("button", { name: "Check all 3 on page 1" }).click();
+  await expect(order.getByText("Checked 4 / 4")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Export and checks" }).getByText("Elements checked by you: 4 of 4")).toBeVisible();
+
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0].elements.map((e) => e.confirmed)).toEqual([true, true, true, true]);
+  expect(saved[0].edits).toEqual(["#2 H3 checked", "page 1: 3 elements checked"]);
+});

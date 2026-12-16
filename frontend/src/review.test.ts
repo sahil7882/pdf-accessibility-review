@@ -163,3 +163,16 @@ describe("headerPattern", () => {
     expect(headerPattern(grid([["column", null], [null, null]]))).toBeNull();
   });
 });
+
+describe("checked elements", () => {
+  it("drop check notes and detector flags, keep what needs an edit", () => {
+    const flagged: Element = {
+      type: "H", level: 3, page: 1, bbox: box, text: "Skip", confirmed: true,
+      review: [{ code: "maybe-heading", level: "decide", message: "m" }],
+    };
+    const figure: Element = { type: "Figure", page: 1, bbox: box, confirmed: true };
+    const notes = notesFor([{ type: "H", level: 1, page: 1, bbox: box, text: "Title" }, flagged, figure]);
+    expect(notes[1]).toEqual([]);
+    expect(notes[2].map((n) => n.code)).toEqual(["figure-no-alt"]);
+  });
+});

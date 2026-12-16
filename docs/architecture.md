@@ -122,6 +122,11 @@ Rules:
   `table-grid-repaired` (confirm), `table-continues` (confirm when joined, decide when only
   suspected), `list-continues` (confirm). The writer ignores it; the UI must show it and let the reviewer clear it, and
   export should warn while "decide" items remain.
+- **`confirmed`** (optional, any element; the writer ignores it): `true` when a reviewer checked
+  the element. It answers that element's "confirm" notes and the proposal's `review` flags (the
+  reviewer decided); notes that need an edit (figure without alt text, table without header
+  cells, table/text overlap) stay until the edit is made. Each change is logged in `edits`
+  (`#n P checked`, `page 4: 12 elements checked`). It is the record behind "human-attested" (D5).
 - **`artifacts`** (informational; the writer ignores it): Docling's furniture (running headers,
   footers, page numbers) from `pdfua_remediator/furniture.py`, so the UI can show what will be
   skipped instead of hiding it. `group` is the text with digits as `#`; a fragment of a longer
@@ -269,6 +274,9 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   lists 100 rows at a time, turning to the list page that holds the selection; headers/footers and
   the document library are paged too. The page bitmap renders off screen and boxes are drawn only
   over the page whose bitmap is shown.
+- **Checked state:** "Mark as checked" and "Check and go to next" in the inspector, "Check all
+  on page n" in the Page view, a "Checked x / y" meter over the reading order, a tick on checked
+  rows and boxes, and "Elements checked by you: x of y" in the export card.
 - **Table headers:** the inspector sets headers as a pattern, n header rows at the top (cells get
   `header: "column"`) and m header columns at the left (`"row"`), with a preview rendered as a real
   `th`/`td` table. Headers that follow no such pattern show as "Custom" until a pattern replaces

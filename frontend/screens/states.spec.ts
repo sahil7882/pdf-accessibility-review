@@ -437,3 +437,16 @@ test("34 review, table header editor", async ({ page }) => {
   await page.getByRole("table", { name: /Preview/ }).scrollIntoViewIfNeeded();
   await shot(page, "34-review-table-headers");
 });
+
+test("35 review, elements checked", async ({ page }) => {
+  await mockApi(page, {
+    edit: (r) => {
+      r.elements.slice(0, 6).forEach((e) => (e.confirmed = true));
+      return r;
+    },
+  });
+  await page.goto(`/#/doc/${"b".repeat(32)}`); // syllabus
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: /^#7 H1, reading order 7/ }).click();
+  await shot(page, "35-review-checked");
+});

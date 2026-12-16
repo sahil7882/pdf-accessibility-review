@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowUpFromLine, ChevronDown, Image as ImageIcon, Layers, ListChecks, Table2, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, Layers, ListChecks, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Pager, pageSlice } from "./Pager";
 import { furnitureGroups, headerPattern, missingAlt, notesFor, pageRanges, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
@@ -190,6 +190,8 @@ export function Inspector() {
   const retag = useReview((s) => s.retag);
   const setAlt = useReview((s) => s.setAlt);
   const remove = useReview((s) => s.remove);
+  const setChecked = useReview((s) => s.setChecked);
+  const checkAndNext = useReview((s) => s.checkAndNext);
   const e = index === null ? undefined : reviewed?.elements[index];
   const notes = useMemo(() => notesFor(reviewed?.elements ?? []), [reviewed]);
   const [alt, setAltDraft] = useState(e?.alt ?? "");
@@ -220,6 +222,19 @@ export function Inspector() {
         </div>
       ) : (
         <div className="card-body stack-sm">
+          <div className="check-row">
+            <button
+              type="button"
+              className={`btn btn-sm ${e.confirmed ? "btn-ok" : "btn-light"}`}
+              aria-pressed={Boolean(e.confirmed)}
+              onClick={() => setChecked([index], !e.confirmed)}
+            >
+              <Check size={14} aria-hidden="true" /> {e.confirmed ? "Checked" : "Mark as checked"}
+            </button>
+            <button type="button" className="btn btn-dark btn-sm" onClick={() => checkAndNext(index)}>
+              Check and go to next <ArrowRight size={13} aria-hidden="true" />
+            </button>
+          </div>
           <Notes notes={notes[index] ?? []} />
           <OverlapChoice index={index} />
 

@@ -112,6 +112,28 @@ describe("commands", () => {
     expect(state().reviewed!.elements[0].review).toHaveLength(2);
   });
 
+  it("setChecked records the attestation, skips no-ops and undoes", () => {
+    state().setChecked([1], true);
+    expect(state().reviewed!.elements[1].confirmed).toBe(true);
+    state().setChecked([1], true); // already checked: nothing recorded
+    expect(state().undoStack).toHaveLength(1);
+    state().setChecked([0, 1, 2], true, "page 1: 3 elements checked");
+    expect(state().reviewed!.edits).toEqual(["#2 P checked", "page 1: 3 elements checked"]);
+    state().setChecked([1], false);
+    expect(state().reviewed!.elements[1].confirmed).toBeUndefined();
+    state().undo();
+    expect(state().reviewed!.elements[1].confirmed).toBe(true);
+  });
+
+  it("checkAndNext selects the next unchecked element, wrapping round", () => {
+    state().setChecked([0], true);
+    state().select(2);
+    state().checkAndNext(2);
+    expect(state().selected).toBe(3);
+    state().checkAndNext(3);
+    expect(state().selected).toBe(1); // 0 is checked, so it wraps past it to 1
+  });
+
   it("keepReading ignores a keep that is also dropped", () => {
     state().keepReading(1, [1]);
     expect(state().undoStack).toHaveLength(0);

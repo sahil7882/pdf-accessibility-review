@@ -41,6 +41,8 @@ export interface Element {
   continues?: boolean;
   repeat_header_rows?: number;
   review?: ReviewFlag[];
+  /** A reviewer checked this element (attestation; the writer ignores it). */
+  confirmed?: boolean;
 }
 
 export interface Artifact {

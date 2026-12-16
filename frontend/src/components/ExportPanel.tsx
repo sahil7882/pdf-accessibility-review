@@ -24,6 +24,8 @@ export function ExportPanel({ doc, startError, onExport, onJump, confirming, onC
   const elements = useReview((s) => s.reviewed?.elements);
   const artifacts = useReview((s) => s.reviewed?.artifacts);
   const open = useMemo(() => openDecisions(elements ?? [], artifacts ?? []), [elements, artifacts]);
+  const checked = useMemo(() => (elements ?? []).filter((e) => e.confirmed).length, [elements]);
+  const total = elements?.length ?? 0;
   // Exporting with open decisions asks first (ReviewScreen holds the state, so the top-bar
   // button asks too): a figure without alt text exports, but a screen reader user gets nothing.
   const reviewFirst = useRef<HTMLButtonElement>(null);
@@ -72,6 +74,9 @@ export function ExportPanel({ doc, startError, onExport, onJump, confirming, onC
           ) : (
             <p className="small">Still check the reading order and heading levels yourself.</p>
           )}
+          <p className="small checked-line">
+            Elements checked by you: <strong>{checked}</strong> of {total}
+          </p>
         </div>
         {confirming ? (
           <div className="confirm-export" role="group" aria-labelledby="confirm-export-text">

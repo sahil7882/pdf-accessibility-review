@@ -34,6 +34,10 @@ export interface ReviewState {
   remove: (index: number) => void;
   /** Keep one reading of text that two elements cover: remove `drop` in one step, select `keep`. */
   keepReading: (keep: number, drop: number[]) => void;
+  /** Record that a reviewer checked (or un-checked) elements; `label` names a batch. */
+  setChecked: (indexes: number[], checked: boolean, label?: string) => void;
+  /** Mark the element checked and select the next unchecked one after it. */
+  checkAndNext: (index: number) => void;
   /** Header rows at the top (column headers) and header columns at the left (row headers). */
   setTableHeaders: (index: number, rows: number, cols: number) => void;
   promote: (artifactIndex: number) => void;
@@ -178,6 +182,34 @@ export const useReview = create<ReviewState>()((set, get) => {
         },
         keptAt,
       );
+    },
+
+    setChecked: (indexes, checked, label) => {
+      const elements = get().reviewed?.elements;
+      if (!elements) return;
+      const change = indexes.filter((i) => elements[i] && Boolean(elements[i].confirmed) !== checked);
+      if (!change.length) return;
+      const text =
+        label ??
+        (change.length === 1
+          ? `${describe(elements[change[0]], change[0])} ${checked ? "checked" : "unchecked"}`
+          : `${change.length} elements ${checked ? "checked" : "unchecked"}`);
+      command(text, (d) => {
+        for (const i of change) {
+          if (checked) d.elements[i].confirmed = true;
+          else delete d.elements[i].confirmed;
+        }
+      });
+    },
+
+    checkAndNext: (index) => {
+      get().setChecked([index], true);
+      const elements = get().reviewed?.elements ?? [];
+      const n = elements.length;
+      for (let step = 1; step < n; step++) {
+        const i = (index + step) % n;
+        if (!elements[i].confirmed) return set({ selected: i });
+      }
     },
 
     setTableHeaders: (index, rows, cols) => {
