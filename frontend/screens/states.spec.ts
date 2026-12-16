@@ -291,6 +291,7 @@ test("21 export, machine checks passed", async ({ page }) => {
     ua1_failed: {},
     writer_warnings: [],
     merged: ["List on pages 1-2", "Table on pages 2-3 (1 repeated header row)"],
+    review: { elements: 27, checked: 27, figures_without_alt: 0, tables_without_headers: 0 },
   };
   await exportWith(page, "21-export-passed", { export_status: "exported", export_result: r });
 });

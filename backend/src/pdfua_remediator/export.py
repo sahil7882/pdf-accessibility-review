@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pdfua_remediator.finalize import FinalizeResult, finalize
+from pdfua_remediator.review import attestation
 from pdfua_remediator.writer import WriterReport, run_writer
 
 
@@ -26,11 +27,26 @@ class ExportResult:
     ua1_failed: dict[str, str] | None = None
     fidelity_problems: list[str] = field(default_factory=list)
     fidelity_notes: list[str] = field(default_factory=list)
+    # The reviewer's attestation at export (review.attestation): counts, not a verdict (D5).
+    review: dict[str, int] = field(default_factory=dict)
 
     def summary(self) -> list[str]:
         # The writer's own "wrote" line names an intermediate file, not the export.
         lines = [x for x in self.writer.lines if not x.startswith("wrote ")]
         lines += [f"merged: {m}" for m in self.finalize.merged]
+        if self.review:
+            r = self.review
+            lines.append(
+                f"review: reviewer checked {r['checked']} of {r['elements']} elements"
+            )
+            if r["figures_without_alt"]:
+                lines.append(
+                    f"review: {r['figures_without_alt']} figure(s) without alt text"
+                )
+            if r["tables_without_headers"]:
+                lines.append(
+                    f"review: {r['tables_without_headers']} table(s) without header cells"
+                )
         if self.ua1_failed is not None:
             lines.append(
                 "veraPDF PDF/UA-1: machine checks passed"
@@ -73,7 +89,9 @@ def export(
             doc.get("title") or "Untitled",
             doc.get("lang", "en-US"),
         )
-    result = ExportResult(output=Path(output), writer=report, finalize=fin)
+    result = ExportResult(
+        output=Path(output), writer=report, finalize=fin, review=attestation(doc)
+    )
     if check:
         from pdfua_remediator.checks import fidelity
         from pdfua_remediator.verapdf import failed_rules

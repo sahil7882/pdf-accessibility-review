@@ -19,7 +19,7 @@ from pdfua_remediator.checks import (
     tagged_text_ratio,
 )
 from pdfua_remediator.finalize import MergeError, finalize
-from pdfua_remediator.review import promote
+from pdfua_remediator.review import attestation, promote
 from pdfua_remediator.writer import WriterNotFound, WriterReport, classpath
 
 FONTS = [
@@ -52,6 +52,29 @@ def make_pdf(path: Path, pages: list[list[tuple[float, str, int]]]) -> None:
 
 
 # --- reviewer actions -----------------------------------------------------------------------
+
+
+def test_attestation_counts_checks_and_unresolved_items():
+    cell = {"row": 0, "col": 0, "row_span": 1, "col_span": 1, "bbox": None, "text": "x"}
+    reviewed = {
+        "elements": [
+            {"type": "P", "confirmed": True},
+            {"type": "Figure", "alt": "  ", "confirmed": True},
+            {"type": "Figure", "alt": "A chart"},
+            {"type": "Table", "cells": [dict(cell, header=None)]},
+            {"type": "Table", "cells": [dict(cell, header="column")]},
+            {"type": "H", "confirmed": "yes"},  # not a real check: only true counts
+        ]
+    }
+    assert attestation(reviewed) == {
+        "elements": 6,
+        "checked": 2,
+        "figures_without_alt": 1,
+        "tables_without_headers": 1,
+    }
+    assert attestation({}) == {
+        "elements": 0, "checked": 0, "figures_without_alt": 0, "tables_without_headers": 0
+    }  # fmt: skip
 
 
 def test_promote_inserts_p_in_reading_order_and_removes_the_artifact():

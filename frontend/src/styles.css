@@ -604,3 +604,4 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .checked-progress meter { flex: 1; height: 0.5rem; }
 .checked-line { border-top: 1px dashed var(--line); padding-top: 0.4rem; margin: 0; }
 .chip.ok rect { fill: #047857; }
+.attestation { border-top: 1px dashed currentColor; padding-top: 0.5rem; display: grid; gap: 0.3rem; }

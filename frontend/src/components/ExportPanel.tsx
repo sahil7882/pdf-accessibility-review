@@ -185,6 +185,30 @@ export function ExportPanel({ doc, startError, onExport, onJump, confirming, onC
               </details>
             )}
             {!!r.merged?.length && <p className="small">Merged across pages: {r.merged.join("; ")}</p>}
+            {r.review && (
+              <div className="attestation">
+                <p className="small strong">
+                  At export you had checked {r.review.checked} of {r.review.elements} element
+                  {r.review.elements === 1 ? "" : "s"}.
+                </p>
+                {(r.review.figures_without_alt > 0 || r.review.tables_without_headers > 0) && (
+                  <ul className="rule-list">
+                    {r.review.figures_without_alt > 0 && (
+                      <li>
+                        {r.review.figures_without_alt} figure{r.review.figures_without_alt === 1 ? "" : "s"} went out
+                        without alt text.
+                      </li>
+                    )}
+                    {r.review.tables_without_headers > 0 && (
+                      <li>
+                        {r.review.tables_without_headers} table{r.review.tables_without_headers === 1 ? "" : "s"} went
+                        out without header cells.
+                      </li>
+                    )}
+                  </ul>
+                )}
+              </div>
+            )}
             <p className="small">{REMINDER}</p>
             <a className="btn btn-light btn-block" href={api.exportUrl(doc.id)} download>
               <Download size={14} aria-hidden="true" /> Download tagged PDF

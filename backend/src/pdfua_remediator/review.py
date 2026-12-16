@@ -29,3 +29,25 @@ def promote(reviewed: dict, artifact: dict) -> int:
     )
     artifacts.remove(artifact)
     return at
+
+
+def attestation(reviewed: dict) -> dict[str, int]:
+    """What the reviewer attested at export (D5, D12): how many elements they checked, and what
+    went out unresolved that a person should know about. Counts only; the UI shows the details.
+    """
+    elements = reviewed.get("elements") or []
+    return {
+        "elements": len(elements),
+        "checked": sum(1 for e in elements if e.get("confirmed") is True),
+        "figures_without_alt": sum(
+            1
+            for e in elements
+            if e.get("type") == "Figure" and not (e.get("alt") or "").strip()
+        ),
+        "tables_without_headers": sum(
+            1
+            for e in elements
+            if e.get("type") == "Table"
+            and not any(c.get("header") for c in e.get("cells") or [])
+        ),
+    }

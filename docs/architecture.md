@@ -127,6 +127,9 @@ Rules:
   reviewer decided); notes that need an edit (figure without alt text, table without header
   cells, table/text overlap) stay until the edit is made. Each change is logged in `edits`
   (`#n P checked`, `page 4: 12 elements checked`). It is the record behind "human-attested" (D5).
+  The export reports it back (`review.attestation`): how many elements were checked, and how many
+  figures without alt text and tables without header cells went out. The CLI summary prints the
+  same counts, and the server returns them as `export_result.review`.
 - **`artifacts`** (informational; the writer ignores it): Docling's furniture (running headers,
   footers, page numbers) from `pdfua_remediator/furniture.py`, so the UI can show what will be
   skipped instead of hiding it. `group` is the text with digits as `#`; a fragment of a longer
