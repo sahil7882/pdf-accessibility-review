@@ -2,7 +2,10 @@ import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image a
 import { useEffect, useMemo, useState } from "react";
 import { Pager, pageSlice } from "./Pager";
 import { furnitureGroups, headerPattern, missingAlt, notesFor, pageRanges, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
-import { describe, useReview } from "../store";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { boxText } from "../pageText";
+import { BOXED, describe, useReview } from "../store";
+import type { BBox } from "../types";
 import { toast } from "../toasts";
 
 function Notes({ notes }: { notes: Note[] }) {
@@ -267,7 +270,63 @@ function OverlapChoice({ index }: { index: number }) {
 
 /** Edit the selected element: what the writer supports today (tag and heading level, alt text,
  * remove). The page text is shown, never edited: export does not change what is on the page. */
-export function Inspector() {
+const EDGES = ["Left", "Bottom", "Right", "Top"] as const;
+
+/**
+ * The box's edges in points (origin bottom-left of the page): the keyboard way to move or resize
+ * a box, and exact where dragging is not. Commits on Enter or when focus leaves the group.
+ */
+function BoxFields({ index, pdf }: { index: number; pdf?: PDFDocumentProxy }) {
+  const e = useReview((s) => s.reviewed!.elements[index]);
+  const setBox = useReview((s) => s.setBox);
+  const [draft, setDraft] = useState(e.bbox.map(String));
+  useEffect(() => setDraft(e.bbox.map(String)), [e.bbox]);
+  const values = draft.map(Number);
+  const valid =
+    values.every((v, i) => draft[i].trim() !== "" && Number.isFinite(v) && v >= 0) &&
+    values[2] - values[0] >= 1 &&
+    values[3] - values[1] >= 1;
+  const commit = async () => {
+    if (!valid) return;
+    const bbox = values as BBox;
+    setBox(index, bbox, pdf ? await boxText(pdf, e.page, bbox) : undefined);
+  };
+  return (
+    <details className="box-details">
+      <summary>
+        Box position <span className="mono-small muted">[{e.bbox.map((v) => Math.round(v)).join(", ")}]</span>
+      </summary>
+      <div
+        className="box-fields"
+        role="group"
+        aria-label="Box edges, in points from the bottom-left of the page"
+        onBlur={(ev) => {
+          if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) void commit();
+        }}
+      >
+        {EDGES.map((edge, i) => (
+          <label key={edge} className="box-field">
+            <span className="field-label">{edge}</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="1"
+              min="0"
+              value={draft[i]}
+              aria-invalid={!valid}
+              onChange={(ev) => setDraft(draft.map((d, k) => (k === i ? ev.target.value : d)))}
+              onKeyDown={(ev) => ev.key === "Enter" && void commit()}
+            />
+          </label>
+        ))}
+      </div>
+      {!valid && <p className="note decide small">Right must be past left and top above bottom, by at least 1 point.</p>}
+      <p className="hint small">Or drag a corner of the box on the page. The text it covers updates with it.</p>
+    </details>
+  );
+}
+
+export function Inspector({ pdf }: { pdf?: PDFDocumentProxy } = {}) {
   const reviewed = useReview((s) => s.reviewed);
   const index = useReview((s) => s.selected);
   const retag = useReview((s) => s.retag);
@@ -358,6 +417,8 @@ export function Inspector() {
           )}
 
           {e.type === "P" && <JoinList index={index} />}
+
+          {BOXED.has(e.type) && <BoxFields key={index} index={index} pdf={pdf} />}
 
           {e.type === "L" && (
             <div className="context-box">

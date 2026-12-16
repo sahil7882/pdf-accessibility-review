@@ -4,11 +4,14 @@ import type { Artifact, Element } from "./types";
 import { pageSlice } from "./components/Pager";
 
 const box: [number, number, number, number] = [0, 0, 10, 10];
-const h = (level: number): Element => ({ type: "H", level, page: 1, bbox: box, text: `H${level}` });
+// Each call a fresh box below the last, so fixtures don't overlap unless a test means them to.
+let row = 0;
+const next = (): [number, number, number, number] => [0, (row += 20), 10, row + 10];
+const h = (level: number): Element => ({ type: "H", level, page: 1, bbox: next(), text: `H${level}` });
 
 describe("summary", () => {
   it("describes lists, tables and figures, which carry no text of their own", () => {
-    expect(summary({ type: "L", page: 1, bbox: box, items: [{ bbox: box, text: "First" }, { bbox: box, text: "Second" }] })).toBe(
+    expect(summary({ type: "L", page: 1, bbox: box, items: [{ bbox: next(), text: "First" }, { bbox: next(), text: "Second" }] })).toBe(
       "2 items: First",
     );
     const cell = (col: number, text: string, header: "column" | null) => ({
@@ -48,7 +51,7 @@ describe("notesFor", () => {
 describe("furnitureGroups", () => {
   it("groups repeated headers and footers and lists flagged groups first", () => {
     const a = (page: number, text: string, extra: Partial<Artifact> = {}): Artifact => ({
-      kind: "page_footer", page, bbox: box, text, ...extra,
+      kind: "page_footer", page, bbox: next(), text, ...extra,
     });
     const groups = furnitureGroups([
       a(1, "Page 1"),
@@ -87,19 +90,19 @@ describe("pageSlice", () => {
 });
 
 describe("openDecisions", () => {
-  const fig = (alt?: string): Element => ({ type: "Figure", page: 1, bbox: box, alt });
+  const fig = (alt?: string): Element => ({ type: "Figure", page: 1, bbox: next(), alt });
   it("counts decisions by kind and points at the first element", () => {
     const elements: Element[] = [
-      { type: "P", page: 1, bbox: box, text: "x" },
+      { type: "P", page: 1, bbox: next(), text: "x" },
       fig(),
       fig("A chart"),
       { type: "Table", page: 2, bbox: [200, 200, 300, 300], rows: 1, cols: 1, cells: [] },
-      { type: "P", page: 2, bbox: box, text: "y", review: [{ code: "maybe-heading", level: "decide", message: "m" }] },
-      { type: "P", page: 2, bbox: box, text: "z", review: [{ code: "x", level: "confirm", message: "m" }] },
+      { type: "P", page: 2, bbox: next(), text: "y", review: [{ code: "maybe-heading", level: "decide", message: "m" }] },
+      { type: "P", page: 2, bbox: next(), text: "z", review: [{ code: "x", level: "confirm", message: "m" }] },
     ];
     const artifacts: Artifact[] = [
-      { kind: "page_header", page: 1, bbox: box, text: "Notice", review: [{ code: "c", level: "decide", message: "m" }] },
-      { kind: "page_footer", page: 1, bbox: box, text: "1" },
+      { kind: "page_header", page: 1, bbox: next(), text: "Notice", review: [{ code: "c", level: "decide", message: "m" }] },
+      { kind: "page_footer", page: 1, bbox: next(), text: "1" },
     ];
     const open = openDecisions(elements, artifacts);
     expect(open.total).toBe(4);
@@ -167,12 +170,26 @@ describe("headerPattern", () => {
 describe("checked elements", () => {
   it("drop check notes and detector flags, keep what needs an edit", () => {
     const flagged: Element = {
-      type: "H", level: 3, page: 1, bbox: box, text: "Skip", confirmed: true,
+      type: "H", level: 3, page: 1, bbox: next(), text: "Skip", confirmed: true,
       review: [{ code: "maybe-heading", level: "decide", message: "m" }],
     };
     const figure: Element = { type: "Figure", page: 1, bbox: box, confirmed: true };
-    const notes = notesFor([{ type: "H", level: 1, page: 1, bbox: box, text: "Title" }, flagged, figure]);
+    const notes = notesFor([{ type: "H", level: 1, page: 1, bbox: next(), text: "Title" }, flagged, figure]);
     expect(notes[1]).toEqual([]);
     expect(notes[2].map((n) => n.code)).toEqual(["figure-no-alt"]);
+  });
+});
+
+describe("text boxes over each other", () => {
+  const p = (bbox: [number, number, number, number], page = 1): Element => ({ type: "P", page, bbox, text: "t" });
+  it("notes the later element when most of a box lies on an earlier one", () => {
+    const notes = notesFor([p([0, 0, 100, 100]), p([10, 10, 90, 60]), p([0, 200, 100, 300]), p([10, 10, 90, 60], 2)]);
+    expect(notes.map((n) => n.map((x) => x.code))).toEqual([[], ["overlaps-element"], [], []]);
+    expect(notes[1][0].message).toContain("#1");
+  });
+  it("ignores a small overlap and figures", () => {
+    const fig: Element = { type: "Figure", page: 1, bbox: [0, 0, 100, 100], alt: "a" };
+    const notes = notesFor([p([0, 0, 100, 100]), p([0, 90, 100, 190]), fig]);
+    expect(notes.flat().map((n) => n.code)).toEqual([]);
   });
 });

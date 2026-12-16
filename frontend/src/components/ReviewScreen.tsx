@@ -10,6 +10,7 @@ import {
   FileOutput,
   FileWarning,
   Loader2,
+  SquareDashedMousePointer,
   Redo2,
   RotateCcw,
   Save,
@@ -19,6 +20,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "../api";
+import { boxText } from "../pageText";
 import { openPdf } from "../pdf";
 import { notesFor, openDecisions } from "../review";
 import { useReview } from "../store";
@@ -85,6 +87,8 @@ export function ReviewScreen({ docId }: { docId: string }) {
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState<Zoom>("fit");
   const [overlays, setOverlays] = useState(true);
+  const [drawing, setDrawing] = useState(false);
+  const endDraw = useCallback(() => setDrawing(false), []);
   const [pane, setPane] = useState<Pane>("page");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -408,9 +412,56 @@ export function ReviewScreen({ docId }: { docId: string }) {
               {overlays ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
               Boxes
             </button>
+            <button
+              type="button"
+              aria-pressed={drawing}
+              className={`btn btn-sm ${drawing ? "btn-dark" : "btn-light"}`}
+              onClick={() => {
+                setDrawing(!drawing);
+                if (!drawing) setOverlays(true);
+              }}
+              title="Draw a box for content the detector missed"
+            >
+              <SquareDashedMousePointer size={14} aria-hidden="true" /> Add box
+            </button>
           </div>
+          {drawing && (
+            <div className="draw-hint" role="status">
+              <span>Drag on the page to draw the new box. Text under it becomes a paragraph; no text, a figure.</span>
+              <button
+                type="button"
+                className="btn btn-light btn-sm"
+                onClick={async () => {
+                  // Keyboard path: a box in the middle of the page, then set its edges in the inspector.
+                  const v = (await pdf.getPage(page)).getViewport({ scale: 1 });
+                  const bbox: [number, number, number, number] = [
+                    Math.round(v.width * 0.25),
+                    Math.round(v.height * 0.45),
+                    Math.round(v.width * 0.75),
+                    Math.round(v.height * 0.55),
+                  ];
+                  const text = await boxText(pdf, page, bbox);
+                  s.addElement(text ? { type: "P", page, bbox, text } : { type: "Figure", page, bbox, alt: "" });
+                  setDrawing(false);
+                }}
+              >
+                Add a box in the middle
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={endDraw}>
+                Cancel
+              </button>
+            </div>
+          )}
           <div className="canvas-scroll" ref={viewport}>
-            <PageView pdf={pdf} page={page} zoom={zoom} availableWidth={width - 64} showOverlays={overlays} />
+            <PageView
+              pdf={pdf}
+              page={page}
+              zoom={zoom}
+              availableWidth={width - 64}
+              showOverlays={overlays}
+              drawing={drawing}
+              onDrawEnd={endDraw}
+            />
           </div>
           <div className="dock" role="group" aria-label="Step through elements">
             <button type="button" className="dock-button" onClick={() => step(-1)} aria-label="Previous element">
@@ -433,7 +484,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
         </section>
 
         <aside className="pane pane-right" aria-label="Details">
-          <Inspector />
+          <Inspector pdf={pdf} />
           <ExportPanel
             doc={doc}
             startError={exportError}

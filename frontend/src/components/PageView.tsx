@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
-import { toSvg, viewBox, type PageSize } from "../coords";
+import { toContract, toSvg, viewBox, type PageSize, type SvgRect } from "../coords";
+import { pageRuns, textIn } from "../pageText";
 import { missingAlt, notesFor, summary } from "../review";
-import { describe, useReview } from "../store";
+import { BOXED, describe, useReview } from "../store";
 import type { Element } from "../types";
 
 export type Zoom = number | "fit";
@@ -13,6 +14,21 @@ interface Props {
   zoom: Zoom;
   availableWidth: number; // CSS px the page may use when zoom is "fit"
   showOverlays: boolean;
+  /** Draw mode: a drag on the page adds an element. */
+  drawing?: boolean;
+  onDrawEnd?: () => void;
+}
+
+/** A box being dragged: a corner of the selected element, or a new box. Viewbox points. */
+type Drag =
+  | { kind: "resize"; index: number; fixed: { x: number; y: number }; rect: SvgRect }
+  | { kind: "draw"; fixed: { x: number; y: number }; rect: SvgRect };
+
+const MIN_SIZE = 4; // points: smaller drags are clicks
+const CORNERS = ["nw", "ne", "sw", "se"] as const;
+
+function rectFrom(a: { x: number; y: number }, b: { x: number; y: number }): SvgRect {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
 }
 
 function label(e: Element, index: number, notes: number): string {
@@ -26,13 +42,17 @@ function label(e: Element, index: number, notes: number): string {
 }
 
 /** One page: the pdf.js bitmap with an SVG overlay in displayed-page points (see coords.ts). */
-export function PageView({ pdf, page, zoom, availableWidth, showOverlays }: Props) {
+export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawing = false, onDrawEnd }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [proxy, setProxy] = useState<PDFPageProxy | null>(null);
   const reviewed = useReview((s) => s.reviewed);
   const selected = useReview((s) => s.selected);
   const select = useReview((s) => s.select);
+  const setBox = useReview((s) => s.setBox);
+  const addElement = useReview((s) => s.addElement);
   const boxRefs = useRef(new Map<number, SVGRectElement>());
+  const svg = useRef<SVGSVGElement>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
   // The page whose bitmap is on screen; boxes follow it, not the requested page.
   const [drawn, setDrawn] = useState<number | null>(null);
 
@@ -121,6 +141,65 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays }: Prop
     }
   }
 
+  /** Pointer position in viewbox points, kept on the page. */
+  function point(ev: React.PointerEvent) {
+    const r = svg.current!.getBoundingClientRect();
+    const clamp = (v: number, max: number) => Math.max(0, Math.min(max, v));
+    return { x: clamp((ev.clientX - r.left) / scale, size!.width), y: clamp((ev.clientY - r.top) / scale, size!.height) };
+  }
+
+  function startResize(ev: React.PointerEvent, index: number, corner: (typeof CORNERS)[number]) {
+    if (!size) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    svg.current?.setPointerCapture(ev.pointerId);
+    const r = toSvg(reviewed!.elements[index].bbox, size);
+    // The opposite corner stays put.
+    const fixed = { x: corner.endsWith("w") ? r.x + r.width : r.x, y: corner.startsWith("n") ? r.y + r.height : r.y };
+    setDrag({ kind: "resize", index, fixed, rect: r });
+  }
+
+  function onPointerDown(ev: React.PointerEvent) {
+    if (!drawing || !size || ev.button !== 0) return;
+    ev.preventDefault();
+    svg.current?.setPointerCapture(ev.pointerId);
+    const p = point(ev);
+    setDrag({ kind: "draw", fixed: p, rect: { ...p, width: 0, height: 0 } });
+  }
+
+  function onPointerMove(ev: React.PointerEvent) {
+    if (!drag) return;
+    setDrag({ ...drag, rect: rectFrom(drag.fixed, point(ev)) });
+  }
+
+  async function onPointerUp() {
+    if (!drag || !size) return;
+    setDrag(null);
+    const { rect } = drag;
+    if (rect.width < MIN_SIZE || rect.height < MIN_SIZE) return;
+    // A pointer is no more precise than a point: whole points keep the edit log readable.
+    const bbox = toContract(rect, size).map(Math.round) as Element["bbox"];
+    const text = textIn(await pageRuns(pdf, page), bbox);
+    if (drag.kind === "resize") {
+      setBox(drag.index, bbox, text);
+    } else {
+      // Text under the box: a paragraph (retag it as a heading in the inspector). None: a figure.
+      addElement(text ? { type: "P", page, bbox, text } : { type: "Figure", page, bbox, alt: "" });
+      onDrawEnd?.();
+    }
+  }
+
+  // Draw mode ends with Escape too.
+  useEffect(() => {
+    if (!drawing) return;
+    const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onDrawEnd?.();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawing, onDrawEnd]);
+
+  const selectedEl = selected !== null ? reviewed?.elements[selected] : undefined;
+  const resizable = selectedEl && selectedEl.page === drawn && BOXED.has(selectedEl.type) && !drawing;
+
   // Chips are sized in screen pixels, whatever the zoom.
   const px = 1 / scale;
   return (
@@ -133,12 +212,17 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays }: Prop
       )}
       {size && showOverlays && drawn === page && (
         <svg
-          className="overlay"
+          ref={svg}
+          className={`overlay${drawing ? " drawing" : ""}${drag ? " dragging" : ""}`}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={() => void onPointerUp()}
+          onPointerCancel={() => setDrag(null)}
           viewBox={viewBox(size)}
           width={size.width * scale}
           height={size.height * scale}
           role="group"
-          aria-label={`Page ${drawn}: ${onPage.length} elements. Arrow keys move between them in reading order.`}
+          aria-label={`Page ${drawn}: ${onPage.length} elements. Arrow keys move between them in reading order.${drawing ? " Drawing a new box: drag on the page, or press Escape to stop." : ""}`}
         >
           {artifacts.map((a, i) => (
             <rect
@@ -183,6 +267,27 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays }: Prop
               </g>
             );
           })}
+          {resizable &&
+            (() => {
+              const r = drag?.kind === "resize" ? drag.rect : toSvg(selectedEl.bbox, size);
+              const h = 9 * px;
+              return CORNERS.map((c) => (
+                <rect
+                  key={c}
+                  className={`handle handle-${c}`}
+                  x={(c.endsWith("w") ? r.x : r.x + r.width) - h / 2}
+                  y={(c.startsWith("n") ? r.y : r.y + r.height) - h / 2}
+                  width={h}
+                  height={h}
+                  rx={2 * px}
+                  aria-hidden="true"
+                  onPointerDown={(ev) => startResize(ev, selected!, c)}
+                />
+              ));
+            })()}
+          {drag && (
+            <rect className="box drag-preview" {...drag.rect} aria-hidden="true" />
+          )}
         </svg>
       )}
       {size && !showOverlays && (

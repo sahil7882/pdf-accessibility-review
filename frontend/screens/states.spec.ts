@@ -460,3 +460,27 @@ test("36 review, list item editor", async ({ page }) => {
   await page.getByRole("list", { name: "List items" }).scrollIntoViewIfNeeded();
   await shot(page, "36-review-list-items");
 });
+
+test("37 review, box handles and edges", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/#/doc/${"b".repeat(32)}`); // syllabus
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: /^#3 P, reading order 3/ }).click();
+  await page.getByText("Box position").click();
+  await page.getByRole("button", { name: "Add box" }).click();
+  await page.getByRole("button", { name: "Add box" }).click(); // off again: handles show only outside draw mode
+  await shot(page, "37-review-box-handles");
+});
+
+test("38 review, drawing a new box", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/#/doc/${"b".repeat(32)}`); // syllabus
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: "Add box" }).click();
+  const svg = await page.locator("svg.overlay").boundingBox();
+  await page.mouse.move(svg!.x + svg!.width * 0.1, svg!.y + svg!.height * 0.66);
+  await page.mouse.down();
+  await page.mouse.move(svg!.x + svg!.width * 0.6, svg!.y + svg!.height * 0.74, { steps: 3 });
+  await shot(page, "38-review-drawing-box");
+  await page.mouse.up();
+});

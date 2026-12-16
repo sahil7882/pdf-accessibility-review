@@ -416,6 +416,18 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .box.selected { stroke-width: 3; fill: color-mix(in srgb, var(--t-line) 16%, transparent); }
 .box.artifact { fill: none; stroke: #8a8073; stroke-dasharray: 4 3; pointer-events: none; stroke-width: 1; }
 .box.artifact.flagged { stroke: var(--bad-line); }
+.overlay.drawing { cursor: crosshair; touch-action: none; }
+.overlay.drawing .box, .overlay.drawing .chip { pointer-events: none; }
+.overlay.dragging { touch-action: none; }
+.handle { fill: #fff; stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; touch-action: none; }
+.handle-nw, .handle-se { cursor: nwse-resize; }
+.handle-ne, .handle-sw { cursor: nesw-resize; }
+.box.drag-preview { fill: rgb(17 17 18 / 0.06); stroke: var(--ink); stroke-dasharray: 5 3; pointer-events: none; }
+.draw-hint {
+  flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+  padding: 0.45rem 1rem; font-size: 0.78rem; color: var(--ink); background: #fff6e0; border-bottom: 1px solid #ead9b0;
+}
+.draw-hint span { flex: 1 1 18rem; }
 .chip rect { fill: var(--t-ink); }
 .chip text { fill: #fff; font-family: var(--font-mono); font-weight: 700; pointer-events: none; }
 .chip.warn rect { fill: var(--bad-ink); }
@@ -590,6 +602,13 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 /* Table header editor */
 .header-picker { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.4rem 0.75rem; }
 .header-picker .field-label { margin: 0; }
+.box-details { border: 1px solid var(--line); border-radius: 10px; padding: 0.45rem 0.7rem; background: #fff; }
+.box-details summary { cursor: pointer; font-size: 0.8rem; font-weight: 600; }
+.box-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; margin: 0.55rem 0 0.4rem; }
+.box-field { display: flex; flex-direction: column; }
+.box-field .field-label { margin-bottom: 0.2rem; font-size: 0.62rem; }
+.box-field input { width: 100%; min-width: 0; padding: 0.3rem 0.4rem; border: 1px solid var(--line-strong); border-radius: 6px; font-family: var(--font-mono); font-size: 0.75rem; }
+.box-field input[aria-invalid="true"] { border-color: var(--bad-ink); }
 .list-items { margin: 0.45rem 0 0; padding-left: 1.4rem; font-size: 0.78rem; }
 .list-items li::marker { color: var(--ink-3); }
 .list-items li { margin-bottom: 0.25rem; }
