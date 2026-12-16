@@ -292,3 +292,49 @@ test("export anyway still exports", async ({ page }) => {
   await panel.getByRole("button", { name: "Export anyway" }).click();
   await expect(panel.getByText("Machine checks passed")).toBeVisible();
 });
+
+test("table and text over the same words: the reviewer keeps one reading", async ({ page }) => {
+  const table: Element = {
+    type: "Table",
+    page: 1,
+    bbox: [100, 100, 400, 300],
+    rows: 2,
+    cols: 2,
+    cells: [
+      { row: 0, col: 0, row_span: 1, col_span: 1, bbox: [100, 200, 250, 300], header: "column", text: "Name" },
+      { row: 0, col: 1, row_span: 1, col_span: 1, bbox: [250, 200, 400, 300], header: "column", text: "Born" },
+      { row: 1, col: 0, row_span: 1, col_span: 1, bbox: [100, 100, 250, 200], header: null, text: "Ada" },
+      { row: 1, col: 1, row_span: 1, col_span: 1, bbox: [250, 100, 400, 200], header: null, text: "1815" },
+    ],
+  };
+  const elements: Element[] = [
+    REVIEWED.elements[0],
+    table,
+    { type: "P", page: 1, bbox: [110, 220, 390, 290], text: "Name Born" },
+    { type: "P", page: 1, bbox: [110, 120, 390, 190], text: "Ada 1815" },
+  ];
+  const saved = await mockApi(page, { ...REVIEWED, elements, artifacts: [] });
+  await openReview(page);
+  const panel = page.getByRole("region", { name: "Export and checks" });
+  await expect(panel.getByText("1 table whose text is also tagged as text")).toBeVisible();
+
+  await page.getByRole("button", { name: /^#3 P, reading order 3/ }).click();
+  const choice = page.getByRole("group", { name: "Two readings of the same text" });
+  await expect(choice).toBeVisible();
+  await expect(page.getByRole("region", { name: "Element inspector" }).getByText(/Its text is also inside table #2/)).toBeVisible();
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} ${n.any[0]?.message ?? ""}`))).toEqual([]);
+
+  await choice.getByRole("button", { name: "Keep the table" }).click();
+  await expect(page.getByText("#2 · Table · p1")).toBeVisible();
+  await expect(panel.getByText("No open decisions")).toBeVisible();
+  await page.getByRole("button", { name: /^Undo:/ }).click();
+
+  await page.getByRole("button", { name: /^#4 P, reading order 4/ }).click();
+  await choice.getByRole("button", { name: "Keep the text" }).click();
+  await expect(page.getByText("#3 · P · p1")).toBeVisible();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0].elements.map((e) => e.type)).toEqual([REVIEWED.elements[0].type, "P", "P"]);
+  expect(saved[0].edits).toEqual(["overlap on page 1: kept #4 P, removed #2 Table"]);
+});

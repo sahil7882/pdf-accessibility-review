@@ -358,9 +358,7 @@ export function DocumentList() {
                   d.status === "failed" ? "cherry" : d.status === "ready" ? ACCENTS[i % 3] : "slate";
                 return (
                   <li key={d.id} className={`doc-card accent-${accent}`}>
-                    <span className="watermark" aria-hidden="true">
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
+                    <span className="watermark" aria-hidden="true" data-mark={String(i + 1).padStart(2, "0")} />
                     <div className="doc-card-body">
                       <div className="pill-row">
                         <span className="pill pill-light">

@@ -68,10 +68,59 @@ export function notesFor(elements: Element[]): Note[][] {
   return notes;
 }
 
+/**
+ * Text elements that sit on a table's text. Docling sometimes proposes a table and paragraphs over
+ * the same words; the writer tags each word once, in the first element in reading order, and skips
+ * the rest with a note. The reviewer should pick the reading instead.
+ */
+export interface Overlaps {
+  byTable: Map<number, number[]>; // table index -> text element indexes on it
+  byText: Map<number, number>; // text element index -> its table
+}
+
+// A text element counts when at least this share of its box is inside the table's box: the
+// writer assigns words by their centre, so mostly-inside text is the text it would skip.
+const OVERLAP_SHARE = 0.5;
+const overlapCache = new WeakMap<Element[], Overlaps>();
+
+export function tableOverlaps(elements: Element[]): Overlaps {
+  const cached = overlapCache.get(elements);
+  if (cached) return cached;
+  const tablesByPage = new Map<number, number[]>();
+  elements.forEach((e, i) => {
+    if (e.type === "Table") tablesByPage.set(e.page, [...(tablesByPage.get(e.page) ?? []), i]);
+  });
+  const result: Overlaps = { byTable: new Map(), byText: new Map() };
+  elements.forEach((e, i) => {
+    if (e.type !== "P" && e.type !== "H" && e.type !== "L") return;
+    const [x0, y0, x1, y1] = e.bbox;
+    const area = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+    if (area === 0) return;
+    for (const t of tablesByPage.get(e.page) ?? []) {
+      const [tx0, ty0, tx1, ty1] = elements[t].bbox;
+      const w = Math.min(x1, tx1) - Math.max(x0, tx0);
+      const h = Math.min(y1, ty1) - Math.max(y0, ty0);
+      if (w > 0 && h > 0 && (w * h) / area >= OVERLAP_SHARE) {
+        result.byTable.set(t, [...(result.byTable.get(t) ?? []), i]);
+        result.byText.set(i, t);
+        break;
+      }
+    }
+  });
+  overlapCache.set(elements, result);
+  return result;
+}
+
+const refs = (indexes: number[]) =>
+  indexes.length > 4
+    ? `${indexes.slice(0, 3).map((i) => `#${i + 1}`).join(", ")} and ${indexes.length - 3} more`
+    : indexes.map((i) => `#${i + 1}`).join(", ");
+
 function computeNotes(elements: Element[]): Note[][] {
   let previousLevel: number | null = null;
   let seenH1 = false;
-  return elements.map((e) => {
+  const overlaps = tableOverlaps(elements);
+  return elements.map((e, index) => {
     const notes: Note[] = (e.review ?? []).map((f) => ({ ...f }));
     const add = (note: Note) => {
       if (!notes.some((n) => n.code === note.code)) notes.push(note);
@@ -109,6 +158,22 @@ function computeNotes(elements: Element[]): Note[][] {
       }
       if (level === 1) seenH1 = true;
       previousLevel = level;
+    }
+    const table = overlaps.byText.get(index);
+    if (table !== undefined) {
+      notes.push({
+        code: "overlaps-table",
+        level: "decide",
+        message: `Its text is also inside table #${table + 1}. Keep one reading: the table, or the text without the table.`,
+      });
+    }
+    const texts = overlaps.byTable.get(index);
+    if (texts) {
+      notes.push({
+        code: "overlaps-text",
+        level: "decide",
+        message: `${texts.length === 1 ? "Another element" : `${texts.length} other elements`} (${refs(texts)}) cover text inside this table. Keep one reading: the table, or the text without the table.`,
+      });
     }
     return notes;
   });
@@ -177,21 +242,28 @@ export function openDecisions(elements: Element[], artifacts: Artifact[]): OpenD
   let tables = 0;
   let flagged = 0;
   let first: number | null = null;
+  let overlapping = 0;
   notes.forEach((list, index) => {
     const decide = list.filter((n) => n.level === "decide");
     if (!decide.length) return;
     first ??= index;
-    if (decide.some((n) => n.code === "figure-no-alt")) figures++;
-    else if (decide.some((n) => n.code === "table-no-headers")) tables++;
-    else flagged++;
+    // Each kind is its own decision; an overlap is counted once, on its table.
+    const codes = new Set(decide.map((n) => n.code));
+    if (codes.delete("figure-no-alt")) figures++;
+    if (codes.delete("table-no-headers")) tables++;
+    if (codes.delete("overlaps-text")) overlapping++;
+    codes.delete("overlaps-table");
+    if (codes.size) flagged++;
   });
   const furniture = furnitureGroups(artifacts).filter((g) => g.review.some((f) => f.level === "decide")).length;
   const lines = [
     figures && plural(figures, "figure without alt text", "figures without alt text"),
     tables && plural(tables, "table without header cells", "tables without header cells"),
+    overlapping &&
+      plural(overlapping, "table whose text is also tagged as text", "tables whose text is also tagged as text"),
     flagged && plural(flagged, "element the detector asks you to decide on", "elements the detector asks you to decide on"),
     furniture &&
       plural(furniture, "header or footer that may be real content", "headers or footers that may be real content"),
   ].filter((l): l is string => Boolean(l));
-  return { total: figures + tables + flagged + furniture, first, lines };
+  return { total: figures + tables + overlapping + flagged + furniture, first, lines };
 }
