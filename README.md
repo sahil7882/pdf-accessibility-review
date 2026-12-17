@@ -6,8 +6,10 @@ readers.
 **A layout model proposes the structure → a person reviews it → the tags are written into the
 untouched original → veraPDF validates the result.**
 
-> **Status: early development (pre-alpha).** The pipeline runs end to end from the command line.
-> The review UI is not built yet. Don't use it on documents you have to publish yet.
+> **Status: early development (pre-alpha).** The pipeline and the review UI run end to end on
+> born-digital PDFs. Don't use it on documents you have to publish yet.
+
+![The review workbench: reading order on the left, the page with numbered boxes in the middle, the element inspector and export checks on the right](docs/screenshots/review-workbench.png)
 
 ## Why
 
@@ -33,7 +35,7 @@ original.pdf
 blocks.json
   │ propose   repaired tables, multi-page tables and lists, furniture, review flags
   ▼
-reviewed.json   ← the contract: a person confirms or corrects it (review UI: planned)
+reviewed.json   ← the contract: a person confirms or corrects it in the review UI
   │ export    Java writer (Accessure tagAsIs) tags the untouched original; finalize adds
   │           language, title, PDF/UA identification, merges multi-page tables and lists
   ▼
@@ -49,6 +51,27 @@ Principles:
   The tool reports "machine-validated (PDF/UA-1)" and asks the reviewer to attest the rest.
 - **Nothing is dropped silently.** Whatever the pipeline can't tag (fonts it can't fix, text it
   can't place) is reported.
+
+## Screenshots
+
+All screenshots use the synthetic sample documents from the test fixtures.
+
+| | |
+|---|---|
+| ![Document library with upload, status filters and cards for each document](docs/screenshots/documents.png) | ![Table selected: header rows and columns, a preview of how a screen reader pairs headers with cells, and buttons to merge or split rows and columns](docs/screenshots/table-headers-and-grid.png) |
+| **Documents:** upload, detection status, export result. | **Tables:** set header rows and columns, fix the grid. |
+| ![List selected: its items with buttons to join, split or turn them into paragraphs](docs/screenshots/list-items.png) | ![Export result: machine checks passed (veraPDF, PDF/UA-1) and the reviewer's record](docs/screenshots/export-machine-checks-passed.png) |
+| **Lists:** check, join and split items. | **Export:** veraPDF result and what the reviewer checked. |
+
+## System requirements
+
+- Windows, macOS or Linux; tested on Windows 11.
+- CPU only; no GPU needed. We suggest at least 8 GB of RAM, and 16 GB for long documents.
+- A few GB of disk for the Python environment (PyTorch, Docling) and Docling's models, which
+  download once on first use; after that everything runs offline.
+- Detection takes roughly 1 second per page on a recent laptop CPU.
+- Optional formula recognition would need more; see
+  [docs/formula-recognition.md](docs/formula-recognition.md).
 
 ## Setup
 
@@ -96,7 +119,8 @@ pnpm build          # -> frontend/dist, which `serve` picks up
 ```
 
 The reviewed-document format, the pipeline internals and the design decisions are in
-[`docs/architecture.md`](docs/architecture.md).
+[`docs/architecture.md`](docs/architecture.md). Which models could recognise formulas (local and
+cloud), with measurements, is in [`docs/formula-recognition.md`](docs/formula-recognition.md).
 
 ## Development
 
