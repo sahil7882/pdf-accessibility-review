@@ -269,7 +269,7 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   title and language. Lists: join an item with the next (one item the detector split in two: the
   boxes are unioned, the texts joined), add the paragraph right after a list on the same page as its
   last item (the list box grows to hold it), or turn a list into one P per item. Boxes: see
-  below. Table grids are not editable yet.
+  below. Table grids: see below.
 - **Review aids:** each element gets notes, from the detector's flags plus UI checks (figure
   without alt text, table without header cells, skipped heading level, more than one H1). The
   reading order filters to "Needs review", and a dock steps through elements and jumps to the next
@@ -302,6 +302,17 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   rule, so it is a preview of what the writer tags (`src/pageText.ts`, page /Rotate and CropBox
   applied by the viewport). Dragged boxes are whole points. Logged as `#n P box changed to
   [x0, y0, x1, y1]` / `#n P added on page N at [...]`.
+- **Table grid:** the inspector's "Fix the grid" picks a row and a column (the preview follows
+  them) and offers: merge with the next row/column (a wrapped cell read as two lines: cells that
+  meet across the two lines become one, a span crossing the stripe pulls its neighbours along,
+  then the line is removed), split a row/column in two at the middle of its cells' boxes (each
+  part takes the text under it; a box wholly on one side stays there with an empty cell beside
+  it; spans across the line grow), and split a merged cell back into one cell per slot (its box
+  shared out evenly). Pure functions in `src/tableGrid.ts`; every result keeps each slot covered
+  once and `rows`/`cols` in step with the cells (`gridProblems`, checked by a randomized test).
+  Cells an edit touches re-read their text from the page; others keep theirs. Logged as
+  `#n Table rows 2 and 3 merged: now 3×2`. `repeat_header_rows` follows row edits inside it.
+  `test_export_of_an_edited_table_grid` exports such a grid: no WARNING, veraPDF clean.
 - **Text boxes over each other:** an H, P or L with at least half of the smaller box over an
   earlier one on the same page gets an `overlaps-element` decision: the writer tags the shared
   words in the earlier element and skips the later one (checked in `test_export.py`).

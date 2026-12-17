@@ -395,3 +395,112 @@ def test_cli_export_of_drawn_and_overlapping_boxes(tmp_path, capsys):
     ]
     assert tagged_text_ratio(out) == 1.0
     assert fidelity(src, out).problems == []
+
+
+def _verapdf_available() -> bool:
+    from pdfua_remediator.verapdf import VeraPdfNotFound, find_verapdf
+
+    try:
+        find_verapdf()
+    except VeraPdfNotFound:
+        return False
+    return True
+
+
+@pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
+def test_export_of_an_edited_table_grid(tmp_path):
+    """A grid as the review UI leaves it after: merging a wrapped row into the row above (one
+    cell box over both lines), splitting column 2 in two (an empty cell with a box, and one whose
+    box fell wholly on the other side: no box). The writer must build it with nothing dropped."""
+    from reportlab.pdfgen import canvas
+
+    from pdfua_remediator.export import export
+
+    src = tmp_path / "grid.pdf"
+    font = "Helvetica"
+    ttf = next((f for f in FONTS if f.exists()), None)
+    if ttf:
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        pdfmetrics.registerFont(TTFont("Body", str(ttf)))
+        font = "Body"
+    c = canvas.Canvas(str(src), pagesize=(612, 792))
+    c.setFont(font, 16)
+    c.drawString(72, 740, "Pioneers")
+    c.setFont(font, 11)
+    for x, y, text in [
+        (72, 700, "Name"),
+        (272, 700, "Born"),
+        (72, 680, "Ada Lovelace,"),
+        (272, 680, "1815"),
+        (72, 668, "Countess"),
+        (72, 650, "Alan Turing"),
+        (272, 650, "1912"),
+    ]:
+        c.drawString(x, y, text)
+    c.showPage()
+    c.save()
+
+    def cell(row, col, bbox, text, header=None):
+        return {
+            "row": row,
+            "col": col,
+            "row_span": 1,
+            "col_span": 1,
+            "bbox": bbox,
+            "header": header,
+            "text": text,
+        }
+
+    reviewed = {
+        "source": str(src),
+        "title": "Pioneers",
+        "lang": "en-US",
+        "elements": [
+            {
+                "type": "H",
+                "level": 1,
+                "page": 1,
+                "bbox": [70, 735, 200, 758],
+                "text": "Pioneers",
+            },
+            {
+                "type": "Table",
+                "page": 1,
+                "bbox": [70, 645, 470, 712],
+                "rows": 3,
+                "cols": 3,
+                "cells": [
+                    cell(0, 0, [70, 694, 270, 712], "Name", "column"),
+                    cell(0, 1, [270, 694, 370, 712], "Born", "column"),
+                    cell(0, 2, [370, 694, 470, 712], "", "column"),
+                    cell(1, 0, [70, 664, 270, 694], "Ada Lovelace, Countess"),
+                    cell(1, 1, [270, 664, 370, 694], "1815"),
+                    cell(1, 2, None, ""),
+                    cell(2, 0, [70, 645, 270, 664], "Alan Turing"),
+                    cell(2, 1, [270, 645, 370, 664], "1912"),
+                    cell(2, 2, [370, 645, 470, 664], ""),
+                ],
+            },
+        ],
+        "artifacts": [],
+    }
+
+    check = _verapdf_available()
+    result = export(reviewed, tmp_path / "out.pdf", check=check, workdir=tmp_path / "w")
+
+    assert not any("WARNING" in line for line in result.writer.lines), (
+        result.writer.lines
+    )
+    counts = structure_counts(result.output)
+    assert counts.get("TR") == 3 and counts.get("TH") == 3 and counts.get("TD") == 6
+    tree = "\n".join(structure_tree(result.output))
+    assert (
+        "TD  | Ada Lovelace, Countess" in tree
+    )  # the merged row: one cell over both lines
+    assert "TD  | 1912" in tree
+    assert tagged_text_ratio(result.output) == 1.0
+    assert fidelity(src, result.output).problems == []
+    if check:
+        assert not result.ua1_failed, result.ua1_failed

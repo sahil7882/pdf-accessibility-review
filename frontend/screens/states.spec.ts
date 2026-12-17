@@ -484,3 +484,15 @@ test("38 review, drawing a new box", async ({ page }) => {
   await shot(page, "38-review-drawing-box");
   await page.mouse.up();
 });
+
+test("39 review, table grid editor", async ({ page }) => {
+  await mockApi(page);
+  await page.goto(`/#/doc/${"b".repeat(32)}`); // syllabus: the Grading table, 5×3
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: /^#8 Table, reading order 8/ }).click();
+  const grid = page.getByRole("group", { name: "Fix the grid" });
+  await grid.getByRole("combobox", { name: "Row" }).selectOption("3");
+  await grid.getByRole("combobox", { name: "Column" }).selectOption("2");
+  await grid.scrollIntoViewIfNeeded();
+  await shot(page, "39-review-table-grid");
+});
