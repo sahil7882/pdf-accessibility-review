@@ -66,6 +66,10 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED): Promise<Revie
       saved.push(route.request().postDataJSON() as Reviewed);
       return route.fulfill({ json: { saved: true } });
     }
+    if (path === `documents/${ID}/formula` && method === "POST") {
+      formulaRequests.push(route.request().postDataJSON());
+      return route.fulfill({ json: { latex: "E = m c^{3}", model: "TexTeller", image: PIXEL } });
+    }
     if (path === `documents/${ID}/export` && method === "POST")
       return route.fulfill({
         status: 202,
@@ -87,8 +91,13 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED): Promise<Revie
 }
 
 const cspErrors: string[] = [];
+const formulaRequests: unknown[] = [];
+/** A 1x1 white PNG: the crop the fake model "read". */
+const PIXEL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
 test.beforeEach(() => {
   cspErrors.length = 0;
+  formulaRequests.length = 0;
 });
 test.afterEach(() => {
   expect(cspErrors, "the page broke the server's CSP").toEqual([]);
@@ -646,4 +655,54 @@ test("unreadable math becomes a described figure, and a figure can become text a
   expect(p.review).toBeUndefined();
   expect(p.text).toMatch(/^Paragraph 1\. This paragraph is long enough to wrap/);
   expect(saved[0].edits).toEqual(["#2 P retagged as Figure", "#2 Figure alt text set", "#2 Figure retagged as P"]);
+});
+
+test("a formula suggestion is checked against the page, corrected, accepted and used as alt text", async ({ page }) => {
+  const elements: Element[] = [
+    REVIEWED.elements[0],
+    {
+      ...REVIEWED.elements[1],
+      text: "\uFFFD = mc\uFFFD",
+      review: [{ code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text. Make it a figure and describe the formula." }],
+    },
+  ];
+  const saved = await mockApi(page, { ...REVIEWED, elements, artifacts: [] });
+  await openReview(page);
+  await page.getByRole("button", { name: /^#2 P, reading order 2/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+
+  await inspector.getByRole("button", { name: "Suggest LaTeX" }).click();
+  await expect(inspector.getByRole("img", { name: "The formula as printed on the page" })).toBeVisible();
+  const rendered = inspector.getByRole("group", { name: "Your LaTeX, rendered" });
+  await expect(rendered.locator(".katex")).toBeVisible();
+  expect(formulaRequests).toEqual([{ page: elements[1].page, bbox: elements[1].bbox }]);
+  // Nothing is stored until the reviewer accepts.
+  await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+
+  const field = inspector.getByLabel("LaTeX", { exact: true });
+  await field.fill("E = mc^{2");
+  await expect(inspector.getByTestId("formula-problem")).toBeVisible();
+  await field.fill("E = mc^{2}");
+  await expect(rendered.locator(".katex")).toBeVisible();
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
+  await inspector.getByRole("button", { name: "Accept LaTeX" }).click();
+  await expect(inspector.getByText("LaTeX accepted")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save changes" })).toBeVisible();
+  await expect(inspector.getByRole("group", { name: "Accepted formula, rendered" }).locator(".katex")).toBeVisible();
+
+  // Read aloud only as a described figure.
+  await inspector.getByRole("group", { name: "Tag" }).getByRole("button", { name: "Figure, described by alt text" }).click();
+  await inspector.getByRole("button", { name: "Use as alt text" }).click();
+  await expect(inspector.getByLabel("Alternative text")).toHaveValue("E = mc^{2}");
+
+  await page.getByRole("button", { name: /^#2 Figure, reading order 2/ }).focus();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0].elements[1]).toMatchObject({ type: "Figure", latex: "E = mc^{2}", alt: "E = mc^{2}" });
+  expect(saved[0].edits).toEqual([
+    "#2 P formula LaTeX set",
+    "#2 P retagged as Figure",
+    "#2 Figure alt text set",
+  ]);
 });

@@ -109,6 +109,9 @@ uv run python -m pdfua_remediator serve       # local review server on 127.0.0.1
 `serve` opens the review UI in your browser: upload a PDF, check and fix the proposed structure
 (reading order, tags, heading levels, alt text, headers and footers), then export and see the
 veraPDF result. Documents stay in your per-user data folder and are never sent anywhere.
+For math, the inspector can suggest LaTeX for a formula with a model that runs on this computer;
+you compare it with the page before accepting it (see
+[docs/formula-recognition.md](docs/formula-recognition.md)).
 
 The UI is a static build. Build it once (needs Node 22 and pnpm via `corepack enable`):
 
@@ -148,3 +151,6 @@ tools are downloaded separately and are not part of this repository:
   the tagging engine the Java writer uses.
 - [veraPDF](https://verapdf.org/) (GPLv3+ or MPL-2.0, used under MPL-2.0), run as a separate process.
 - [Docling](https://github.com/docling-project/docling) (MIT) and its layout models.
+- [TexTeller](https://github.com/OleehyO/TexTeller) (Apache-2.0, code and weights), the formula
+  model behind "Suggest LaTeX"; its weights download on first use. Rendered with
+  [KaTeX](https://katex.org/) (MIT).

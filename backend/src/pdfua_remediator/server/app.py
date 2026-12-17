@@ -17,6 +17,7 @@ Endpoints (all under /api, JSON unless noted):
   GET    /documents/{id}/reviewed         the contract (D3) to review
   PUT    /documents/{id}/reviewed         save the reviewer's version
   GET    /documents/{id}/fonts            the font report (D10)
+  POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox}); on this computer
   POST   /documents/{id}/export           tag + finalize + check, in the background
   GET    /documents/{id}/export.pdf       the exported PDF
   DELETE /documents/{id}                  remove the document and all its files
@@ -25,6 +26,7 @@ Endpoints (all under /api, JSON unless noted):
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import secrets
 import shutil
@@ -44,12 +46,14 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 
+from pdfua_remediator.formulas import Recognizer, TexTeller, suggest
 from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
 from pdfua_remediator.server.worker import Worker
 
 COOKIE = "pdfua_token"
 MAX_UPLOAD = 200 * 1024 * 1024
 ELEMENT_TYPES = {"H", "P", "L", "Table", "Figure"}
+MAX_LATEX = 20_000
 DocId = PathParam(pattern=r"^[0-9a-f]{32}$")
 
 # pdf.js renders with a worker from the same origin and decodes some images (JPEG 2000, JBIG2) in
@@ -75,8 +79,10 @@ def create_app(
     allowed_hosts: set[str],
     worker: Worker,
     static_dir: Path | None = None,
+    recognizer: Recognizer | None = None,
 ) -> FastAPI:
     origins = {f"http://{h}" for h in allowed_hosts}
+    recognizer = recognizer or TexTeller()
     exporter = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pdfua-export")
 
     @asynccontextmanager
@@ -91,6 +97,7 @@ def create_app(
     app = FastAPI(
         title="PDF/UA Remediator", lifespan=lifespan, docs_url=None, redoc_url=None
     )
+    app.state.recognizer = recognizer
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -222,6 +229,45 @@ def create_app(
         ready(doc_id)
         return store.read_json(doc_id, "fonts.json")
 
+    @app.post("/api/documents/{doc_id}/formula")
+    async def formula(request: Request, doc_id: str = DocId) -> dict:
+        """A LaTeX suggestion for the box (D5: the reviewer accepts, edits or rejects it).
+
+        The model runs here; only the model itself is ever downloaded (once, on first use).
+        """
+        doc = ready(doc_id)
+        try:
+            body = await request.json()
+        except ValueError as e:
+            raise HTTPException(400, "body is not JSON") from e
+        page = body.get("page") if isinstance(body, dict) else None
+        bbox = body.get("bbox") if isinstance(body, dict) else None
+        if not isinstance(page, int) or not 1 <= page <= (doc.pages or 0):
+            raise HTTPException(422, "page is not in the document")
+        if not (
+            isinstance(bbox, list)
+            and len(bbox) == 4
+            and all(isinstance(v, int | float) for v in bbox)
+        ):
+            raise HTTPException(422, "bbox must be [x0, y0, x1, y1]")
+        try:
+            # The model holds a lock and takes seconds: keep it off the event loop.
+            result = await asyncio.to_thread(
+                suggest, recognizer, store.original(doc_id), page, bbox
+            )
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except Exception as e:  # the model could not run (download, memory): say why
+            raise HTTPException(
+                503, f"formula recognition failed: {type(e).__name__}: {e}"[:500]
+            ) from e
+        png = base64.b64encode(result.image_png).decode("ascii")
+        return {
+            "latex": result.latex,
+            "model": result.model,
+            "image": f"data:image/png;base64,{png}",
+        }
+
     @app.post("/api/documents/{doc_id}/export", status_code=202)
     def start_export(doc_id: str = DocId) -> dict:
         doc = ready(doc_id)
@@ -289,6 +335,12 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
             )
         if "confirmed" in e and not isinstance(e["confirmed"], bool):
             problems.append(f"element #{i}: confirmed must be true or false")
+        if "latex" in e and not (
+            isinstance(e["latex"], str) and len(e["latex"]) <= MAX_LATEX
+        ):
+            problems.append(
+                f"element #{i}: latex must be text of at most {MAX_LATEX} characters"
+            )
     return problems[:50]
 
 

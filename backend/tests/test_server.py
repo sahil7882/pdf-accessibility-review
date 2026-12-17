@@ -66,6 +66,22 @@ def fake_detect(pdf: Path) -> dict:
     }  # fmt: skip
 
 
+class FakeRecognizer:
+    """Stands in for TexTeller: records what it was shown, answers with model-style LaTeX."""
+
+    name = "Fake"
+
+    def __init__(self) -> None:
+        self.images = []
+        self.fail = False
+
+    def __call__(self, image):
+        if self.fail:
+            raise RuntimeError("model download failed")
+        self.images.append(image)
+        return r"\[a^{2}+b^{2}=c^{2}\qquad\qquad(1.2)\]"
+
+
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(
@@ -74,7 +90,11 @@ def setup(tmp_path, monkeypatch):
     store = Store(tmp_path / "data")
     detect = {"fn": fake_detect}
     app = create_app(
-        store, TOKEN, {HOST}, Worker(store, detect=lambda p: detect["fn"](p))
+        store,
+        TOKEN,
+        {HOST},
+        Worker(store, detect=lambda p: detect["fn"](p)),
+        recognizer=FakeRecognizer(),
     )
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
         yield client, store, detect, tmp_path
@@ -244,6 +264,43 @@ def test_saving_a_review_validates_it_and_keeps_the_server_source(setup):
     assert Path(saved["source"]) == store.original(doc["id"]).resolve()
 
 
+def test_formula_suggestion_reads_the_box_on_this_computer(setup):
+    import base64
+    import io
+
+    from PIL import Image
+
+    client, _, _, tmp_path = setup
+    doc = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )
+    url = f"/api/documents/{doc['id']}/formula"
+    recognizer = client.app.state.recognizer
+    r = client.post(url, json={"page": 1, "bbox": [70, 695, 260, 718]})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    # cleaned: no display delimiters, no equation number
+    assert body["latex"] == "a^{2}+b^{2}=c^{2}" and body["model"] == "Fake"
+    assert body["image"].startswith("data:image/png;base64,")
+    shown = Image.open(io.BytesIO(base64.b64decode(body["image"].split(",", 1)[1])))
+    # the box plus 4 pt each side, at 3x
+    assert shown.size == ((260 - 70 + 8) * 3, (718 - 695 + 8) * 3)
+    assert recognizer.images[-1].size == shown.size
+
+    for bad in (
+        {"page": 2, "bbox": [70, 695, 260, 718]},
+        {"page": 1, "bbox": [70, 695, 260]},
+        {"page": 1, "bbox": [260, 695, 70, 718]},
+        {"page": 1, "bbox": [700, 900, 800, 950]},
+        {"bbox": [70, 695, 260, 718]},
+    ):
+        assert client.post(url, json=bad).status_code == 422, bad
+
+    recognizer.fail = True
+    r = client.post(url, json={"page": 1, "bbox": [70, 695, 260, 718]})
+    assert r.status_code == 503 and "model download failed" in r.json()["detail"]
+
+
 def test_validate_reviewed_shape():
     ok = {"title": "t", "lang": "en-US", "artifacts": [],
           "elements": [{"type": "P", "page": 1, "bbox": [0, 0, 10, 10]}]}  # fmt: skip
@@ -254,6 +311,12 @@ def test_validate_reviewed_shape():
     assert validate_reviewed(checked, 1) == []
     bad = dict(ok, elements=[dict(ok["elements"][0], confirmed="yes")])
     assert validate_reviewed(bad, 1) == ["element #0: confirmed must be true or false"]
+    latex = dict(ok, elements=[dict(ok["elements"][0], latex="x^{2}")])
+    assert validate_reviewed(latex, 1) == []
+    bad = dict(ok, elements=[dict(ok["elements"][0], latex=["x"])])
+    assert validate_reviewed(bad, 1) == [
+        "element #0: latex must be text of at most 20000 characters"
+    ]
 
 
 def test_delete_removes_every_file(setup):

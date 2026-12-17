@@ -1,7 +1,7 @@
 // The local server's API (backend/src/pdfua_remediator/server/app.py). Same origin: the access
 // cookie the server set when the launch link was opened goes with every request.
 
-import type { DocumentInfo, Reviewed } from "./types";
+import type { BBox, DocumentInfo, FormulaSuggestion, Reviewed } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -45,6 +45,13 @@ export const api = {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(reviewed),
+    }),
+  /** LaTeX for a box, read by a model on this computer (slow: seconds; the first use downloads it). */
+  suggestFormula: (id: string, page: number, bbox: BBox) =>
+    call<FormulaSuggestion>(`documents/${id}/formula`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page, bbox }),
     }),
   startExport: (id: string) => call<DocumentInfo>(`documents/${id}/export`, { method: "POST" }),
   originalUrl: (id: string) => `api/documents/${id}/original.pdf`,
