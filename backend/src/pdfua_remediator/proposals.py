@@ -34,6 +34,39 @@ TYPE_MAP = {
 }
 
 
+# A formula's text-layer characters read as math only if few are broken (U+FFFD: no Unicode).
+UNREADABLE_SHARE = 0.1
+
+
+def unreadable(text: str) -> bool:
+    chars = [c for c in text if not c.isspace()]
+    return not chars or chars.count("\ufffd") / len(chars) > UNREADABLE_SHARE
+
+
+def formula_flag(text: str) -> dict:
+    """PDF/UA wants math as a Formula with alt text. The writer has no Formula yet, so math is
+    tagged as a paragraph of its characters: say so, and how bad those characters are."""
+    preview = text if len(text) <= 60 else text[:57] + "..."
+    if unreadable(text):
+        return {
+            "code": "formula-unreadable",
+            "level": "decide",
+            "message": (
+                f"Math whose characters don't read as text ({preview or 'none'}). A screen "
+                "reader would read this out. Make it a figure and describe the formula, or "
+                "remove it if it is decoration."
+            ),
+        }
+    return {
+        "code": "formula-as-text",
+        "level": "confirm",
+        "message": (
+            f"Math tagged as text: {preview}. Check it reads correctly; if not, make it a "
+            "figure and describe the formula."
+        ),
+    }
+
+
 def union(a, b):
     return [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
 
@@ -80,6 +113,8 @@ def proposals_to_elements(
         el = {"type": t, "page": b["page"], "bbox": b["bbox"], "text": b["text"]}
         if t == "H":
             el["level"] = b["level"] or 1
+        if b["type"] == "formula":
+            el["review"] = [formula_flag(b["text"])]
         if t == "Table":
             el["rows"], el["cols"] = b.get("rows"), b.get("cols")
             el["cells"] = [

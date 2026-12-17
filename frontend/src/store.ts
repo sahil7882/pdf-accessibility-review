@@ -29,7 +29,8 @@ export interface ReviewState {
   undo: () => void;
   redo: () => void;
 
-  retag: (index: number, type: "H" | "P", level?: number) => void;
+  /** Change H, P or Figure into one another. `text`: what the box covers, for a figure turned into text. */
+  retag: (index: number, type: "H" | "P" | "Figure", level?: number, text?: string) => void;
   setAlt: (index: number, alt: string) => void;
   move: (from: number, to: number) => void;
   remove: (index: number) => void;
@@ -66,6 +67,8 @@ export interface ReviewState {
 export const BOXED = new Set<ElementType>(["H", "P", "Figure"]);
 
 const boxLabel = (b: BBox) => `[${b.join(", ")}]`;
+
+const FORMULA_FLAGS = new Set(["formula-unreadable", "formula-as-text"]);
 
 const HEADER_FLAGS = new Set(["table-no-headers", "table-headers-from-style"]);
 
@@ -166,17 +169,29 @@ export const useReview = create<ReviewState>()((set, get) => {
       }));
     },
 
-    retag: (index, type, level) => {
+    retag: (index, type, level, text) => {
       const e = get().reviewed?.elements[index];
-      if (!e || (e.type !== "H" && e.type !== "P")) return;
+      if (!e || !BOXED.has(e.type)) return;
       const newLevel = type === "H" ? (level ?? e.level ?? 1) : undefined;
       if (e.type === type && e.level === newLevel) return;
-      const label = `${describe(e, index)} retagged as ${type === "H" ? `H${newLevel}` : "P"}`;
-      command(label, (d) => {
+      const name = type === "H" ? `H${newLevel}` : type;
+      command(`${describe(e, index)} retagged as ${name}`, (d) => {
         const el = d.elements[index];
+        const wasFigure = el.type === "Figure";
         el.type = type;
         if (type === "H") el.level = newLevel;
         else delete el.level;
+        if (type === "Figure") {
+          el.alt ??= "";
+        } else if (wasFigure) {
+          delete el.alt;
+          if (text !== undefined) el.text = text;
+        }
+        // Math or text turned into a figure (or back) is the reviewer's answer to the formula note.
+        if (el.review && (type === "Figure" || wasFigure)) {
+          el.review = el.review.filter((f) => !FORMULA_FLAGS.has(f.code));
+          if (!el.review.length) delete el.review;
+        }
       });
     },
 

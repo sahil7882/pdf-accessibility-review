@@ -40,11 +40,37 @@ describe("commands", () => {
     expect(state().reviewed!.elements[0]).not.toHaveProperty("level");
   });
 
-  it("retag ignores types other than H and P, and no-op changes", () => {
-    state().retag(2, "P");
+  it("retag ignores lists, tables and no-op changes", () => {
+    state().load({ ...doc(), elements: [...doc().elements, { type: "Table", page: 2, bbox: [0, 0, 9, 9], cells: [] }] });
+    state().retag(4, "P");
     state().retag(0, "H", 1);
+    state().retag(2, "Figure");
     expect(state().undoStack).toHaveLength(0);
     expect(state().dirty).toBe(false);
+  });
+
+  it("retag turns math into a figure to describe, answering its formula note", () => {
+    state().load({
+      ...doc(),
+      elements: [
+        {
+          type: "P", page: 1, bbox: [72, 500, 300, 530], text: "\ufffd aJ T 4\ufffd",
+          review: [{ code: "formula-unreadable", level: "decide", message: "m" }],
+        },
+      ],
+    });
+    state().retag(0, "Figure");
+    expect(state().reviewed!.elements[0]).toMatchObject({ type: "Figure", alt: "" });
+    expect(state().reviewed!.elements[0].review).toBeUndefined();
+    expect(state().reviewed!.edits).toEqual(["#1 P retagged as Figure"]);
+  });
+
+  it("retag turns a figure back into text with the text its box covers", () => {
+    state().setAlt(2, "Chart");
+    state().retag(2, "H", 2, "Enrolment by year");
+    const e = state().reviewed!.elements[2];
+    expect(e).toMatchObject({ type: "H", level: 2, text: "Enrolment by year" });
+    expect(e.alt).toBeUndefined();
   });
 
   it("setAlt only applies to figures", () => {

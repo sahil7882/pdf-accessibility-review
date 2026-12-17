@@ -608,3 +608,40 @@ test("the table grid is fixed by rows, columns and merged cells, reading the pag
     "#2 Table column 2 split in two: now 3×3",
   ]);
 });
+
+test("unreadable math becomes a described figure, and a figure can become text again", async ({ page }) => {
+  const elements: Element[] = [
+    REVIEWED.elements[0],
+    {
+      ...REVIEWED.elements[1],
+      text: "� aJ T 4� (1.1)",
+      review: [{ code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text. Make it a figure and describe the formula." }],
+    },
+  ];
+  const saved = await mockApi(page, { ...REVIEWED, elements, artifacts: [] });
+  await openReview(page);
+  await page.getByRole("button", { name: /^#2 P, reading order 2/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await expect(inspector.getByText("Math whose characters don't read as text")).toBeVisible();
+
+  const tags = inspector.getByRole("group", { name: "Tag" });
+  await tags.getByRole("button", { name: "Figure, described by alt text" }).click();
+  await expect(tags.getByRole("button", { name: "Figure, described by alt text" })).toHaveAttribute("aria-pressed", "true");
+  await expect(inspector.getByText("Math whose characters don't read as text")).toHaveCount(0);
+  await inspector.getByLabel("Alternative text").fill("A paragraph, described");
+  await inspector.getByLabel("Alternative text").blur();
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
+
+  // Back to text: the paragraph takes the words under its box on the page.
+  await tags.getByRole("button", { name: "P, paragraph" }).click();
+  await page.getByRole("button", { name: /^#2 P, reading order 2/ }).focus();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  const p = saved[0].elements[1];
+  expect(p.type).toBe("P");
+  expect(p.alt).toBeUndefined();
+  expect(p.review).toBeUndefined();
+  expect(p.text).toMatch(/^Paragraph 1\. This paragraph is long enough to wrap/);
+  expect(saved[0].edits).toEqual(["#2 P retagged as Figure", "#2 Figure alt text set", "#2 Figure retagged as P"]);
+});

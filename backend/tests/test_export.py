@@ -504,3 +504,54 @@ def test_export_of_an_edited_table_grid(tmp_path):
     assert fidelity(src, result.output).problems == []
     if check:
         assert not result.ua1_failed, result.ua1_failed
+
+
+@pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
+def test_export_of_math_turned_into_a_described_figure(tmp_path):
+    """Math with no image, only characters, that the reviewer made a Figure with alt text: the
+    characters go into the Figure (read as its alt text), not into a P of gibberish."""
+    from pdfua_remediator.export import export
+
+    src = tmp_path / "math.pdf"
+    make_pdf(
+        src,
+        [[(700, "Energy", 16), (660, "The relation is:", 11), (630, "E = m c 2", 14)]],
+    )
+    reviewed = {
+        "source": str(src),
+        "title": "Energy",
+        "lang": "en-US",
+        "elements": [
+            {
+                "type": "H",
+                "level": 1,
+                "page": 1,
+                "bbox": [70, 695, 200, 716],
+                "text": "Energy",
+            },
+            {
+                "type": "P",
+                "page": 1,
+                "bbox": [70, 655, 400, 672],
+                "text": "The relation is:",
+            },
+            {
+                "type": "Figure",
+                "page": 1,
+                "bbox": [70, 625, 200, 646],
+                "alt": "E equals m c squared",
+            },
+        ],
+        "artifacts": [],
+    }
+    check = _verapdf_available()
+    result = export(reviewed, tmp_path / "out.pdf", check=check, workdir=tmp_path / "w")
+
+    assert not any("WARNING" in line for line in result.writer.lines), (
+        result.writer.lines
+    )
+    tree = "\n".join(structure_tree(result.output))
+    assert 'Figure  [Alt: "E equals m c squared"]  | E = m c 2' in tree
+    assert fidelity(src, result.output).problems == []
+    if check:
+        assert not result.ua1_failed, result.ua1_failed
