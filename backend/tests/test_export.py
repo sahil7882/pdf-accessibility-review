@@ -18,7 +18,7 @@ from pdfua_remediator.checks import (
     tagged_text_by_page,
     tagged_text_ratio,
 )
-from pdfua_remediator.finalize import MergeError, finalize
+from pdfua_remediator.finalize import MergeError, finalize, read_attestation
 from pdfua_remediator.review import attestation, promote
 from pdfua_remediator.writer import WriterNotFound, WriterReport, classpath
 
@@ -156,6 +156,70 @@ def test_finalize_adds_document_entries_without_changing_the_page(tmp_path):
     assert fidelity(src, dst).problems == []
 
 
+REVIEW = {
+    "elements": 27,
+    "checked": 25,
+    "figures_without_alt": 1,
+    "tables_without_headers": 0,
+}
+
+
+def test_finalize_writes_the_attestation_to_xmp(tmp_path):
+    src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
+    make_pdf(src, [[(700, "Hello world", 12)]])
+
+    result = finalize(src, dst, "My title", review=REVIEW, edits=12)
+
+    assert result.attestation_written and result.attestation_skipped is None
+    att = read_attestation(
+        dst
+    )  # by full namespace: a fresh reader knows no "pdfuarev" prefix
+    assert {
+        k: att[k] for k in ("Elements", "CheckedElements", "FiguresWithoutAlt")
+    } == {
+        "Elements": "27",
+        "CheckedElements": "25",
+        "FiguresWithoutAlt": "1",
+    }
+    assert att["TablesWithoutHeaders"] == "0" and att["Edits"] == "12"
+    assert att["Tool"].startswith("PDF/UA Remediator")
+    statement = att["Statement"]
+    assert "checked 25 of 27 elements" in statement
+    assert "1 figure(s) had no alt text" in statement
+    assert "not a conformance claim" in statement
+    for word in ("compliant", "accessible"):  # D5: automation never claims these
+        assert word not in statement.lower()
+    with pikepdf.open(dst) as pdf:
+        assert pdf.open_metadata()["pdfuaid:part"] == "1"
+    assert fidelity(src, dst).problems == []
+
+
+def test_finalize_without_a_review_writes_no_attestation(tmp_path):
+    src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
+    make_pdf(src, [[(700, "Hello world", 12)]])
+    result = finalize(src, dst, "My title")
+    assert not result.attestation_written and result.attestation_skipped is None
+    assert read_attestation(dst) is None
+
+
+def test_finalize_skips_the_attestation_in_pdfa_and_says_why(tmp_path):
+    src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
+    make_pdf(src, [[(700, "Hello world", 12)]])
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        with pdf.open_metadata() as meta:
+            meta["pdfaid:part"] = "2"
+            meta["pdfaid:conformance"] = "B"
+        pdf.save(src)
+
+    result = finalize(src, dst, "My title", review=REVIEW)
+
+    assert not result.attestation_written
+    assert "PDF/A" in result.attestation_skipped
+    assert read_attestation(dst) is None
+    with pikepdf.open(dst) as pdf:
+        assert pdf.open_metadata()["pdfaid:part"] == "2"
+
+
 def test_finalize_keeps_cidset_in_pdfa1(tmp_path):
     src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
     make_pdf(src, [[(700, "Hello", 12)]])
@@ -263,7 +327,9 @@ def test_cli_export_end_to_end(tmp_path, capsys):
 
     code = cli(["export", str(rpath), "-o", str(out), "--workdir", str(tmp_path / "w")])
 
-    assert code == 0, capsys.readouterr()
+    printed = capsys.readouterr()
+    assert code == 0, printed
+    assert "review: attestation written to the PDF's XMP metadata" in printed.out
     counts = structure_counts(out)
     assert counts.get("H1") == 1 and counts.get("P") == 1
     tree = "\n".join(structure_tree(out))

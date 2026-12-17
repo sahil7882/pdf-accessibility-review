@@ -202,6 +202,14 @@ def _inspect(args: argparse.Namespace) -> int:
     tree = structure_tree(args.pdf)
     print("\n".join(tree) if tree else "(no structure tree)")
     print(f"\ntagged text ratio: {tagged_text_ratio(args.pdf):.1%}")
+    from pdfua_remediator.finalize import read_attestation
+
+    review = read_attestation(args.pdf)
+    print(
+        f"review attestation: {review['Statement']}"
+        if review
+        else "review attestation: none"
+    )
     if not args.original:
         return 0
     fid = fidelity(args.original, args.pdf)

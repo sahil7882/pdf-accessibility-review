@@ -9,6 +9,10 @@ that Accessure's free tier leaves out.
 - XMP pdfuaid:part = 1 (the PDF/UA identification)
 - /Tabs /S on pages with annotations (7.18.3-1)
 - remove /CIDSet from font descriptors (7.21.4.2-2; optional in PDF/UA, often incomplete)
+- the reviewer's attestation in XMP (`pdfuarev:`): counts of what a person checked, and what
+  went out unresolved, with a statement that it is a record of review, not a conformance claim
+  (D5). Skipped, and reported, in files that claim PDF/A: there every custom XMP property needs
+  an extension schema description, which is not written yet.
 
 None of these change rendered pixels or extracted text.
 """
@@ -24,6 +28,51 @@ import pikepdf
 from pdfua_remediator.continuations import merge_continuations
 
 PDFUAID_NS = "http://www.aiim.org/pdfua/ns/id/"
+REVIEW_NS = "https://github.com/sahil7882/pdfua-remediator/ns/review/1.0/"
+REVIEW_FIELDS = {  # attestation key -> XMP property
+    "elements": "Elements",
+    "checked": "CheckedElements",
+    "figures_without_alt": "FiguresWithoutAlt",
+    "tables_without_headers": "TablesWithoutHeaders",
+}
+
+
+def tool_name() -> str:
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return f"PDF/UA Remediator {version('pdfua-remediator')}"
+    except PackageNotFoundError:
+        return "PDF/UA Remediator"
+
+
+def read_attestation(pdf_path: Path) -> dict[str, str] | None:
+    """The attestation in a PDF's XMP, keyed by property name (Elements, CheckedElements, ...,
+    Statement), or None. Read by full namespace, so it works without registering the prefix."""
+    with pikepdf.open(pdf_path) as pdf:
+        meta = pdf.open_metadata()
+        found = {}
+        for prop in [*REVIEW_FIELDS.values(), "Tool", "Edits", "Statement"]:
+            try:
+                found[prop] = str(meta[f"{{{REVIEW_NS}}}{prop}"])
+            except KeyError:
+                continue
+    return found or None
+
+
+def attestation_statement(review: dict) -> str:
+    """One sentence a person can read in any metadata viewer. Counts only: never "compliant" or
+    "accessible" (D5)."""
+    checked = f"{review['checked']} of {review['elements']} elements"
+    parts = [f"Tag structure reviewed in {tool_name()}: the reviewer checked {checked}"]
+    if review.get("figures_without_alt"):
+        parts.append(f"{review['figures_without_alt']} figure(s) had no alt text")
+    if review.get("tables_without_headers"):
+        parts.append(f"{review['tables_without_headers']} table(s) had no header cells")
+    return (
+        "; ".join(parts)
+        + ". A record of human review, not a conformance claim; machine checks are separate."
+    )
 
 
 class MergeError(RuntimeError):
@@ -39,6 +88,9 @@ class MergeError(RuntimeError):
 class FinalizeResult:
     merged: list[str] = field(default_factory=list)  # one line per merged table/list
     cidsets_removed: int = 0
+    # The attestation in XMP: written, or why not (None when there was none to write).
+    attestation_written: bool = False
+    attestation_skipped: str | None = None
 
 
 def finalize(
@@ -47,6 +99,8 @@ def finalize(
     title: str,
     lang: str = "en-US",
     continuation_map: list[dict] | None = None,
+    review: dict | None = None,
+    edits: int | None = None,
 ) -> FinalizeResult:
     """Write `dst` from the tagged `src`. `continuation_map` defaults to the writer's
     `src.map.json` when that file exists. Raises MergeError (writing nothing) if the merge
@@ -91,5 +145,19 @@ def finalize(
             meta.register_xml_namespace(PDFUAID_NS, "pdfuaid")
             meta["dc:title"] = title
             meta["pdfuaid:part"] = "1"
+            if review and meta.get("pdfaid:part"):
+                result.attestation_skipped = (
+                    "the file claims PDF/A, whose custom XMP properties need an extension "
+                    "schema description; not written yet"
+                )
+            elif review:
+                meta.register_xml_namespace(REVIEW_NS, "pdfuarev")
+                meta["pdfuarev:Tool"] = tool_name()
+                for key, prop in REVIEW_FIELDS.items():
+                    meta[f"pdfuarev:{prop}"] = str(int(review.get(key, 0)))
+                if edits is not None:
+                    meta["pdfuarev:Edits"] = str(edits)
+                meta["pdfuarev:Statement"] = attestation_statement(review)
+                result.attestation_written = True
         pdf.save(dst)
     return result

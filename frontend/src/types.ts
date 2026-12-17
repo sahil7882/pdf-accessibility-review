@@ -78,6 +78,9 @@ export interface ExportResult {
   merged?: string[];
   /** The reviewer's attestation at export (D5, D12): counts, not a verdict. */
   review?: { elements: number; checked: number; figures_without_alt: number; tables_without_headers: number };
+  /** Whether those counts were written into the PDF's XMP metadata, or why not. */
+  attestation_embedded?: boolean;
+  attestation_skipped?: string | null;
   report?: string[];
   error?: string;
 }

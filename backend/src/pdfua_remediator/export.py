@@ -47,6 +47,12 @@ class ExportResult:
                 lines.append(
                     f"review: {r['tables_without_headers']} table(s) without header cells"
                 )
+        if self.finalize.attestation_written:
+            lines.append("review: attestation written to the PDF's XMP metadata")
+        elif self.finalize.attestation_skipped:
+            lines.append(
+                f"review: attestation not embedded: {self.finalize.attestation_skipped}"
+            )
         if self.ua1_failed is not None:
             lines.append(
                 "veraPDF PDF/UA-1: machine checks passed"
@@ -83,14 +89,17 @@ def export(
         )
         tagged = work / "tagged.pdf"
         report = run_writer(reviewed_path, tagged)
+        review = attestation(doc)
         fin = finalize(
             tagged,
             Path(output),
             doc.get("title") or "Untitled",
             doc.get("lang", "en-US"),
+            review=review,
+            edits=len(doc.get("edits") or []),
         )
     result = ExportResult(
-        output=Path(output), writer=report, finalize=fin, review=attestation(doc)
+        output=Path(output), writer=report, finalize=fin, review=review
     )
     if check:
         from pdfua_remediator.checks import fidelity
