@@ -1,6 +1,6 @@
 """Checks on an exported PDF that veraPDF cannot do.
 
-- fidelity: the page must not change (D7, refined by D9): same pixels, same characters.
+- fidelity: the page must not change: same pixels, same characters.
 - tagged text: what a screen reader can reach (text inside marked content), per page.
 - structure: element counts and the tree with the text under each element (a veraPDF pass says
   nothing about whether the right text is under the right tag).

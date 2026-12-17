@@ -1,4 +1,4 @@
-// Table grid edits, as pure functions on the contract's cells (D3): row, col, row_span, col_span,
+// Table grid edits, as pure functions on the contract's cells: row, col, row_span, col_span,
 // bbox, header, text. The writer places cells by (row, col) and spans and tags the text inside each
 // cell's bbox, so every edit keeps the grid consistent: no two cells on one slot, spans inside the
 // grid, `rows`/`cols` matching the cells. Detectors mostly get rows wrong (a wrapped cell becomes

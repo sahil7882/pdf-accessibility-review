@@ -1,6 +1,6 @@
 // What the reviewer sees about each element: a one-line summary and the review notes. Notes come
 // from the pipeline (`review` flags in the contract) plus a few checks done here, on the current
-// edit state, so they update as the reviewer works. None of them is a PDF/UA verdict (D5): they
+// edit state, so they update as the reviewer works. None of them is a PDF/UA verdict: they
 // point at what a person should look at.
 
 import type { Artifact, BBox, Element, ReviewFlag, TableCell } from "./types";
