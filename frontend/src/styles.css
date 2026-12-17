@@ -620,6 +620,17 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .mini-table caption { caption-side: top; text-align: left; padding: 0.35rem 0.5rem; font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); }
 .mini-table th, .mini-table td { border: 1px solid var(--line); padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
 .mini-table th { background: #fdecd2; font-weight: 700; }
+.mini-table .focus-row > td { background: #fff3d6; }
+.mini-table .focus-row > th { background: #f8d9a8; }
+.mini-table .focus-col { outline: 2px solid var(--ink); outline-offset: -2px; }
+.grid-editor { border-top: 1px dashed var(--line-strong); padding-top: 0.6rem; display: flex; flex-direction: column; gap: 0.45rem; }
+.grid-editor > .field-label { margin-bottom: 0; }
+.grid-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.grid-line .field-label { margin: 0; min-width: 4.2rem; }
+.grid-actions { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.grid-line select { padding: 0.3rem 0.4rem; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; font-family: var(--font-mono); font-size: 0.75rem; }
+.merged-cells { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; font-size: 0.76rem; }
+.merged-cells li { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
 
 /* Checked (reviewer attestation) */
 .check-row { display: flex; flex-wrap: wrap; gap: 0.45rem; }

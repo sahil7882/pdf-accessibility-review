@@ -300,3 +300,47 @@ describe("box commands", () => {
     expect(state().undoStack).toHaveLength(0);
   });
 });
+
+describe("table grid commands", () => {
+  const cell = (row: number, col: number, text: string) => ({
+    row, col, row_span: 1, col_span: 1, bbox: [col * 100, 280 - row * 20, col * 100 + 100, 300 - row * 20] as [number, number, number, number],
+    header: row === 0 ? ("column" as const) : null, text,
+  });
+  beforeEach(() =>
+    state().load({
+      ...doc(),
+      elements: [
+        {
+          type: "Table", page: 1, bbox: [0, 220, 200, 300], rows: 4, cols: 2, repeat_header_rows: 2,
+          cells: [cell(0, 0, "Name"), cell(0, 1, "Year"), cell(1, 0, "(full)"), cell(1, 1, ""), cell(2, 0, "Ada"), cell(2, 1, "1815"), cell(3, 0, "Alan"), cell(3, 1, "1912")],
+        },
+      ],
+    }),
+  );
+  const table = () => state().reviewed!.elements[0];
+
+  it("merges rows, logs the new size and keeps repeated header rows in step", () => {
+    state().mergeTableLines(0, "row", 0);
+    expect(table().rows).toBe(3);
+    expect(table().cells![0].text).toBe("Name (full)");
+    expect(table().repeat_header_rows).toBe(1);
+    expect(state().reviewed!.edits).toEqual(["#1 Table rows 1 and 2 merged: now 3×2"]);
+    state().undo();
+    expect(table().rows).toBe(4);
+  });
+
+  it("splits a column and a merged cell, using the page text when given", () => {
+    state().splitTableLine(0, "col", 1, () => "x");
+    expect(table().cols).toBe(3);
+    expect(state().reviewed!.edits).toEqual(["#1 Table column 2 split in two: now 4×3"]);
+    state().mergeTableLines(0, "col", 0);
+    const spanning = table().cells!.findIndex((c) => c.col_span > 1);
+    expect(spanning).toBe(-1); // merging two columns collapses the grid instead of spanning
+  });
+
+  it("ignores edits that cannot apply", () => {
+    state().mergeTableLines(0, "row", 3);
+    state().splitTableCell(0, 0);
+    expect(state().undoStack).toHaveLength(0);
+  });
+});

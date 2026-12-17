@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Pager, pageSlice } from "./Pager";
 import { furnitureGroups, headerPattern, missingAlt, notesFor, pageRanges, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { boxText } from "../pageText";
+import { boxText, pageRuns, textIn } from "../pageText";
+import { gridOf, type Axis, type TextFor } from "../tableGrid";
 import { BOXED, describe, useReview } from "../store";
 import type { BBox } from "../types";
 import { toast } from "../toasts";
@@ -27,25 +28,25 @@ function Notes({ notes }: { notes: Note[] }) {
 const LEVELS = [1, 2, 3, 4, 5, 6];
 const PREVIEW_ROWS = 6;
 
+/** What part of the table the reviewer is working on: the preview follows it. */
+interface Focus {
+  row: number;
+  col: number;
+}
+
 /**
  * Header cells as a pattern: n header rows at the top (column headers), m header columns at the
  * left (row headers). Covers what real tables do; a per-cell pattern shows as "Custom" until the
- * reviewer picks one. The preview is a real table, so screen reader users can check it too.
+ * reviewer picks one.
  */
 function TableHeaders({ index }: { index: number }) {
   const e = useReview((s) => s.reviewed!.elements[index]);
   const setTableHeaders = useReview((s) => s.setTableHeaders);
-  const cells = e.cells ?? [];
-  if (!cells.length) return <p className="hint small">This table has no cells to set headers on.</p>;
+  const { rows: rowCount, cols: colCount } = gridOf(e);
   const pattern = headerPattern(e);
-  const rowCount = e.rows ?? Math.max(...cells.map((c) => c.row)) + 1;
-  const colCount = e.cols ?? Math.max(...cells.map((c) => c.col)) + 1;
   const current = pattern ?? { rows: -1, cols: -1 };
   const choose = (rows: number, cols: number) => setTableHeaders(index, rows, cols);
-  const options = (max: number) => Array.from({ length: max + 1 }, (_, n) => n);
-  const shownRows = Array.from({ length: Math.min(rowCount, PREVIEW_ROWS) }, (_, r) =>
-    cells.filter((c) => c.row === r).sort((a, b) => a.col - b.col),
-  );
+  const options = (max: number) => Array.from({ length: Math.max(0, max) + 1 }, (_, n) => n);
   return (
     <div className="stack-sm">
       <div className="header-picker">
@@ -85,36 +86,189 @@ function TableHeaders({ index }: { index: number }) {
           Custom headers: they follow no row/column pattern. Choosing a number above replaces them.
         </p>
       )}
-      <div className="mini-table-wrap">
-        <table className="mini-table">
-          <caption>
-            Preview{rowCount > PREVIEW_ROWS ? `: first ${PREVIEW_ROWS} of ${rowCount} rows` : ""}
-          </caption>
-          <tbody>
-            {shownRows.map((row, r) => (
-              <tr key={r}>
-                {row.map((c) => {
-                  const Cell = c.header ? "th" : "td";
-                  return (
-                    <Cell
-                      key={c.col}
-                      rowSpan={c.row_span > 1 ? c.row_span : undefined}
-                      colSpan={c.col_span > 1 ? c.col_span : undefined}
-                      scope={c.header === "column" ? "col" : c.header === "row" ? "row" : undefined}
-                    >
-                      {c.text.length > 24 ? `${c.text.slice(0, 24)}…` : c.text || <span className="muted">(empty)</span>}
-                    </Cell>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    </div>
+  );
+}
+
+/**
+ * The grid as a real table (th with scope for headers), so screen reader users can check it too.
+ * Long tables show a window of rows around the focused row; the focused row and column are marked.
+ */
+function TablePreview({ index, focus }: { index: number; focus: Focus }) {
+  const e = useReview((s) => s.reviewed!.elements[index]);
+  const { cells, rows: rowCount } = gridOf(e);
+  const first = Math.max(0, Math.min(focus.row - 2, rowCount - PREVIEW_ROWS));
+  const last = Math.min(rowCount, first + PREVIEW_ROWS);
+  const shown = Array.from({ length: last - first }, (_, k) =>
+    cells.filter((c) => c.row === first + k).sort((a, b) => a.col - b.col),
+  );
+  return (
+    <div className="mini-table-wrap">
+      <table className="mini-table">
+        <caption>
+          Preview{rowCount > PREVIEW_ROWS ? `: rows ${first + 1}–${last} of ${rowCount}` : ""}
+        </caption>
+        <tbody>
+          {shown.map((row, k) => (
+            <tr key={first + k} className={first + k === focus.row ? "focus-row" : undefined}>
+              {row.map((c) => {
+                const Cell = c.header ? "th" : "td";
+                const inFocusCol = focus.col >= c.col && focus.col < c.col + c.col_span;
+                return (
+                  <Cell
+                    key={c.col}
+                    className={inFocusCol ? "focus-col" : undefined}
+                    rowSpan={c.row_span > 1 ? Math.min(c.row_span, last - c.row) : undefined}
+                    colSpan={c.col_span > 1 ? c.col_span : undefined}
+                    scope={c.header === "column" ? "col" : c.header === "row" ? "row" : undefined}
+                  >
+                    {c.text.length > 24 ? `${c.text.slice(0, 24)}…` : c.text || <span className="muted">(empty)</span>}
+                  </Cell>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * Fix the grid the detector proposed: merge a row or column with the next (a wrapped cell read
+ * as two lines), split one in two (two lines read as one), or split a merged cell. Cells take the
+ * text under their new boxes, read from the page.
+ */
+function GridEditor({
+  index,
+  pdf,
+  focus,
+  setFocus,
+}: {
+  index: number;
+  pdf?: PDFDocumentProxy;
+  focus: Focus;
+  setFocus: (f: Focus) => void;
+}) {
+  const e = useReview((s) => s.reviewed!.elements[index]);
+  const mergeTableLines = useReview((s) => s.mergeTableLines);
+  const splitTableLine = useReview((s) => s.splitTableLine);
+  const splitTableCell = useReview((s) => s.splitTableCell);
+  const grid = gridOf(e);
+  const textFor = async (): Promise<TextFor | undefined> => {
+    if (!pdf) return undefined;
+    const runs = await pageRuns(pdf, e.page);
+    return (b) => textIn(runs, b);
+  };
+  const merged = grid.cells
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => c.row_span > 1 || c.col_span > 1);
+  const range = (start: number, n: number) => (n > 1 ? `${start + 1}–${start + n}` : `${start + 1}`);
+
+  const line = (axis: Axis) => {
+    const isRow = axis === "row";
+    const count = isRow ? grid.rows : grid.cols;
+    const k = Math.min(isRow ? focus.row : focus.col, count - 1);
+    const id = `grid-${axis}`;
+    const name = isRow ? "row" : "column";
+    const canMerge = k + 1 < count && !(count === 2 && (isRow ? grid.cols : grid.rows) === 1);
+    return (
+      <div className="grid-line">
+        <label htmlFor={id} className="field-label">
+          {isRow ? "Row" : "Column"}
+        </label>
+        <select
+          id={id}
+          value={k}
+          onChange={(ev) => setFocus(isRow ? { ...focus, row: Number(ev.target.value) } : { ...focus, col: Number(ev.target.value) })}
+        >
+          {Array.from({ length: count }, (_, n) => (
+            <option key={n} value={n}>
+              {n + 1}
+            </option>
+          ))}
+        </select>
+        <div className="grid-actions">
+        <button
+          type="button"
+          className="btn btn-light btn-sm"
+          disabled={!canMerge}
+          onClick={async () => {
+            mergeTableLines(index, axis, k, await textFor());
+            toast(`${isRow ? "Rows" : "Columns"} ${k + 1} and ${k + 2} merged`);
+          }}
+        >
+          Merge with next {name}
+        </button>
+        <button
+          type="button"
+          className="btn btn-light btn-sm"
+          onClick={async () => {
+            splitTableLine(index, axis, k, await textFor());
+            toast(`${isRow ? "Row" : "Column"} ${k + 1} split in two`);
+          }}
+        >
+          Split {name} in two
+        </button>
+        </div>
       </div>
+    );
+  };
+
+  return (
+    <div className="grid-editor" role="group" aria-labelledby="grid-editor-label">
+      <p className="field-label" id="grid-editor-label">
+        Fix the grid
+      </p>
+      {line("row")}
+      {line("col")}
+      {merged.length > 0 && (
+        <ul className="merged-cells" aria-label="Merged cells">
+          {merged.slice(0, 6).map(({ c, i }) => (
+            <li key={i}>
+              <span>
+                {c.text.trim().slice(0, 28) || "(empty)"}{" "}
+                <span className="muted">
+                  rows {range(c.row, c.row_span)}, columns {range(c.col, c.col_span)}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={async () => {
+                  splitTableCell(index, i, await textFor());
+                  toast("Merged cell split");
+                }}
+                aria-label={`Split the merged cell at row ${c.row + 1}, column ${c.col + 1}`}
+              >
+                Split
+              </button>
+            </li>
+          ))}
+          {merged.length > 6 && <li className="muted">and {merged.length - 6} more</li>}
+        </ul>
+      )}
+      <p className="hint small">
+        Split cuts at the middle and reads the text under each part; undo if the line falls wrong and split again.
+      </p>
+    </div>
+  );
+}
+
+/** The table section: headers, preview, grid. */
+function TableEditor({ index, pdf }: { index: number; pdf?: PDFDocumentProxy }) {
+  const e = useReview((s) => s.reviewed!.elements[index]);
+  const [focus, setFocus] = useState<Focus>({ row: 0, col: 0 });
+  if (!e.cells?.length) return <p className="hint small">This table has no cells to edit.</p>;
+  return (
+    <div className="stack-sm">
+      <TableHeaders index={index} />
+      <TablePreview index={index} focus={focus} />
       <p className="hint small">
         A screen reader reads the header with each data cell, so the listener knows which column or row a value
         belongs to.
       </p>
+      <GridEditor index={index} pdf={pdf} focus={focus} setFocus={setFocus} />
     </div>
   );
 }
@@ -437,7 +591,7 @@ export function Inspector({ pdf }: { pdf?: PDFDocumentProxy } = {}) {
                 {e.cells?.filter((c) => c.header).length ?? 0} header cells
                 {e.continues && " · continues on the next page"}
               </p>
-              <TableHeaders index={index} />
+              <TableEditor key={index} index={index} pdf={pdf} />
               {!!e.repeat_header_rows && (
                 <p className="hint small">
                   {e.repeat_header_rows} repeated header row{e.repeat_header_rows > 1 ? "s" : ""} on this page are

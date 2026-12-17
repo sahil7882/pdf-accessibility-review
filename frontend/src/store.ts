@@ -5,6 +5,7 @@
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from "immer";
 import { create } from "zustand";
 import { headerFor, unionBox } from "./review";
+import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, type TextFor } from "./tableGrid";
 import type { Artifact, BBox, Element, ElementType, Reviewed } from "./types";
 
 enablePatches();
@@ -46,6 +47,12 @@ export interface ReviewState {
   appendToList: (index: number) => void;
   /** Replace a list with one paragraph per item (text that only looked like a list). */
   listToParagraphs: (index: number) => void;
+  /** Merge table row/column `k` with the next one (a wrapped cell read as a second line). */
+  mergeTableLines: (index: number, axis: Axis, k: number, textFor?: TextFor) => void;
+  /** Split table row/column `k` in two at its middle (two lines read as one). */
+  splitTableLine: (index: number, axis: Axis, k: number, textFor?: TextFor) => void;
+  /** Split a merged table cell back into one cell per slot. */
+  splitTableCell: (index: number, cell: number, textFor?: TextFor) => void;
   promote: (artifactIndex: number) => void;
   /** Move or resize an element's box; `text` is what the new box covers (H and P only). */
   setBox: (index: number, bbox: BBox, text?: string) => void;
@@ -94,6 +101,31 @@ export const useReview = create<ReviewState>()((set, get) => {
       redoStack: [],
       selected: select === undefined ? s.selected : select,
     }));
+  };
+
+  /** Apply a grid edit to table `index`; `line`/`delta` keep the repeated header rows in step. */
+  const editGrid = (
+    index: number,
+    edit: (g: Grid) => Grid | null,
+    what: string,
+    axis: Axis,
+    line: number,
+    delta: number,
+  ) => {
+    const e = get().reviewed?.elements[index];
+    if (!e || e.type !== "Table" || !e.cells?.length) return;
+    const next = edit(gridOf(e));
+    if (!next) return;
+    command(`${describe(e, index)} ${what}: now ${next.rows}×${next.cols}`, (d) => {
+      const t = d.elements[index];
+      t.cells = next.cells;
+      t.rows = next.rows;
+      t.cols = next.cols;
+      if (axis === "row" && delta && t.repeat_header_rows && line < t.repeat_header_rows) {
+        t.repeat_header_rows = Math.max(0, Math.min(next.rows, t.repeat_header_rows + delta));
+        if (!t.repeat_header_rows) delete t.repeat_header_rows;
+      }
+    });
   };
 
   return {
@@ -287,6 +319,19 @@ export const useReview = create<ReviewState>()((set, get) => {
         },
         index,
       );
+    },
+
+    mergeTableLines: (index, axis, k, textFor) => {
+      const name = axis === "row" ? "rows" : "columns";
+      editGrid(index, (g) => mergeWithNext(g, axis, k, textFor), `${name} ${k + 1} and ${k + 2} merged`, axis, k + 1, -1);
+    },
+    splitTableLine: (index, axis, k, textFor) => {
+      editGrid(index, (g) => splitInTwo(g, axis, k, undefined, textFor), `${axis === "row" ? "row" : "column"} ${k + 1} split in two`, axis, k, 1);
+    },
+    splitTableCell: (index, cell, textFor) => {
+      const c = get().reviewed?.elements[index]?.cells?.[cell];
+      if (!c) return;
+      editGrid(index, (g) => splitCell(g, cell, textFor), `merged cell at row ${c.row + 1}, column ${c.col + 1} split`, "col", 0, 0);
     },
 
     promote: (artifactIndex) => {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import type { Artifact, DocumentInfo, Element, Reviewed } from "../src/types";
+import type { Artifact, DocumentInfo, Element, Reviewed, TableCell } from "../src/types";
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
@@ -549,4 +549,62 @@ test("boxes are drawn, dragged and typed, and take the text they cover", async (
     "#8 H1 box changed to [72, 715.86, 215, 734.36]",
   ]);
   expect(els[7].text).toBe("An offset page");
+});
+
+test("the table grid is fixed by rows, columns and merged cells, reading the page", async ({ page }) => {
+  // A grid laid over paragraph 1's lines on page 1, so each cell has real text under it.
+  const rowsY = [691.9, 667, 642, 617, 592];
+  const cell = (row: number, col: number, extra: Partial<TableCell> = {}): TableCell => ({
+    row, col, row_span: 1, col_span: 1,
+    bbox: [72 + col * 233, rowsY[row + (extra.row_span ?? 1)], 72 + (col + (extra.col_span ?? 1)) * 233, rowsY[row]],
+    header: row === 0 ? "column" : null, text: `r${row}c${col}`, ...extra,
+  });
+  const table: Element = {
+    type: "Table", page: 1, bbox: [72, 592, 538, 692], rows: 4, cols: 2,
+    cells: [cell(0, 0, { col_span: 2 }), cell(1, 0), cell(1, 1), cell(2, 0), cell(2, 1), cell(3, 0), cell(3, 1)],
+  };
+  const saved = await mockApi(page, { ...REVIEWED, elements: [REVIEWED.elements[0], table], artifacts: [] });
+  await openReview(page);
+  await page.getByRole("button", { name: /^#2 Table, reading order 2/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  const grid = inspector.getByRole("group", { name: "Fix the grid" });
+
+  // Rows 2 and 3 are one wrapped row.
+  await grid.getByRole("combobox", { name: "Row" }).selectOption("2");
+  await grid.getByRole("button", { name: "Merge with next row" }).click();
+  const preview = inspector.getByRole("table", { name: "Preview" });
+  await expect(preview.getByRole("row")).toHaveCount(3);
+  await expect(preview.getByRole("row").nth(1).getByRole("cell").first()).toContainText(/\w/);
+
+  // The title spans both columns: split it back.
+  await grid.getByRole("button", { name: "Split the merged cell at row 1, column 1" }).click();
+  await expect(grid.getByRole("list", { name: "Merged cells" })).toHaveCount(0);
+
+  // Column 2 holds two columns.
+  await grid.getByRole("combobox", { name: "Column" }).selectOption("2");
+  await grid.getByRole("button", { name: "Split column in two" }).click();
+  await expect(preview.getByRole("row").first().getByRole("columnheader")).toHaveCount(3);
+
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
+
+  await page.getByRole("button", { name: /^#2 Table, reading order 2/ }).focus();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  const t = saved[0].elements[1];
+  expect([t.rows, t.cols]).toEqual([3, 3]);
+  expect(t.cells!.map((c) => [c.row, c.col, c.row_span, c.col_span])).toEqual([
+    [0, 0, 1, 1], [0, 1, 1, 1], [0, 2, 1, 1],
+    [1, 0, 1, 1], [1, 1, 1, 1], [1, 2, 1, 1],
+    [2, 0, 1, 1], [2, 1, 1, 1], [2, 2, 1, 1],
+  ]);
+  // Cells an edit touched read the page under their new box (paragraph 1's words); the one cell
+  // no edit touched (old row 4, column 1) keeps its text.
+  expect(t.cells!.filter((c) => /^r\dc\d$/.test(c.text)).map((c) => [c.row, c.col, c.text])).toEqual([[2, 0, "r3c0"]]);
+  expect(t.cells!.map((c) => c.text).join(" ")).toMatch(/Paragraph 1/);
+  expect(saved[0].edits).toEqual([
+    "#2 Table rows 2 and 3 merged: now 3×2",
+    "#2 Table merged cell at row 1, column 1 split: now 3×2",
+    "#2 Table column 2 split in two: now 3×3",
+  ]);
 });
