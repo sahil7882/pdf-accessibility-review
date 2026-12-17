@@ -22,6 +22,7 @@ import ctypes
 import functools
 import re
 import time
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -57,6 +58,8 @@ class Block:
     rows: int | None = None
     cols: int | None = None
     cells: list[dict] | None = None
+    # Docling gave no text; `text` was read from the PDF's text layer under the bbox.
+    text_from_pdf: bool = False
 
 
 @dataclass
@@ -172,6 +175,60 @@ def _add_bold_shares(pdf: Path, blocks: list[Block]) -> None:
             c["bold"] = round(sum(inside) / len(inside), 2) if inside else None
 
 
+# Blocks Docling returns without text although the page has text under them: formulas (unless
+# its formula model runs) and tables of contents. The writer tags whatever is in the box, so the
+# reviewer must see the same: fill `text` from the PDF's text layer.
+FILL_TEXT_TYPES = {
+    "formula",
+    "document_index",
+    "code",
+    "text",
+    "paragraph",
+    "caption",
+    "footnote",
+    "section_header",
+    "title",
+    "list_item",
+    "reference",
+}
+
+
+def clean_text(raw: str) -> str:
+    """Text-layer characters as a reader gets them: control, private-use and unassigned
+    characters (fonts without a proper Unicode map) shown as U+FFFD, invisible format characters
+    (soft hyphen, zero-width joiner) dropped, whitespace collapsed."""
+    out = []
+    for ch in raw:
+        category = unicodedata.category(ch)
+        if ch in "\r\n\t ":
+            out.append(" ")
+        elif category == "Cf":
+            continue
+        elif category in ("Cc", "Co", "Cn", "Cs"):
+            out.append("\ufffd")
+        else:
+            out.append(ch)
+    return re.sub(r"\s+", " ", "".join(out)).strip()
+
+
+def _fill_missing_text(pdf: Path, blocks: list[Block]) -> None:
+    empty = [b for b in blocks if b.type in FILL_TEXT_TYPES and not b.text.strip()]
+    if not empty:
+        return
+    doc = pdfium.PdfDocument(str(pdf))
+    try:
+        pages: dict[int, object] = {}
+        for b in empty:
+            if b.page not in pages:
+                pages[b.page] = doc[b.page - 1].get_textpage()
+            x0, y0, x1, y1 = b.bbox
+            raw = pages[b.page].get_text_bounded(left=x0, bottom=y0, right=x1, top=y1)
+            b.text = clean_text(raw)
+            b.text_from_pdf = True
+    finally:
+        doc.close()
+
+
 def detect(
     pdf: str | Path, *, ocr: bool = False, heading_levels: bool = True
 ) -> DetectionResult:
@@ -219,4 +276,5 @@ def detect(
             )
             order += 1
     _add_bold_shares(pdf, result.blocks)
+    _fill_missing_text(pdf, result.blocks)
     return result

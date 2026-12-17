@@ -478,6 +478,7 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .field-label { display: inline-flex; align-items: center; gap: 0.35rem; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 0.45rem; }
 .field-label-row { display: flex; align-items: center; justify-content: space-between; }
 .tag-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.35rem; }
+.tag-grid + .hint { margin-top: 0.5rem; }
 .tag-grid button {
   border-radius: 12px; border: 1px solid var(--line); background: #fff; padding: 0.4rem 0; cursor: pointer;
   font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; color: var(--ink-2);

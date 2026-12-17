@@ -484,6 +484,12 @@ export function Inspector({ pdf }: { pdf?: PDFDocumentProxy } = {}) {
   const reviewed = useReview((s) => s.reviewed);
   const index = useReview((s) => s.selected);
   const retag = useReview((s) => s.retag);
+  // A figure turned into text takes the text its box covers on the page.
+  const retagTo = async (type: "H" | "P" | "Figure", level?: number) => {
+    if (index === null || !e) return;
+    const text = e.type === "Figure" && type !== "Figure" && pdf ? await boxText(pdf, e.page, e.bbox) : undefined;
+    retag(index, type, level, text);
+  };
   const setAlt = useReview((s) => s.setAlt);
   const remove = useReview((s) => s.remove);
   const setChecked = useReview((s) => s.setChecked);
@@ -534,7 +540,7 @@ export function Inspector({ pdf }: { pdf?: PDFDocumentProxy } = {}) {
           <Notes notes={notes[index] ?? []} />
           <OverlapChoice index={index} />
 
-          {e.type === "H" || e.type === "P" ? (
+          {e.type === "H" || e.type === "P" || e.type === "Figure" ? (
             <div>
               <p className="field-label" id="tag-label">
                 Tag
@@ -546,7 +552,7 @@ export function Inspector({ pdf }: { pdf?: PDFDocumentProxy } = {}) {
                     type="button"
                     aria-pressed={e.type === "H" && (e.level ?? 1) === n}
                     aria-label={`H${n}, heading level ${n}`}
-                    onClick={() => retag(index, "H", n)}
+                    onClick={() => void retagTo("H", n)}
                   >
                     H{n}
                   </button>
@@ -555,11 +561,25 @@ export function Inspector({ pdf }: { pdf?: PDFDocumentProxy } = {}) {
                   type="button"
                   aria-pressed={e.type === "P"}
                   aria-label="P, paragraph"
-                  onClick={() => retag(index, "P")}
+                  onClick={() => void retagTo("P")}
                 >
                   P
                 </button>
+                <button
+                  type="button"
+                  aria-pressed={e.type === "Figure"}
+                  aria-label="Figure, described by alt text"
+                  onClick={() => void retagTo("Figure")}
+                >
+                  Figure
+                </button>
               </div>
+              {e.type !== "Figure" && (
+                <p className="hint small">
+                  Figure: for math or a picture made of text that does not read well. You then describe it in alt
+                  text.
+                </p>
+              )}
             </div>
           ) : e.type === "L" ? (
             <p className="hint small">Tag: List. If it is not really a list, turn it into paragraphs below.</p>

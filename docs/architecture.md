@@ -53,6 +53,13 @@ final.pdf  ──► veraPDF ua1 (verapdf.py) + pixel/text fidelity (checks.py) 
   ]
 }
 ```
+Docling gives some blocks no text although the page has text under them: formulas (its formula
+model is off) and tables of contents (`document_index`). For text-like blocks with empty text,
+`detect` reads the PDF text layer under the bbox (pdfium, the writer's view of the box) and sets
+`text_from_pdf: true`. `clean_text` shows characters a font maps to no Unicode (control,
+private-use, unassigned) as U+FFFD and drops invisible format characters (soft hyphen). On a real
+book this turned 3,860 empty elements into their real text (contents) or visibly broken text (math
+in fonts without Unicode).
 List items carry `list_id` (Docling's group ref; items of one list share it) and `marker`
 (unreliable: Docling returned "\ufffd" for a real U+2022 bullet, so don't use it for labels).
 Tables carry `rows`, `cols` and `cells` (one per *distinct* cell: `row`, `col`, `row_span`,
@@ -120,7 +127,9 @@ Rules:
   `[{"code", "level", "message"}]`. `level` "confirm" = we guessed, check it; "decide" = we couldn't.
   Codes so far: `table-no-headers` (decide), `table-headers-from-style` (confirm),
   `table-grid-repaired` (confirm), `table-continues` (confirm when joined, decide when only
-  suspected), `list-continues` (confirm). The writer ignores it; the UI must show it and let the reviewer clear it, and
+  suspected), `list-continues` (confirm), `formula-as-text` (confirm: math tagged as a P of
+  readable characters) and `formula-unreadable` (decide: more than 10 % of its characters are
+  U+FFFD; make it a Figure with alt text, or remove it). The writer ignores it; the UI must show it and let the reviewer clear it, and
   export should warn while "decide" items remain.
 - **`confirmed`** (optional, any element; the writer ignores it): `true` when a reviewer checked
   the element. It answers that element's "confirm" notes and the proposal's `review` flags (the
@@ -264,8 +273,9 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
 - **Reading order:** a dnd-kit sortable list is the authoritative order; mouse drag or Space, arrow
   keys, Space. Moves are announced.
 - **Edits:** every change is a named command in a Zustand store (`src/store.ts`) recorded as Immer
-  patches (undo/redo) and as a line in the contract's `edits` log. The skeleton covers retag H/P and
-  heading level, Figure alt text, remove (content becomes an Artifact), promote furniture to content,
+  patches (undo/redo) and as a line in the contract's `edits` log. The skeleton covers retag H/P/Figure and
+  heading level (a P or H made a Figure gets empty alt text to fill in; a Figure made text takes
+  the text its box covers; either answers a formula note), Figure alt text, remove (content becomes an Artifact), promote furniture to content,
   title and language. Lists: join an item with the next (one item the detector split in two: the
   boxes are unioned, the texts joined), add the paragraph right after a list on the same page as its
   last item (the list box grows to hold it), or turn a list into one P per item. Boxes: see

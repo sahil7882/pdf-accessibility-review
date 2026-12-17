@@ -124,3 +124,24 @@ def test_title_is_first_heading():
     )
     assert doc["title"] == "Budget 2027"
     assert propose([block("text")], "x.pdf")["title"] == "Untitled"
+
+
+def test_formulas_are_flagged_by_how_their_text_reads():
+    readable, broken = proposals_to_elements(
+        [
+            block("formula", y=700, text="||ρ − σ||tr = max tr[P(ρ − σ)]"),
+            block("formula", y=600, text="� aJ T 4� (1.1)"),
+        ]
+    )
+    assert readable["type"] == broken["type"] == "P"
+    assert [f["code"] for f in readable["review"]] == ["formula-as-text"]
+    assert readable["review"][0]["level"] == "confirm"
+    assert [(f["code"], f["level"]) for f in broken["review"]] == [
+        ("formula-unreadable", "decide")
+    ]
+    assert "make it a figure" in broken["review"][0]["message"].lower()
+
+
+def test_a_formula_with_no_text_at_all_is_a_decision():
+    (el,) = proposals_to_elements([block("formula", text="")])
+    assert el["review"][0]["code"] == "formula-unreadable"
