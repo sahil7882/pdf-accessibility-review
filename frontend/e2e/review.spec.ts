@@ -77,6 +77,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED): Promise<Revie
             writer_warnings: [],
             merged: [],
             review: { elements: 3, checked: 1, figures_without_alt: 1, tables_without_headers: 0 },
+            attestation_embedded: true,
           },
         }),
       });
@@ -192,6 +193,7 @@ test("export reports machine checks without claiming accessibility", async ({ pa
   // The reviewer's attestation comes back with the export, with what went out unresolved.
   await expect(page.getByText("At export you had checked 1 of 3 elements.")).toBeVisible();
   await expect(page.getByText("1 figure went out without alt text.")).toBeVisible();
+  await expect(page.getByText("This record is also written into the PDF's metadata (XMP).")).toBeVisible();
   await expect(page.getByRole("link", { name: "Download tagged PDF" })).toBeVisible();
 });
 

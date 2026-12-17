@@ -319,6 +319,8 @@ def run_export(store: Store, doc_id: str) -> None:
                 "text_left_as_artifact": result.writer.text_left_as_artifact,
                 "merged": result.finalize.merged,
                 "review": result.review,
+                "attestation_embedded": result.finalize.attestation_written,
+                "attestation_skipped": result.finalize.attestation_skipped,
                 "report": result.summary(),
             },
         )

@@ -307,6 +307,9 @@ def test_export_end_to_end(setup):
     # Nothing was checked in this test: the attestation says so instead of implying a review.
     assert result["review"]["checked"] == 0
     assert result["review"]["elements"] > 0
+    assert (
+        result["attestation_embedded"] is True and result["attestation_skipped"] is None
+    )
     pdf = client.get(f"/api/documents/{doc['id']}/export.pdf")
     assert pdf.content.startswith(b"%PDF-")
     assert "report-tagged.pdf" in pdf.headers["content-disposition"]

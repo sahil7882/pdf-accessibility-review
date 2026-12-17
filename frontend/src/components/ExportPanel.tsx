@@ -207,6 +207,12 @@ export function ExportPanel({ doc, startError, onExport, onJump, confirming, onC
                     )}
                   </ul>
                 )}
+                {r.attestation_embedded && (
+                  <p className="small muted">This record is also written into the PDF's metadata (XMP).</p>
+                )}
+                {r.attestation_skipped && (
+                  <p className="small muted">Not written into the PDF: {r.attestation_skipped}.</p>
+                )}
               </div>
             )}
             <p className="small">{REMINDER}</p>
