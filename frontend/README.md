@@ -32,16 +32,17 @@ PDFUA_TOKEN=<TOKEN> pnpm dev          # PowerShell: $env:PDFUA_TOKEN="<TOKEN>"; 
 pnpm typecheck
 pnpm test         # Vitest: coordinates, store commands and undo, pdf.js cross-check on the fixture
 pnpm exec playwright install chromium   # once
-pnpm e2e          # Playwright on the production build with a mocked API, axe, keyboard, 300 boxes
+pnpm e2e          # Playwright on the production build with a mocked API (formula model included), axe, keyboard, 300 boxes
 ```
 
-`pnpm screens` saves a screenshot of every UI state (documents, review, export, narrow screen) to
+`pnpm screens` saves a screenshot of every UI state (documents, review, formulas, export, narrow screen) to
 `screenshots/` (gitignored), from a mocked API and the public samples in `spikes/samples/`. Use it
 to review visual changes.
 
-Fonts (Archivo Black, Instrument Serif, Plus Jakarta Sans, JetBrains Mono; OFL-1.1) are bundled
-from `@fontsource` as files, never inlined as `data:` URIs, because the CSP allows fonts only
-from the app's own origin.
+Fonts (Archivo Black, Instrument Serif, Plus Jakarta Sans, JetBrains Mono; OFL-1.1, and KaTeX's
+math fonts, MIT) are bundled as files, never inlined as `data:` URIs, because the CSP allows fonts
+only from the app's own origin. KaTeX renders formula suggestions and is a separate chunk, loaded
+only when a formula is shown.
 
 The end-to-end tests attach the server's real Content-Security-Policy (read from
 `backend/src/pdfua_remediator/server/app.py`) and fail on any CSP violation.
@@ -56,3 +57,6 @@ uv run python ../frontend/tests/fixtures/make_fixtures.py
 
 Their fonts are not embedded, so an export of the fixture reports veraPDF rule 7.21.4.1-1. That
 is expected.
+
+`tests/fixtures/formula-crop.png` is a synthetic formula (a² + b² = c²) cropped by the backend's
+`formulas.crop`, for the screenshot harness.

@@ -27,7 +27,7 @@ original.pdf
    ▼
 blocks.json            proposals: type, level, page, bbox, text, order, artifact
    │  pdfua_remediator.proposals.propose()  → unreviewed reviewed.json
-   │  review UI (planned); spikes/make_reviewed.py simulates reviewer edits for the quality gate
+   │  review UI (frontend/, below); spikes/make_reviewed.py simulates reviewer edits for the gate
    ▼
 reviewed.json          THE CONTRACT (below)
    │  python -m pdfua_remediator export  (export.py: the two steps below, in a work folder)
@@ -264,6 +264,13 @@ default, with a fresh token per launch.
 - **Saving a review** (`PUT …/reviewed`) checks the shape (types, pages, boxes) and always resets
   `source` to the server's own copy of the original: a client can't point the writer at another file.
 - Progress: `GET …/events` streams status changes as server-sent events.
+- **Formula suggestions** (`POST …/formula`, `formulas.py`): renders the box (plus 4 pt) at 3x with
+  pdfium and runs TexTeller on it in the API process, in a thread, one at a time (a lock).
+  The model loads on the first request and stays loaded. Its weights (about 1.2 GB, pinned revision)
+  download from Hugging Face on first use; nothing from the document is sent. It returns the
+  cleaned LaTeX (no display delimiters, equation number or style wrappers) and the crop as a PNG
+  `data:` URL. A bad page or box is a 422; a model that can't run (download, memory) is a 503
+  with the reason. Nothing is saved: the UI stores `latex` only when the reviewer accepts it.
 
 The endpoint list is in `server/app.py`. The review UI (a static build in `frontend/dist`) is
 served from `/` by the same server. The CSP allows `'wasm-unsafe-eval'` only so pdf.js can compile
@@ -333,6 +340,13 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
 - **Text boxes over each other:** an H, P or L with at least half of the smaller box over an
   earlier one on the same page gets an `overlaps-element` decision: the writer tags the shared
   words in the earlier element and skips the later one (checked in `test_export.py`).
+- **Formulas:** on a formula-flagged H/P and on figures, the inspector's Formula panel asks the
+  server for a suggestion and shows the page crop next to the LaTeX rendered by KaTeX (loaded
+  as a separate chunk, only when needed; its MathML output lets screen readers in the UI read it).
+  The reviewer edits the LaTeX (a warning shows when it doesn't render), then accepts or discards
+  it; "Type LaTeX" works without the model. Accepting logs `#n P formula LaTeX set`. On a
+  figure, "Use as alt text" copies it into the alt text to reword. LaTeX alone doesn't answer the
+  formula note: only a figure with alt text is read aloud.
 - **Export checklist:** the export card lists the decisions still open (figures without alt text,
   tables without header cells, detector "decide" flags, headers/footers that may be content), with a
   link to the first. Exporting with any open asks first ("Review first" / "Export anyway"), from
