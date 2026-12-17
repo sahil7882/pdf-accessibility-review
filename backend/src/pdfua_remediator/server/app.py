@@ -1,4 +1,4 @@
-"""The local API (D8): documents never leave the machine.
+"""The local API: documents never leave the machine.
 
 Bound to 127.0.0.1 only. Three checks stop other local processes and web pages (including DNS
 rebinding) from using it:
@@ -14,9 +14,9 @@ Endpoints (all under /api, JSON unless noted):
   GET    /documents/{id}                  status
   GET    /documents/{id}/events           status changes (server-sent events)
   GET    /documents/{id}/original.pdf     the untouched upload
-  GET    /documents/{id}/reviewed         the contract (D3) to review
+  GET    /documents/{id}/reviewed         the contract to review
   PUT    /documents/{id}/reviewed         save the reviewer's version
-  GET    /documents/{id}/fonts            the font report (D10)
+  GET    /documents/{id}/fonts            the font report
   POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox}); on this computer
   POST   /documents/{id}/export           tag + finalize + check, in the background
   GET    /documents/{id}/export.pdf       the exported PDF
@@ -30,6 +30,7 @@ import base64
 import json
 import secrets
 import shutil
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -46,9 +47,12 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 
+from pdfua_remediator import logs
 from pdfua_remediator.formulas import Recognizer, TexTeller, suggest
 from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
 from pdfua_remediator.server.worker import Worker
+
+log = logs.get("server")
 
 COOKIE = "pdfua_token"
 MAX_UPLOAD = 200 * 1024 * 1024
@@ -142,6 +146,7 @@ def create_app(
             raise HTTPException(415, "not a PDF")
         name = Path(file.filename or "document.pdf").name[:200]
         doc = store.create(name, data)
+        log.info("%s: uploaded, %d bytes", doc.id, len(data))  # never the file name
         worker.submit(doc.id)
         return doc.to_dict()
 
@@ -155,6 +160,7 @@ def create_app(
         if doc.status not in PROCESSING_DONE or doc.export_status not in EXPORT_DONE:
             raise HTTPException(409, "still being processed")
         store.delete(doc_id)
+        log.info("%s: deleted", doc_id)
         return Response(status_code=204)
 
     @app.get("/api/documents/{doc_id}/events")
@@ -217,11 +223,18 @@ def create_app(
             raise HTTPException(400, "body is not JSON") from e
         problems = validate_reviewed(body, doc.pages or 0)
         if problems:
+            log.warning("%s: save refused, %d problems", doc_id, len(problems))
             raise HTTPException(422, {"problems": problems})
         # The writer opens `source`: it is the server's own copy, never a client-chosen path.
         body["source"] = str(store.original(doc_id).resolve())
         store.write_json(doc_id, "reviewed.json", body)
         store.update(doc_id, export_status="none", export_result=None)
+        log.info(
+            "%s: review saved, %d elements, %d edits",
+            doc_id,
+            len(body["elements"]),
+            len(body.get("edits") or []),
+        )
         return {"saved": True}
 
     @app.get("/api/documents/{doc_id}/fonts")
@@ -231,7 +244,7 @@ def create_app(
 
     @app.post("/api/documents/{doc_id}/formula")
     async def formula(request: Request, doc_id: str = DocId) -> dict:
-        """A LaTeX suggestion for the box (D5: the reviewer accepts, edits or rejects it).
+        """A LaTeX suggestion for the box (the reviewer accepts, edits or rejects it).
 
         The model runs here; only the model itself is ever downloaded (once, on first use).
         """
@@ -250,6 +263,7 @@ def create_app(
             and all(isinstance(v, int | float) for v in bbox)
         ):
             raise HTTPException(422, "bbox must be [x0, y0, x1, y1]")
+        began = time.perf_counter()
         try:
             # The model holds a lock and takes seconds: keep it off the event loop.
             result = await asyncio.to_thread(
@@ -258,9 +272,17 @@ def create_app(
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
         except Exception as e:  # the model could not run (download, memory): say why
+            log.exception("%s: formula suggestion on page %d failed", doc_id, page)
             raise HTTPException(
                 503, f"formula recognition failed: {type(e).__name__}: {e}"[:500]
             ) from e
+        log.info(  # never the LaTeX: it is document content
+            "%s: formula suggested on page %d by %s in %.1f s",
+            doc_id,
+            page,
+            result.model,
+            time.perf_counter() - began,
+        )
         png = base64.b64encode(result.image_png).decode("ascii")
         return {
             "latex": result.latex,
@@ -274,6 +296,7 @@ def create_app(
         if doc.export_status == "exporting":
             raise HTTPException(409, "an export is already running")
         store.update(doc_id, export_status="exporting", export_result=None)
+        log.info("%s: export started", doc_id)
         exporter.submit(run_export, store, doc_id)
         return store.get(doc_id).to_dict()
 
@@ -349,6 +372,7 @@ def run_export(store: Store, doc_id: str) -> None:
     from pdfua_remediator.export import export
 
     work = store.folder(doc_id) / "export"
+    began = time.perf_counter()
     try:
         shutil.rmtree(work, ignore_errors=True)
         result = export(
@@ -361,7 +385,7 @@ def run_export(store: Store, doc_id: str) -> None:
             doc_id,
             export_status="exported",
             export_result={
-                # D5: "machine checks passed" is never "compliant"; the reviewer attests the rest.
+                # "machine checks passed" is never "compliant"; the reviewer attests the rest.
                 "machine_checks_passed": not result.ua1_failed
                 and not result.fidelity_problems,
                 "ua1_failed": result.ua1_failed,
@@ -376,7 +400,21 @@ def run_export(store: Store, doc_id: str) -> None:
                 "report": result.summary(),
             },
         )
-    except Exception as exc:  # noqa: BLE001 - recorded for the UI
+        log.info(
+            "%s: exported in %.1f s: machine checks %s; PDF/UA-1 rules failed: %s; "
+            "%d fidelity problems, %d writer warnings, attestation %s",
+            doc_id,
+            time.perf_counter() - began,
+            "passed"
+            if not result.ua1_failed and not result.fidelity_problems
+            else "failed",
+            ", ".join(sorted(result.ua1_failed)) or "none",
+            len(result.fidelity_problems),
+            len(result.writer.warnings),
+            "embedded" if result.finalize.attestation_written else "not embedded",
+        )
+    except Exception as exc:  # logged and recorded for the UI
+        log.exception("%s: export failed", doc_id)
         store.update(
             doc_id,
             export_status="export_failed",

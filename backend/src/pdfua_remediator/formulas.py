@@ -6,7 +6,7 @@ pins an older `transformers` and pulls in a web UI). `_pixels` reproduces its im
 preprocessing (texteller/utils/image.py: trim the white border, grayscale, resize to fit
 448 px, normalise, pad). Why this model: docs/formula-recognition.md.
 
-What comes out is a *suggestion* (D5): the reviewer compares it with the page and accepts, edits
+What comes out is a *suggestion*: the reviewer compares it with the page and accepts, edits
 or rejects it. Nothing here writes into a PDF.
 
 The weights (about 1.2 GB) download once from Hugging Face on first use; after that this runs
@@ -171,14 +171,25 @@ class TexTeller:
         self._tokenizer = None
 
     def _load(self) -> None:
+        import logging
+        import time
+
         from transformers import RobertaTokenizerFast, VisionEncoderDecoderModel
 
+        log = logging.getLogger(__name__)
+        log.info(
+            "loading %s (revision %s); the first time it downloads",
+            MODEL_ID,
+            MODEL_REVISION[:12],
+        )
+        began = time.perf_counter()
         self._model = VisionEncoderDecoderModel.from_pretrained(
             MODEL_ID, revision=MODEL_REVISION
         ).eval()
         self._tokenizer = RobertaTokenizerFast.from_pretrained(
             MODEL_ID, revision=MODEL_REVISION
         )
+        log.info("%s loaded in %.1f s", MODEL_ID, time.perf_counter() - began)
 
     def __call__(self, image: Image.Image) -> str:
         import torch
