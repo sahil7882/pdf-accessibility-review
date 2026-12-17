@@ -1,8 +1,10 @@
 # Formula recognition: which models we can use
 
-Status: **analysis, December 2026.** Nothing on this page has been built yet. It records what we measured,
-which models and services we could use, what each would need on the user's computer, and the design
-we propose.
+Status, December 2026: steps 1 and 2 of the plan below are built. The review UI suggests LaTeX with
+TexTeller on this computer and shows it next to the page for the reviewer to accept, edit or discard
+(`pdfua_remediator/formulas.py`, the "Formula" panel in the inspector). The rest is analysis: what
+we measured, which models and services we could use, what each would need on the user's computer,
+and the design we propose.
 
 ## The problem
 
@@ -134,10 +136,10 @@ users who never see math don't download them.
 
 ## Proposed plan
 
-1. **A local recogniser behind one interface** (`image -> LaTeX suggestion`). TexTeller is the
-   default and pix2text-mfr the light choice. Run it on demand from the inspector ("Suggest LaTeX")
-   and in the background per page, with a cache so each formula is read only once.
-2. **Review UI:** the formula crop next to the rendered LaTeX (KaTeX, MIT), with an editable LaTeX
+1. **A local recogniser behind one interface** (`image -> LaTeX suggestion`). *Built* for
+   TexTeller, on demand from the inspector ("Suggest LaTeX"). Still to do: pix2text-mfr as the
+   light choice, a background pass per page, and a cache so each formula is read only once.
+2. *Built.* **Review UI:** the formula crop next to the rendered LaTeX (KaTeX, MIT), with an editable LaTeX
    field and accept / edit / reject buttons. An accepted formula keeps its LaTeX in the reviewed
    document.
 3. **Spoken alternative text from LaTeX**, generated with a speech library (for example Speech

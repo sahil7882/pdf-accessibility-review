@@ -43,6 +43,16 @@ export interface Element {
   review?: ReviewFlag[];
   /** A reviewer checked this element (attestation; the writer ignores it). */
   confirmed?: boolean;
+  /** The formula in this box as LaTeX, accepted by the reviewer (the writer ignores it). */
+  latex?: string;
+}
+
+/** A model's reading of a formula box: a suggestion until the reviewer accepts it (D5). */
+export interface FormulaSuggestion {
+  latex: string;
+  model: string;
+  /** The crop the model read, as a data: URL, for the side-by-side check. */
+  image: string;
 }
 
 export interface Artifact {

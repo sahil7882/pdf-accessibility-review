@@ -76,6 +76,14 @@ async function mockApi(page: Page, mock: Mock = {}) {
       return mock.saveFails
         ? route.fulfill({ status: 422, json: { detail: { problems: ["element 3: bbox outside the page"] } } })
         : route.fulfill({ json: { saved: true } });
+    if (rest === "/formula" && method === "POST")
+      return route.fulfill({
+        json: {
+          latex: "a^{2}+b^{2}=c^{2}",
+          model: "TexTeller",
+          image: `data:image/png;base64,${readFileSync(repo("frontend/tests/fixtures/formula-crop.png")).toString("base64")}`,
+        },
+      });
     if (rest === "/export" && method === "POST")
       return route.fulfill({ status: 202, json: info(sample, mock.exportAs ?? { export_status: "exporting" }) });
     return route.fulfill({ status: 404, json: { detail: "not mocked" } });
@@ -496,4 +504,28 @@ test("39 review, table grid editor", async ({ page }) => {
   await grid.getByRole("combobox", { name: "Column" }).selectOption("2");
   await grid.scrollIntoViewIfNeeded();
   await shot(page, "39-review-table-grid");
+});
+
+test("40 review, formula suggestion next to the page", async ({ page }) => {
+  // The synthetic syllabus has no math: mark paragraph 3 as unreadable math to show the panel.
+  await mockApi(page, {
+    edit: (r) => {
+      r.elements[2].review = [
+        { code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text. Make it a figure and describe the formula." },
+      ];
+      return r;
+    },
+  });
+  await page.goto(`/#/doc/${"b".repeat(32)}`);
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await box(page, 3).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await inspector.getByRole("button", { name: "Suggest LaTeX" }).click();
+  const rendered = inspector.getByRole("group", { name: "Your LaTeX, rendered" });
+  await rendered.locator(".katex").waitFor();
+  await rendered.scrollIntoViewIfNeeded();
+  await shot(page, "40-review-formula-suggestion");
+  await inspector.getByRole("button", { name: "Accept LaTeX" }).click();
+  await inspector.getByText("LaTeX accepted").scrollIntoViewIfNeeded();
+  await shot(page, "41-review-formula-accepted");
 });

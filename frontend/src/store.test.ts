@@ -81,6 +81,36 @@ describe("commands", () => {
     expect(state().reviewed!.edits).toEqual(["#3 Figure alt text set"]);
   });
 
+  it("setLatex records accepted LaTeX on H, P and Figure, logs it and undoes", () => {
+    state().setLatex(2, "  E = mc^{2} ");
+    expect(state().reviewed!.elements[2].latex).toBe("E = mc^{2}");
+    state().setLatex(2, "E = mc^{2}"); // no-op
+    state().setLatex(2, "E = m c^{2}");
+    state().setLatex(1, "x");
+    state().setLatex(1, "");
+    expect(state().reviewed!.elements[1]).not.toHaveProperty("latex");
+    expect(state().reviewed!.edits).toEqual([
+      "#3 Figure formula LaTeX set",
+      "#3 Figure formula LaTeX changed",
+      "#2 P formula LaTeX set",
+      "#2 P formula LaTeX removed",
+    ]);
+    state().undo();
+    expect(state().reviewed!.elements[1].latex).toBe("x");
+  });
+
+  it("setLatex ignores lists and tables, and leaves the formula note for the reviewer", () => {
+    const d = doc();
+    d.elements.push({ type: "L", page: 2, bbox: [72, 100, 500, 200], items: [] });
+    d.elements[1].review = [{ code: "formula-unreadable", level: "decide", message: "math" }];
+    state().load(d);
+    state().setLatex(4, "x");
+    expect(state().reviewed!.elements[4]).not.toHaveProperty("latex");
+    state().setLatex(1, "x^{2}");
+    // LaTeX alone is not read aloud: the note stays until it becomes a described figure.
+    expect(state().reviewed!.elements[1].review).toHaveLength(1);
+  });
+
   it("move reorders and selects the moved element", () => {
     state().move(3, 0);
     expect(types()).toEqual(["P", "H1", "P", "Figure"]);

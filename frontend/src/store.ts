@@ -32,6 +32,8 @@ export interface ReviewState {
   /** Change H, P or Figure into one another. `text`: what the box covers, for a figure turned into text. */
   retag: (index: number, type: "H" | "P" | "Figure", level?: number, text?: string) => void;
   setAlt: (index: number, alt: string) => void;
+  /** The formula's LaTeX as the reviewer accepted it ("" removes it). H, P and Figure only. */
+  setLatex: (index: number, latex: string) => void;
   move: (from: number, to: number) => void;
   remove: (index: number) => void;
   /** Keep one reading of text that two elements cover: remove `drop` in one step, select `keep`. */
@@ -68,7 +70,7 @@ export const BOXED = new Set<ElementType>(["H", "P", "Figure"]);
 
 const boxLabel = (b: BBox) => `[${b.join(", ")}]`;
 
-const FORMULA_FLAGS = new Set(["formula-unreadable", "formula-as-text"]);
+export const FORMULA_FLAGS = new Set(["formula-unreadable", "formula-as-text"]);
 
 const HEADER_FLAGS = new Set(["table-no-headers", "table-headers-from-style"]);
 
@@ -200,6 +202,16 @@ export const useReview = create<ReviewState>()((set, get) => {
       if (!e || e.type !== "Figure" || (e.alt ?? "") === alt) return;
       command(`${describe(e, index)} alt text ${alt ? "set" : "cleared"}`, (d) => {
         d.elements[index].alt = alt;
+      });
+    },
+
+    setLatex: (index, latex) => {
+      const e = get().reviewed?.elements[index];
+      const value = latex.trim();
+      if (!e || !BOXED.has(e.type) || (e.latex ?? "") === value) return;
+      command(`${describe(e, index)} formula LaTeX ${value ? (e.latex ? "changed" : "set") : "removed"}`, (d) => {
+        if (value) d.elements[index].latex = value;
+        else delete d.elements[index].latex;
       });
     },
 

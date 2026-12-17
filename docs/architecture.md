@@ -131,6 +131,11 @@ Rules:
   readable characters) and `formula-unreadable` (decide: more than 10 % of its characters are
   U+FFFD; make it a Figure with alt text, or remove it). The writer ignores it; the UI must show it and let the reviewer clear it, and
   export should warn while "decide" items remain.
+- **`latex`** (optional, H/P/Figure; the writer ignores it): the formula in this box as LaTeX,
+  accepted by the reviewer from a suggestion (`POST /api/documents/{id}/formula`, TexTeller on this
+  computer: `pdfua_remediator/formulas.py`) or typed. It is a record and a starting point for the
+  alt text, never spoken itself: a screen reader hears the Figure's `alt`, which the reviewer
+  writes or copies from it. Suggestions are never stored until accepted (D5).
 - **`confirmed`** (optional, any element; the writer ignores it): `true` when a reviewer checked
   the element. It answers that element's "confirm" notes and the proposal's `review` flags (the
   reviewer decided); notes that need an edit (figure without alt text, table without header

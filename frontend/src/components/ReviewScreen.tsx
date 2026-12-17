@@ -484,7 +484,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
         </section>
 
         <aside className="pane pane-right" aria-label="Details">
-          <Inspector pdf={pdf} />
+          <Inspector pdf={pdf} docId={docId} />
           <ExportPanel
             doc={doc}
             startError={exportError}

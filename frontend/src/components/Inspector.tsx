@@ -1,5 +1,6 @@
 import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, Layers, ListChecks, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { FormulaPanel, isFormulaCandidate } from "./FormulaPanel";
 import { Pager, pageSlice } from "./Pager";
 import { furnitureGroups, headerPattern, missingAlt, notesFor, pageRanges, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -480,7 +481,7 @@ function BoxFields({ index, pdf }: { index: number; pdf?: PDFDocumentProxy }) {
   );
 }
 
-export function Inspector({ pdf }: { pdf?: PDFDocumentProxy } = {}) {
+export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: string } = {}) {
   const reviewed = useReview((s) => s.reviewed);
   const index = useReview((s) => s.selected);
   const retag = useReview((s) => s.retag);
@@ -644,6 +645,10 @@ export function Inspector({ pdf }: { pdf?: PDFDocumentProxy } = {}) {
                 Describe what the figure shows and why it matters. Saved when you leave the field.
               </p>
             </div>
+          )}
+
+          {docId && BOXED.has(e.type) && isFormulaCandidate(e) && (
+            <FormulaPanel key={`formula-${index}`} index={index} docId={docId} />
           )}
 
           {e.text && (

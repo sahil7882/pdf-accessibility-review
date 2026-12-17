@@ -606,6 +606,7 @@ def test_export_of_math_turned_into_a_described_figure(tmp_path):
                 "page": 1,
                 "bbox": [70, 625, 200, 646],
                 "alt": "E equals m c squared",
+                "latex": "E = mc^{2}",  # the accepted suggestion: a record, ignored by the writer
             },
         ],
         "artifacts": [],

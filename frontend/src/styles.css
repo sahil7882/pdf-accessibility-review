@@ -642,3 +642,17 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .checked-line { border-top: 1px dashed var(--line); padding-top: 0.4rem; margin: 0; }
 .chip.ok rect { fill: #047857; }
 .attestation { border-top: 1px dashed currentColor; padding-top: 0.5rem; display: grid; gap: 0.3rem; }
+
+/* Formula suggestions (FormulaPanel) */
+.formula-box { display: flex; flex-direction: column; gap: 0.5rem; }
+.formula-box .pill { margin-left: auto; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.formula-compare { display: grid; grid-template-columns: 1fr; gap: 0.5rem; }
+.formula-compare figure { margin: 0; background: #fff; border: 1px solid var(--line-strong); border-radius: 10px; padding: 0.5rem; color: var(--ink); }
+.formula-compare img { display: block; max-width: 100%; max-height: 6rem; width: auto; height: auto; margin: 0 auto; }
+.formula-compare figcaption { font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); margin-top: 0.35rem; }
+.formula-render { overflow-x: auto; color: var(--ink); }
+.formula-render .katex-display { margin: 0.25rem 0; }
+.formula-source, .formula-input { font-family: var(--font-mono); font-size: 0.75rem; }
+.formula-source { display: block; white-space: pre-wrap; word-break: break-all; background: #fff; border-radius: 8px; padding: 0.4rem 0.5rem; color: var(--ink); }
+.formula-problem { color: var(--bad-ink); font-size: 0.8rem; }
