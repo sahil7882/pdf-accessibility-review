@@ -10,6 +10,7 @@ interface Props {
   startError: string | null;
   onExport: () => void;
   onJump: (index: number) => void; // select an element and show it
+  fontRules: string[]; // rules the original's fonts fail: expected, and not fixable by tagging
   confirming: boolean; // export was asked for with decisions open
   onConfirming: (asking: boolean) => void;
 }
@@ -19,7 +20,7 @@ const REMINDER =
 
 /** Export the tagged PDF and show what the machine checks found. Wording: a pass is
  * "machine checks passed", never a claim that the document is accessible. */
-export function ExportPanel({ doc, startError, onExport, onJump, confirming, onConfirming: setConfirming }: Props) {
+export function ExportPanel({ doc, startError, onExport, onJump, fontRules, confirming, onConfirming: setConfirming }: Props) {
   const exporting = doc.export_status === "exporting";
   const elements = useReview((s) => s.reviewed?.elements);
   const artifacts = useReview((s) => s.reviewed?.artifacts);
@@ -164,6 +165,9 @@ export function ExportPanel({ doc, startError, onExport, onJump, confirming, onC
                   {failed.map(([rule, text]) => (
                     <li key={rule}>
                       <code>{rule}</code> <span>{text}</span>
+                      {fontRules.includes(rule) && (
+                        <span className="rule-note"> A font problem in the original: see Fonts.</span>
+                      )}
                     </li>
                   ))}
                 </ul>

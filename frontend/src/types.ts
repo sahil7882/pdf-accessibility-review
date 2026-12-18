@@ -80,6 +80,27 @@ export interface Reviewed {
 export type Status = "queued" | "detecting" | "proposing" | "fonts" | "ready" | "failed";
 export type ExportStatus = "none" | "exporting" | "exported" | "export_failed";
 
+/** One kind of font problem in the original PDF (backend fonts.py). Tagging cannot fix these. */
+export interface FontProblem {
+  kind: "unicode" | "not_embedded" | "font_data" | "auto_fixed";
+  severity: string; // "blocks reading", "fails PDF/UA", "fixed at export"
+  title: string;
+  fonts: string[]; // names as in the file, subset prefix included
+  font_info: Record<string, string>; // name -> what the font is
+  rules: string[];
+  pages: number[];
+  where: string;
+  occurrences: number;
+  glyphs: number; // characters affected (unicode problems only)
+  explanation: string;
+  action: string;
+}
+
+/** The font report, checked by veraPDF on the original before review. */
+export type FontReport =
+  | { available: false; reason: string }
+  | { available: true; problems: FontProblem[]; expected_rules: string[]; truncated: boolean };
+
 export interface ExportResult {
   machine_checks_passed?: boolean;
   ua1_failed?: Record<string, string>;

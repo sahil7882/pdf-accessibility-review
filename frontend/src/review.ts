@@ -277,6 +277,16 @@ export function furnitureGroups(artifacts: Artifact[]): FurnitureGroup[] {
 }
 
 /** "1–4, 7, 9" for a sorted or unsorted list of page numbers. */
+/** "page 4", "pages 1–3, 7", or for scattered pages "pages 21–93 (37 pages)". */
+export function pagesText(pages: number[]): string {
+  if (pages.length === 1) return `page ${pages[0]}`;
+  const ranges = pageRanges(pages);
+  // Running headers often sit on every other page: "pages 21–93 (37 pages)" reads better than 37 numbers.
+  return ranges.split(", ").length > 4
+    ? `pages ${Math.min(...pages)}–${Math.max(...pages)} (${new Set(pages).size} pages)`
+    : `pages ${ranges}`;
+}
+
 export function pageRanges(pages: number[]): string {
   const sorted = [...new Set(pages)].sort((a, b) => a - b);
   const parts: string[] = [];

@@ -240,8 +240,10 @@ fields), `not_embedded` (7.21.4.1-1), `font_data` (other 7.21), `auto_fixed` (7.
 CIDSet that finalize removes). `expected_rules` = what the export will still fail; the quality gate
 asserts it matches veraPDF on the export exactly. The pikepdf `inventory` only
 describes fonts (type, embedded, subset, standard-14); it lists fonts in resources that are never
-drawn, so never derive problems from it. The server keeps the report (`GET …/fonts`); the UI
-doesn't show it yet.
+drawn, so never derive problems from it. The server keeps the report (`GET …/fonts`). The review UI shows
+it in a Fonts card (open when there are problems): each kind with its typefaces (subsets of one face
+on one line), pages, explanation and what the author can do. After export, a failed rule that is in
+`expected_rules` is marked as a font problem in the original.
 
 ## Local server (`python -m pdfua_remediator serve`)
 
