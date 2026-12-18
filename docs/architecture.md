@@ -263,7 +263,8 @@ interactive docs page, since that would load scripts from a CDN).
 - **Model worker** (`worker.py`): one long-lived *spawned* process runs detect → propose → font
   report, one document at a time. Docling's models load once (the converter is cached); a crash
   there doesn't take the API down, and documents left half-processed are queued again at the next
-  start.
+  start. It watches the server process and exits when it ends, even when the server is killed
+  outright and never sends the stop message, so no worker is left holding the models in memory.
 - **Export** runs in one background thread (the writer and veraPDF are separate processes):
   `export(check=True)`; the result says `machine_checks_passed`, never "compliant".
 - **Saving a review** (`PUT …/reviewed`) checks the shape (types, pages, boxes) and always resets
