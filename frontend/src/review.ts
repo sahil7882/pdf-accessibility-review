@@ -294,11 +294,12 @@ export interface OpenDecisions {
   total: number;
   first: number | null; // first element (reading order) with a decision, to jump to
   lines: string[]; // "2 figures without alt text", in a stable order
+  language: boolean; // the document language is a default nobody has confirmed
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function openDecisions(elements: Element[], artifacts: Artifact[]): OpenDecisions {
+export function openDecisions(elements: Element[], artifacts: Artifact[], langGuessed = false): OpenDecisions {
   const notes = notesFor(elements);
   let figures = 0;
   let tables = 0;
@@ -319,6 +320,7 @@ export function openDecisions(elements: Element[], artifacts: Artifact[]): OpenD
   });
   const furniture = furnitureGroups(artifacts).filter((g) => g.review.some((f) => f.level === "decide")).length;
   const lines = [
+    langGuessed && "the document language: a default to confirm",
     figures && plural(figures, "figure without alt text", "figures without alt text"),
     tables && plural(tables, "table without header cells", "tables without header cells"),
     overlapping &&
@@ -327,7 +329,8 @@ export function openDecisions(elements: Element[], artifacts: Artifact[]): OpenD
     furniture &&
       plural(furniture, "header or footer that may be real content", "headers or footers that may be real content"),
   ].filter((l): l is string => Boolean(l));
-  return { total: figures + tables + overlapping + flagged + furniture, first, lines };
+  const total = figures + tables + overlapping + flagged + furniture + (langGuessed ? 1 : 0);
+  return { total, first, lines, language: langGuessed };
 }
 
 /** Header kind a cell gets from "n header rows at the top, m header columns at the left". */

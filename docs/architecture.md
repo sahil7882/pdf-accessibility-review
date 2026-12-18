@@ -69,6 +69,7 @@ own.
   "source": "C:/abs/path/original.pdf",
   "title": "Document title (becomes Info/XMP title, DisplayDocTitle)",
   "lang": "en-US",
+  "lang_from": "pdf | default | set",
   "edits": ["human-readable log of reviewer edits (audit trail)"],
   "dropped": [{"type": "…", "page": 1, "text": "…"}],
   "elements": [
@@ -99,6 +100,11 @@ Rules:
 - Any content not covered by an element becomes an **Artifact**. Leaving something out is how
   a reviewer marks decoration.
 - `text` is informational (debugging and diffs); the writer uses bboxes, not text.
+- **Language:** `lang` is a BCP 47 tag; it becomes the catalog's `/Lang`. `lang_from` says where it
+  came from: `pdf` (the original declares it; untagged PDFs often still do), `default` (the
+  server's `--lang` / `PDFUA_LANG`, else `en-US`; nobody has checked it) or `set` (a person chose
+  or confirmed it). The UI counts a `default` as an open decision until the reviewer confirms or
+  changes it. Saving refuses a malformed tag.
 - **Table cells:** `header` "column" or "row" → `TH`; null → `TD`. The engine derives `Scope` from the
   pattern (a fully-header row → Column; a header in column 0 among data → Row; the top-left cell of a
   header row → Both). Spans become `RowSpan`/`ColSpan`. Uncovered grid slots become empty `TD`s.
@@ -293,7 +299,7 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   patches (undo/redo) and as a line in the contract's `edits` log. Edits cover retag H/P/Figure and
   heading level (a P or H made a Figure gets empty alt text to fill in; a Figure made text takes
   the text its box covers; either answers a formula note), Figure alt text, remove (content becomes an Artifact), promote furniture to content,
-  title and language. Lists: join an item with the next (one item the detector split in two: the
+  title and language (committing the same language confirms a default). Lists: join an item with the next (one item the detector split in two: the
   boxes are unioned, the texts joined), add the paragraph right after a list on the same page as its
   last item (the list box grows to hold it), or turn a list into one P per item. Boxes: see
   below. Table grids: see below.

@@ -69,6 +69,8 @@ export interface Reviewed {
   source: string;
   title: string;
   lang: string;
+  /** Where `lang` came from: the PDF itself, a default nobody has checked yet, or a person. */
+  lang_from?: "pdf" | "default" | "set";
   edits: string[];
   dropped: { type: string; page: number; text: string }[];
   elements: Element[];

@@ -1,6 +1,13 @@
 """Docling blocks -> contract elements: mapping, list grouping, nothing dropped silently."""
 
-from pdfua_remediator.proposals import TYPE_MAP, proposals_to_elements, propose
+from pdfua_remediator.proposals import (
+    TYPE_MAP,
+    choose_language,
+    pdf_language,
+    proposals_to_elements,
+    propose,
+    valid_lang,
+)
 
 
 def block(kind, page=1, y=700, text="Some text", artifact=False, **extra):
@@ -145,3 +152,73 @@ def test_formulas_are_flagged_by_how_their_text_reads():
 def test_a_formula_with_no_text_at_all_is_a_decision():
     (el,) = proposals_to_elements([block("formula", text="")])
     assert el["review"][0]["code"] == "formula-unreadable"
+
+
+# --- document language ----------------------------------------------------------------------
+
+
+def _pdf_with_lang(path, lang):
+    import pikepdf
+
+    pdf = pikepdf.new()
+    pdf.add_blank_page()
+    if lang is not None:
+        pdf.Root.Lang = pikepdf.String(lang)
+    pdf.save(path)
+    return path
+
+
+def test_language_tags_are_checked_for_shape():
+    for tag in ("en", "en-US", "de-DE", "zh-Hant-TW", "sr-Latn", "es-419"):
+        assert valid_lang(tag), tag
+    for tag in ("", "e", "english please", "en_US", "-en", "en-", None, 3):
+        assert not valid_lang(tag), tag
+
+
+def test_the_pdfs_own_language_beats_the_default(tmp_path):
+    pdf = _pdf_with_lang(tmp_path / "fr.pdf", "fr-FR")
+    assert pdf_language(pdf) == "fr-FR"
+    assert choose_language(pdf, "de-DE") == ("fr-FR", "pdf")
+
+
+def test_without_a_usable_pdf_language_the_default_is_used(tmp_path):
+    none = _pdf_with_lang(tmp_path / "none.pdf", None)
+    junk = _pdf_with_lang(tmp_path / "junk.pdf", "  ")
+    assert pdf_language(none) is None and pdf_language(junk) is None
+    assert choose_language(none, "de-DE") == ("de-DE", "default")
+    assert choose_language(junk) == ("en-US", "default")
+    assert choose_language(tmp_path / "missing.pdf") == ("en-US", "default")
+
+
+def test_propose_records_where_the_language_came_from():
+    doc = propose([block("text")], "x.pdf", lang="fr-FR", lang_from="pdf")
+    assert doc["lang"] == "fr-FR" and doc["lang_from"] == "pdf"
+    assert propose([block("text")], "x.pdf")["lang_from"] == "default"
+
+
+def test_cli_language_choices(tmp_path, monkeypatch, capsys):
+    import json
+
+    import pytest
+
+    from pdfua_remediator.__main__ import main as cli
+
+    pdf = _pdf_with_lang(tmp_path / "fr.pdf", "fr-FR")
+    blocks = tmp_path / "blocks.json"
+    blocks.write_text(json.dumps({"blocks": [block("text")]}), encoding="utf-8")
+    out = tmp_path / "reviewed.json"
+
+    def proposed(*extra):
+        assert cli(["propose", str(blocks), str(pdf), "-o", str(out), *extra]) == 0
+        doc = json.loads(out.read_text(encoding="utf-8"))
+        return doc["lang"], doc["lang_from"]
+
+    assert proposed() == ("fr-FR", "pdf")
+    assert proposed("--lang", "de-DE") == ("de-DE", "set")
+    with pytest.raises(SystemExit) as stop:
+        proposed("--lang", "German")
+    assert stop.value.code == 2
+
+    monkeypatch.setenv("PDFUA_LANG", "not a language")
+    assert cli(["serve", "--no-browser", "--data-dir", str(tmp_path / "d")]) == 2
+    assert "PDFUA_LANG" in capsys.readouterr().err

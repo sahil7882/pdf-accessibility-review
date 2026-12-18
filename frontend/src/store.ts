@@ -409,9 +409,14 @@ export const useReview = create<ReviewState>()((set, get) => {
       });
     },
     setLang: (lang) => {
-      if (get().reviewed?.lang === lang) return;
-      command(`language set to ${lang}`, (d) => {
+      const current = get().reviewed;
+      if (!current || !lang) return;
+      const same = current.lang === lang;
+      // Committing the same language again confirms a guessed default; otherwise nothing to do.
+      if (same && current.lang_from !== "default") return;
+      command(same ? `language ${lang} confirmed` : `language set to ${lang}`, (d) => {
         d.lang = lang;
+        d.lang_from = "set";
       });
     },
   };

@@ -174,6 +174,23 @@ test("retag, undo and save send the edited contract", async ({ page }) => {
   expect(saved[0].edits).toEqual(["#2 P retagged as H2"]);
 });
 
+test("a default language asks to be confirmed, and the confirmation is saved", async ({ page }) => {
+  const saved = await mockApi(page, { ...REVIEWED, lang: "en-US", lang_from: "default" });
+  await openReview(page);
+  const field = page.getByRole("combobox", { name: "Language" });
+  await expect(field).toHaveAccessibleDescription("Default: the PDF doesn’t state its language.");
+  const line = page.getByRole("listitem").filter({ hasText: "the document language: a default to confirm" });
+  await expect(line).toBeVisible(); // export asks about it like any other open decision
+  await expectNoAxeViolations(page);
+  await page.getByRole("button", { name: "Confirm language en-US" }).click();
+  await expect(page.getByRole("button", { name: "Confirm language en-US" })).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+  await expect(field).not.toHaveAttribute("aria-describedby");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  expect(saved[0]).toMatchObject({ lang: "en-US", lang_from: "set", edits: ["language en-US confirmed"] });
+});
+
 test("reading order can be changed with the keyboard alone", async ({ page }) => {
   const saved = await mockApi(page);
   await openReview(page);

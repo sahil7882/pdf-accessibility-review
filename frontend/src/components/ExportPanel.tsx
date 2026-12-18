@@ -23,7 +23,11 @@ export function ExportPanel({ doc, startError, onExport, onJump, confirming, onC
   const exporting = doc.export_status === "exporting";
   const elements = useReview((s) => s.reviewed?.elements);
   const artifacts = useReview((s) => s.reviewed?.artifacts);
-  const open = useMemo(() => openDecisions(elements ?? [], artifacts ?? []), [elements, artifacts]);
+  const langGuessed = useReview((s) => s.reviewed?.lang_from === "default");
+  const open = useMemo(
+    () => openDecisions(elements ?? [], artifacts ?? [], langGuessed),
+    [elements, artifacts, langGuessed],
+  );
   const checked = useMemo(() => (elements ?? []).filter((e) => e.confirmed).length, [elements]);
   const total = elements?.length ?? 0;
   // Exporting with open decisions asks first (ReviewScreen holds the state, so the top-bar
@@ -41,6 +45,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, confirming, onC
   const jumpToFirst = () => {
     setConfirming(false);
     if (open.first !== null) return onJump(open.first);
+    if (open.language) return document.getElementById("doc-lang")?.focus();
     // Only headers/footers are open: take the reviewer to that card.
     const heading = document.querySelector<HTMLButtonElement>("#furniture-heading button");
     heading?.scrollIntoView({ block: "start" });
@@ -67,7 +72,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, confirming, onC
                 ))}
               </ul>
               <button type="button" className="btn btn-light btn-sm" onClick={jumpToFirst}>
-                {open.first !== null ? "Go to the first" : "Go to headers and footers"}{" "}
+                {open.first !== null ? "Go to the first" : open.language ? "Go to the language" : "Go to headers and footers"}{" "}
                 <ArrowRight size={13} aria-hidden="true" />
               </button>
             </>

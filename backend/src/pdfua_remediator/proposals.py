@@ -9,6 +9,9 @@ Schema: docs/architecture.md.
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 from pdfua_remediator.furniture import propose_artifacts
 from pdfua_remediator.tables import improve_table, propose_continuations
 
@@ -142,7 +145,52 @@ def proposals_to_elements(
     return elements
 
 
-def propose(blocks: list[dict], source: str, lang: str = "en-US") -> dict:
+DEFAULT_LANG = "en-US"
+# Where a document's language came from: declared by the PDF, a default nobody checked yet, or
+# set by a person (the reviewer, or `propose --lang`).
+LANG_SOURCES = ("pdf", "default", "set")
+# A BCP 47 language tag in its common shape: language, then optional script, region or variant
+# subtags ("en", "en-US", "zh-Hant-TW", "sr-Latn"). Enough to refuse junk, not a full parser.
+_LANG_TAG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
+
+
+def valid_lang(tag: object) -> bool:
+    return isinstance(tag, str) and _LANG_TAG.fullmatch(tag) is not None
+
+
+def pdf_language(pdf: Path) -> str | None:
+    """The document language the PDF itself declares (/Lang in its catalog), if any and valid.
+
+    Untagged PDFs often still carry one, set by the program that made them; it beats any default.
+    """
+    import pikepdf
+
+    try:
+        with pikepdf.open(pdf) as doc:
+            value = doc.Root.get("/Lang")
+            tag = str(value).strip() if value is not None else ""
+    except pikepdf.PdfError, OSError, ValueError:
+        return None
+    return tag if valid_lang(tag) else None
+
+
+def choose_language(pdf: Path, default: str | None = None) -> tuple[str, str]:
+    """(language, where it came from): the PDF's own, else the given default, else en-US.
+
+    `lang_from` is "pdf" or "default"; the review UI asks the reviewer to check a default.
+    """
+    declared = pdf_language(pdf)
+    if declared:
+        return declared, "pdf"
+    return default or DEFAULT_LANG, "default"
+
+
+def propose(
+    blocks: list[dict],
+    source: str,
+    lang: str = DEFAULT_LANG,
+    lang_from: str = "default",
+) -> dict:
     """The full reviewed document for unreviewed proposals (no edits yet)."""
     dropped: list[dict] = []
     elements = proposals_to_elements(blocks, dropped)
@@ -150,6 +198,7 @@ def propose(blocks: list[dict], source: str, lang: str = "en-US") -> dict:
         "source": source,
         "title": next((e["text"] for e in elements if e["type"] == "H"), "Untitled"),
         "lang": lang,
+        "lang_from": lang_from,
         "edits": [],
         "elements": elements,
         "artifacts": propose_artifacts(blocks),

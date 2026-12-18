@@ -44,6 +44,7 @@ function MetaInput(props: {
   value: string;
   className: string;
   list?: string;
+  describedBy?: string;
   onCommit: (v: string) => void;
 }) {
   const [draft, setDraft] = useState(props.value);
@@ -58,6 +59,7 @@ function MetaInput(props: {
         className={props.className}
         value={draft}
         list={props.list}
+        aria-describedby={props.describedBy}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => props.onCommit(draft.trim())}
         onKeyDown={(e) => e.key === "Enter" && props.onCommit(draft.trim())}
@@ -202,9 +204,11 @@ export function ReviewScreen({ docId }: { docId: string }) {
     [notes],
   );
 
+  // A language nobody has checked yet: the PDF didn't declare one, so the server's default was used.
+  const langGuessed = s.reviewed?.lang_from === "default";
   const openCount = useMemo(
-    () => openDecisions(elements, s.reviewed?.artifacts ?? []).total,
-    [elements, s.reviewed?.artifacts],
+    () => openDecisions(elements, s.reviewed?.artifacts ?? [], langGuessed).total,
+    [elements, s.reviewed?.artifacts, langGuessed],
   );
   // Both export buttons ask first while decisions are open (see ExportPanel).
   const requestExport = () => {
@@ -300,8 +304,22 @@ export function ReviewScreen({ docId }: { docId: string }) {
             className="input-pill narrow"
             list="lang-list"
             value={s.reviewed.lang}
+            describedBy={langGuessed ? "doc-lang-hint" : undefined}
             onCommit={s.setLang}
           />
+          {langGuessed && (
+            <p className="lang-hint">
+              <span id="doc-lang-hint">Default: the PDF doesn&rsquo;t state its language.</span>
+              <button
+                type="button"
+                className="btn btn-light btn-sm"
+                aria-label={`Confirm language ${s.reviewed.lang}`}
+                onClick={() => s.setLang(s.reviewed!.lang)}
+              >
+                Confirm
+              </button>
+            </p>
+          )}
           <datalist id="lang-list">
             {LANGS.map((l) => (
               <option key={l} value={l} />

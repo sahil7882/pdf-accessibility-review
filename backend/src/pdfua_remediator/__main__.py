@@ -2,11 +2,11 @@
 
 python -m pdfua_remediator detect INPUT.pdf [-o blocks.json] [--ocr]
 python -m pdfua_remediator fonts INPUT.pdf [--json]
-python -m pdfua_remediator propose BLOCKS.json INPUT.pdf -o reviewed.json [--lang en-US]
+python -m pdfua_remediator propose BLOCKS.json INPUT.pdf -o reviewed.json [--lang de-DE]
 python -m pdfua_remediator export REVIEWED.json -o OUT.pdf [--check] [--workdir DIR]
 python -m pdfua_remediator validate FILE.pdf [--flavour ua1 ...]
 python -m pdfua_remediator inspect TAGGED.pdf [--original ORIGINAL.pdf]
-python -m pdfua_remediator serve [--port N] [--data-dir DIR] [--no-browser] [--verbose]
+python -m pdfua_remediator serve [--port N] [--data-dir DIR] [--no-browser] [--verbose] [--lang de-DE]
 
 Exit codes: 0 done; 1 done but a check failed (export --check, validate, inspect --original),
 or the export was refused (a merge it could not do safely, a writer failure); 2 bad usage.
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -46,7 +47,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("blocks", type=Path, help="output of `detect`")
     p.add_argument("pdf", type=Path, help="the original PDF the blocks came from")
     p.add_argument("-o", "--output", type=Path, required=True)
-    p.add_argument("--lang", default="en-US")
+    p.add_argument(
+        "--lang",
+        type=_lang_tag,
+        help="document language, e.g. de-DE (default: the PDF's own, else en-US)",
+    )
 
     p = sub.add_parser(
         "export", help="reviewed document -> tagged, finalized PDF (writer + finalize)"
@@ -85,7 +90,23 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also print the log here (it is always written to <data dir>/logs)",
     )
+    p.add_argument(
+        "--lang",
+        type=_lang_tag,
+        help="language for documents that don't declare one, e.g. de-DE "
+        "(default: PDFUA_LANG, else en-US); the reviewer is asked to check it",
+    )
     return parser
+
+
+def _lang_tag(value: str) -> str:
+    from pdfua_remediator.proposals import valid_lang
+
+    if not valid_lang(value):
+        raise argparse.ArgumentTypeError(
+            f"{value!r} is not a language tag such as en-US, de-DE or fr"
+        )
+    return value
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -131,10 +152,14 @@ def _fonts(args: argparse.Namespace) -> int:
 
 
 def _propose(args: argparse.Namespace) -> int:
-    from pdfua_remediator.proposals import propose
+    from pdfua_remediator.proposals import choose_language, propose
 
     blocks = json.loads(args.blocks.read_text(encoding="utf-8"))["blocks"]
-    reviewed = propose(blocks, str(args.pdf.resolve()), lang=args.lang)
+    if args.lang:
+        lang, lang_from = args.lang, "set"
+    else:
+        lang, lang_from = choose_language(args.pdf)
+    reviewed = propose(blocks, str(args.pdf.resolve()), lang=lang, lang_from=lang_from)
     args.output.write_text(
         json.dumps(reviewed, indent=2, ensure_ascii=False), encoding="utf-8"
     )
@@ -228,13 +253,22 @@ def _inspect(args: argparse.Namespace) -> int:
 
 
 def _serve(args: argparse.Namespace) -> int:
+    from pdfua_remediator.proposals import valid_lang
     from pdfua_remediator.server.run import serve
 
+    lang = args.lang or os.environ.get("PDFUA_LANG")
+    if lang and not valid_lang(lang):
+        print(
+            f"error: PDFUA_LANG={lang!r} is not a language tag such as en-US, de-DE or fr",
+            file=sys.stderr,
+        )
+        return 2
     serve(
         port=args.port,
         data_dir=args.data_dir,
         open_browser=not args.no_browser,
         verbose=args.verbose,
+        lang=lang,
     )
     return 0
 

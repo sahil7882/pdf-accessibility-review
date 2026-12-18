@@ -175,6 +175,8 @@ textarea { width: 100%; resize: vertical; font-size: 0.85rem; }
 .input-pill { border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.8rem; }
 .input-pill.wide { width: clamp(10rem, 22vw, 20rem); }
 .input-pill.narrow { width: 6.5rem; font-family: var(--font-mono); }
+.lang-hint { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; padding: 0.15rem 0.2rem 0.15rem 0.7rem; border-radius: 999px;
+  background: var(--warn-tint); color: var(--warn-ink); border: 1px solid rgb(217 119 6 / 0.35); font-size: 0.74rem; }
 
 .alert { display: flex; align-items: center; gap: 0.5rem; border-radius: 12px; padding: 0.6rem 0.8rem; font-size: 0.82rem; font-weight: 600; }
 .alert-error { background: var(--bad-tint); color: var(--bad-ink); border: 1px solid rgb(225 29 72 / 0.3); }

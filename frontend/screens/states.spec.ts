@@ -529,3 +529,9 @@ test("40 review, formula suggestion next to the page", async ({ page }) => {
   await inspector.getByText("LaTeX accepted").scrollIntoViewIfNeeded();
   await shot(page, "41-review-formula-accepted");
 });
+
+test("42 review, default language to confirm", async ({ page }) => {
+  await mockApi(page, { edit: (r) => ({ ...r, lang: "en-US", lang_from: "default" }) });
+  await openReview(page);
+  await shot(page, "42-review-default-language");
+});

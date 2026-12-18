@@ -177,6 +177,7 @@ def test_upload_is_processed_into_a_reviewable_document(setup):
     reviewed = client.get(f"/api/documents/{doc['id']}/reviewed").json()
     assert [e["type"] for e in reviewed["elements"]] == ["H", "P"]
     assert reviewed["title"] == "Annual Report"
+    assert (reviewed["lang"], reviewed["lang_from"]) == ("en-US", "default")
     assert Path(reviewed["source"]) == store.original(doc["id"]).resolve()
     assert client.get(f"/api/documents/{doc['id']}/fonts").json()["available"] is False
     pdf = client.get(f"/api/documents/{doc['id']}/original.pdf")
@@ -288,6 +289,29 @@ def test_interrupted_documents_are_queued_again_at_start(tmp_path, monkeypatch):
         assert wait_for(client, doc.id, lambda d: d["status"] == "ready")
 
 
+def test_the_server_default_language_is_a_default_the_reviewer_checks(
+    tmp_path, monkeypatch
+):
+    import pikepdf
+
+    monkeypatch.setattr(worker_mod, "_fonts", lambda pdf: {"available": False})
+    store = Store(tmp_path / "data")
+    plain = store.create("a.pdf", make_pdf(tmp_path / "a.pdf"))
+    with pikepdf.open(tmp_path / "a.pdf") as pdf:
+        pdf.Root.Lang = pikepdf.String("fr-FR")
+        pdf.save(tmp_path / "fr.pdf")
+    french = store.create("fr.pdf", (tmp_path / "fr.pdf").read_bytes())
+    worker = Worker(store, detect=fake_detect, default_lang="de-DE")
+    app = create_app(store, TOKEN, {HOST}, worker)
+    with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
+        langs = []  # both are queued, so the worker picks them up at start
+        for doc in (plain, french):
+            wait_for(client, doc.id, lambda d: d["status"] == "ready")
+            r = client.get(f"/api/documents/{doc.id}/reviewed").json()
+            langs.append((r["lang"], r["lang_from"]))
+    assert langs == [("de-DE", "default"), ("fr-FR", "pdf")]
+
+
 # --- saving the review ----------------------------------------------------------------------
 
 
@@ -360,6 +384,13 @@ def test_validate_reviewed_shape():
     assert validate_reviewed(ok, 1) == []
     assert validate_reviewed([], 1) == ["the reviewed document must be a JSON object"]
     assert "'title' must be a str" in validate_reviewed(dict(ok, title=None), 1)
+    assert validate_reviewed(dict(ok, lang="de-DE", lang_from="set"), 1) == []
+    assert validate_reviewed(dict(ok, lang="English"), 1) == [
+        "'lang' must be a language tag such as en-US or de-DE, not 'English'"
+    ]
+    assert validate_reviewed(dict(ok, lang_from="guess"), 1) == [
+        "'lang_from' must be one of pdf, default, set"
+    ]
     checked = dict(ok, elements=[dict(ok["elements"][0], confirmed=True)])
     assert validate_reviewed(checked, 1) == []
     bad = dict(ok, elements=[dict(ok["elements"][0], confirmed="yes")])
