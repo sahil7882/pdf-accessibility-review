@@ -622,7 +622,7 @@ test("44 review, an already-tagged original", async ({ page }) => {
 test("47 review, unreadable formulas read in the background", async ({ page }) => {
   const formula = (r: Reviewed, i: number) => ({
     ...r.elements[i],
-    review: [{ code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text." }],
+    review: [{ code: "formula-unreadable", level: "decide" as const, message: "Math whose characters don't read as text." }],
   });
   await mockApi(page, {
     edit: (r) => ({
