@@ -18,6 +18,7 @@ This is the "proposal" the reviewer will later correct in the UI.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import functools
 import re
@@ -39,6 +40,8 @@ from docling_core.types.doc import (
     ListItem,
     TableItem,
 )
+
+from pdfua_remediator.hub import cache_first, offline
 
 
 @dataclass
@@ -85,9 +88,18 @@ def _converter(ocr: bool, heading_levels: bool) -> DocumentConverter:
     opts.do_ocr = ocr  # born-digital: never replace the real text layer with OCR text
     opts.do_table_structure = True
     opts.heading_hierarchy_options.enabled = heading_levels
-    return DocumentConverter(
+    converter = DocumentConverter(
         format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=opts)}
     )
+
+    def load(local_only: bool) -> None:
+        # Loads the layout and table models now, from the cache without asking the Hub; online
+        # only to download them the first time (see hub.py).
+        with offline() if local_only else contextlib.nullcontext():
+            converter.initialize_pipeline(InputFormat.PDF)
+
+    cache_first(load, "Docling layout and table models")
+    return converter
 
 
 def _bottom_left(bb: BoundingBox, page_height: float) -> list[float]:

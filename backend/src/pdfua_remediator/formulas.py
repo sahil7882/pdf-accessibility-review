@@ -9,8 +9,8 @@ preprocessing (texteller/utils/image.py: trim the white border, grayscale, resiz
 What comes out is a *suggestion*: the reviewer compares it with the page and accepts, edits
 or rejects it. Nothing here writes into a PDF.
 
-The weights (about 1.2 GB) download once from Hugging Face on first use; after that this runs
-offline. Only the model is downloaded; no document content leaves the computer.
+The weights (about 1.2 GB) download once from Hugging Face on first use; after that they load
+from the cache without asking the Hub (hub.py). Only the model is downloaded; no document content leaves the computer.
 """
 
 from __future__ import annotations
@@ -176,19 +176,23 @@ class TexTeller:
 
         from transformers import RobertaTokenizerFast, VisionEncoderDecoderModel
 
+        from pdfua_remediator.hub import cache_first
+
         log = logging.getLogger(__name__)
-        log.info(
-            "loading %s (revision %s); the first time it downloads",
-            MODEL_ID,
-            MODEL_REVISION[:12],
-        )
+        log.info("loading %s (revision %s)", MODEL_ID, MODEL_REVISION[:12])
         began = time.perf_counter()
-        self._model = VisionEncoderDecoderModel.from_pretrained(
-            MODEL_ID, revision=MODEL_REVISION
-        ).eval()
-        self._tokenizer = RobertaTokenizerFast.from_pretrained(
-            MODEL_ID, revision=MODEL_REVISION
-        )
+
+        def load(local_only: bool):
+            # From the cache without asking the Hub; online only to download it the first time.
+            model = VisionEncoderDecoderModel.from_pretrained(
+                MODEL_ID, revision=MODEL_REVISION, local_files_only=local_only
+            )
+            tokenizer = RobertaTokenizerFast.from_pretrained(
+                MODEL_ID, revision=MODEL_REVISION, local_files_only=local_only
+            )
+            return model.eval(), tokenizer
+
+        self._model, self._tokenizer = cache_first(load, MODEL_ID)
         log.info("%s loaded in %.1f s", MODEL_ID, time.perf_counter() - began)
 
     def __call__(self, image: Image.Image) -> str:

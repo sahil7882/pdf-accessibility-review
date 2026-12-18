@@ -123,7 +123,7 @@ Accessibility offices often handle material under copyright, student data or exa
 | Time | about 2.5 s per formula | about 4 s per formula on CPU |
 
 The models download once, from Hugging Face, the first time recognition is used. After that they
-need no network (set `HF_HUB_OFFLINE=1` to stop update checks too). They would ship as an
+load from the local cache without contacting Hugging Face. They would ship as an
 optional install extra (for example `uv sync --extra formulas`), so
 users who never see math don't download them.
 

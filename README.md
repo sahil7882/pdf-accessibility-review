@@ -68,9 +68,10 @@ All screenshots use the synthetic sample documents from the test fixtures.
 - Windows, macOS or Linux; tested on Windows 11.
 - CPU only; no GPU needed. We suggest at least 8 GB of RAM, and 16 GB for long documents.
 - A few GB of disk for the Python environment (PyTorch, Docling) and Docling's models, which
-  download once on first use. After that nothing more is downloaded, though Docling still asks
-  Hugging Face whether its models changed each time it starts; set `HF_HUB_OFFLINE=1` to stop
-  that and work fully offline. Your documents are never sent.
+  download once on first use. After that it works offline: models load from the local cache
+  without contacting Hugging Face, which goes online only to download a model that is missing
+  (after an upgrade, for example). Set `HF_HUB_OFFLINE=1` to never go online. Your documents
+  are never sent.
 - Detection takes roughly 1 second per page on a recent laptop CPU.
 - Optional formula recognition would need more; see
   [docs/formula-recognition.md](docs/formula-recognition.md).
@@ -133,7 +134,7 @@ The UI sets each document's title and language. Everything else is set when you 
 | The built UI | `PDFUA_UI_DIR` | `frontend/dist` |
 | veraPDF | `PDFUA_VERAPDF` (its launcher) | `tools/verapdf/`, then `PATH` |
 | Accessure jar, compiled writer | `PDFUA_ACCESSURE`, `PDFUA_WRITER_CLASSES` | `tools/accessure/`, `writer/build` |
-| Model cache (Docling, TexTeller) | Hugging Face's `HF_HOME`; `HF_HUB_OFFLINE=1` to never go online | `~/.cache/huggingface` |
+| Model cache (Docling, TexTeller) | Hugging Face's `HF_HOME`; `HF_HUB_OFFLINE=1` to never go online, not even to download a missing model | `~/.cache/huggingface` |
 
 A document's language comes from the PDF when it states one. Otherwise the default above is
 used, and the review asks you to confirm it before export.
