@@ -46,9 +46,14 @@ def _page_count(pdf: Path) -> int:
         doc.close()
 
 
-def process(store: Store, doc_id: str, detect: DetectFn) -> None:
-    """Run every stage for one document. Failures are recorded, never raised."""
-    from pdfua_remediator.proposals import propose
+def process(
+    store: Store, doc_id: str, detect: DetectFn, default_lang: str | None = None
+) -> None:
+    """Run every stage for one document. Failures are recorded, never raised.
+
+    The document language is the one the PDF declares, else `default_lang`, else en-US.
+    """
+    from pdfua_remediator.proposals import choose_language, propose
 
     original = store.original(doc_id)
     stage = "detecting"
@@ -71,13 +76,16 @@ def process(store: Store, doc_id: str, detect: DetectFn) -> None:
         stage = "proposing"
         store.update(doc_id, status=stage)
         doc = store.get(doc_id)
-        reviewed = propose(blocks["blocks"], str(original.resolve()))
+        lang, lang_from = choose_language(original, default_lang)
+        reviewed = propose(
+            blocks["blocks"], str(original.resolve()), lang=lang, lang_from=lang_from
+        )
         if reviewed["title"] == "Untitled":
             reviewed["title"] = Path(doc.name).stem
         store.write_json(doc_id, "reviewed.json", reviewed)
         done(
             f"proposed {len(reviewed['elements'])} elements, "
-            f"{len(reviewed['artifacts'])} artifacts"
+            f"{len(reviewed['artifacts'])} artifacts, language {lang} ({lang_from})"
         )
 
         stage = "fonts"
@@ -117,20 +125,24 @@ def interrupted(store: Store) -> list[str]:
     return ids
 
 
-def _process_loop(data_dir: str, jobs, detect: DetectFn) -> None:
+def _process_loop(
+    data_dir: str, jobs, detect: DetectFn, default_lang: str | None = None
+) -> None:
     store = Store(Path(data_dir))
     while True:
         doc_id = jobs.get()
         if doc_id is None:
             return
-        process(store, doc_id, detect)
+        process(store, doc_id, detect, default_lang)
 
 
-def _process_main(data_dir: str, jobs, verbose: bool = False) -> None:
+def _process_main(
+    data_dir: str, jobs, verbose: bool = False, default_lang: str | None = None
+) -> None:
     """Entry point of the spawned model process: its own log file, then the job loop."""
     logs.setup(Path(data_dir), "worker", verbose=verbose)
     log.info("model worker started")
-    _process_loop(data_dir, jobs, docling_detect)
+    _process_loop(data_dir, jobs, docling_detect, default_lang)
 
 
 class Worker:
@@ -138,11 +150,16 @@ class Worker:
     with `detect` given, in a thread of this process (tests)."""
 
     def __init__(
-        self, store: Store, detect: DetectFn | None = None, verbose: bool = False
+        self,
+        store: Store,
+        detect: DetectFn | None = None,
+        verbose: bool = False,
+        default_lang: str | None = None,
     ):
         self.store = store
         self._detect = detect
         self._verbose = verbose
+        self._default_lang = default_lang
         self._jobs = None
         self._runner = None
 
@@ -152,7 +169,12 @@ class Worker:
             self._jobs = ctx.Queue()
             self._runner = ctx.Process(
                 target=_process_main,
-                args=(str(self.store.data_dir), self._jobs, self._verbose),
+                args=(
+                    str(self.store.data_dir),
+                    self._jobs,
+                    self._verbose,
+                    self._default_lang,
+                ),
                 name="pdfua-model-worker",
                 daemon=True,
             )
@@ -160,7 +182,12 @@ class Worker:
             self._jobs = queue.Queue()
             self._runner = threading.Thread(
                 target=_process_loop,
-                args=(str(self.store.data_dir), self._jobs, self._detect),
+                args=(
+                    str(self.store.data_dir),
+                    self._jobs,
+                    self._detect,
+                    self._default_lang,
+                ),
                 name="pdfua-worker",
                 daemon=True,
             )

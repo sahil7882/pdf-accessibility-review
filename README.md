@@ -125,13 +125,17 @@ The UI sets each document's title and language. Everything else is set when you 
 | Where documents and logs are kept | `--data-dir DIR` or `PDFUA_DATA_DIR` | `%LOCALAPPDATA%\pdfua-remediator` (Windows), `~/Library/Application Support/pdfua-remediator` (macOS), `$XDG_DATA_HOME/pdfua-remediator` (Linux) |
 | Open the browser | `--no-browser` to only print the link | opens it |
 | Show the log in the terminal | `--verbose` | log files only |
+| Language of documents that don't state one | `--lang de-DE` or `PDFUA_LANG` | `en-US` |
 | The built UI | `PDFUA_UI_DIR` | `frontend/dist` |
 | veraPDF | `PDFUA_VERAPDF` (its launcher) | `tools/verapdf/`, then `PATH` |
 | Accessure jar, compiled writer | `PDFUA_ACCESSURE`, `PDFUA_WRITER_CLASSES` | `tools/accessure/`, `writer/build` |
 | Model cache (Docling, TexTeller) | Hugging Face's `HF_HOME`; `HF_HUB_OFFLINE=1` to never go online | `~/.cache/huggingface` |
 
-Fixed for now: new documents start as `en-US` (change it per document in the UI), uploads are
-limited to 200 MB, validation is PDF/UA-1, and scanned pages are refused rather than OCRed.
+A document's language comes from the PDF when it states one. Otherwise the default above is
+used, and the review asks you to confirm it before export.
+
+Fixed for now: uploads are limited to 200 MB, validation is PDF/UA-1, and scanned pages are
+refused rather than OCRed.
 
 **Logs** are written to `logs/` in the data folder: `server.log` (the API) and `worker.log`
 (detection), each rotating at 2 MB with 3 old files kept. They record each document's stages

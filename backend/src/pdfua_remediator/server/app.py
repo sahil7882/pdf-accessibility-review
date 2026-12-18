@@ -49,6 +49,7 @@ from fastapi.staticfiles import StaticFiles
 
 from pdfua_remediator import logs
 from pdfua_remediator.formulas import Recognizer, TexTeller, suggest
+from pdfua_remediator.proposals import LANG_SOURCES, valid_lang
 from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
 from pdfua_remediator.server.worker import Worker
 
@@ -336,6 +337,12 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
     ):
         if not isinstance(body.get(key), kind):
             problems.append(f"'{key}' must be a {kind.__name__}")
+    if isinstance(body.get("lang"), str) and not valid_lang(body["lang"]):
+        problems.append(
+            f"'lang' must be a language tag such as en-US or de-DE, not {body['lang']!r}"
+        )
+    if body.get("lang_from", "set") not in LANG_SOURCES:
+        problems.append(f"'lang_from' must be one of {', '.join(LANG_SOURCES)}")
     for i, e in enumerate(body.get("elements") or []):
         if not isinstance(e, dict):
             problems.append(f"element #{i} is not an object")

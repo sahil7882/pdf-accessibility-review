@@ -115,7 +115,16 @@ describe("openDecisions", () => {
     ]);
   });
   it("is empty when nothing is open", () => {
-    expect(openDecisions([fig("ok")], [])).toEqual({ total: 0, first: null, lines: [] });
+    expect(openDecisions([fig("ok")], [])).toEqual({ total: 0, first: null, lines: [], language: false });
+  });
+
+  it("counts a default language nobody confirmed as one decision", () => {
+    expect(openDecisions([fig("ok")], [], true)).toEqual({
+      total: 1,
+      first: null,
+      lines: ["the document language: a default to confirm"],
+      language: true,
+    });
   });
 });
 

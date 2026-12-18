@@ -207,6 +207,24 @@ describe("commands", () => {
     state().setLang("en-GB");
     expect(state().reviewed!.edits).toEqual(['title set to "Annual report"', "language set to en-GB"]);
   });
+
+  it("a default language is confirmed by committing it unchanged", () => {
+    state().load({ ...doc(), lang: "en-US", lang_from: "default" });
+    state().setLang("en-US");
+    expect(state().reviewed!.lang_from).toBe("set");
+    expect(state().reviewed!.edits).toEqual(["language en-US confirmed"]);
+    state().setLang("en-US"); // already confirmed: nothing more to log
+    state().setLang(""); // an emptied field is not a language
+    expect(state().reviewed!.edits).toHaveLength(1);
+    state().undo();
+    expect(state().reviewed!.lang_from).toBe("default");
+  });
+
+  it("changing a language marks it as set by the reviewer", () => {
+    state().load({ ...doc(), lang: "en-US", lang_from: "pdf" });
+    state().setLang("de-DE");
+    expect(state().reviewed).toMatchObject({ lang: "de-DE", lang_from: "set" });
+  });
 });
 
 describe("undo and redo", () => {
