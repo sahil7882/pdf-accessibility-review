@@ -1,4 +1,4 @@
-// The reviewed-document contract (D3), as docs/architecture.md describes it. Boxes are
+// The reviewed-document contract, as docs/architecture.md describes it. Boxes are
 // [x0, y0, x1, y1] in points in *displayed page space*: the page as shown (its /Rotate applied),
 // origin at the bottom-left of the visible page, y up. Pages are 1-based.
 
@@ -47,7 +47,7 @@ export interface Element {
   latex?: string;
 }
 
-/** A model's reading of a formula box: a suggestion until the reviewer accepts it (D5). */
+/** A model's reading of a formula box: a suggestion until the reviewer accepts it. */
 export interface FormulaSuggestion {
   latex: string;
   model: string;
@@ -86,7 +86,7 @@ export interface ExportResult {
   writer_warnings?: string[];
   text_left_as_artifact?: number | null;
   merged?: string[];
-  /** The reviewer's attestation at export (D5, D12): counts, not a verdict. */
+  /** The reviewer's attestation at export: counts, not a verdict. */
   review?: { elements: number; checked: number; figures_without_alt: number; tables_without_headers: number };
   /** Whether those counts were written into the PDF's XMP metadata, or why not. */
   attestation_embedded?: boolean;

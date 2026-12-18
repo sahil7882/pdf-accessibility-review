@@ -6,7 +6,7 @@ python -m pdfua_remediator propose BLOCKS.json INPUT.pdf -o reviewed.json [--lan
 python -m pdfua_remediator export REVIEWED.json -o OUT.pdf [--check] [--workdir DIR]
 python -m pdfua_remediator validate FILE.pdf [--flavour ua1 ...]
 python -m pdfua_remediator inspect TAGGED.pdf [--original ORIGINAL.pdf]
-python -m pdfua_remediator serve [--port N] [--data-dir DIR] [--no-browser]
+python -m pdfua_remediator serve [--port N] [--data-dir DIR] [--no-browser] [--verbose]
 
 Exit codes: 0 done; 1 done but a check failed (export --check, validate, inspect --original),
 or the export was refused (a merge it could not do safely, a writer failure); 2 bad usage.
@@ -80,6 +80,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=0, help="default: a random free port")
     p.add_argument("--data-dir", type=Path, help="where documents are kept")
     p.add_argument("--no-browser", action="store_true", help="only print the link")
+    p.add_argument(
+        "--verbose",
+        action="store_true",
+        help="also print the log here (it is always written to <data dir>/logs)",
+    )
     return parser
 
 
@@ -225,7 +230,12 @@ def _inspect(args: argparse.Namespace) -> int:
 def _serve(args: argparse.Namespace) -> int:
     from pdfua_remediator.server.run import serve
 
-    serve(port=args.port, data_dir=args.data_dir, open_browser=not args.no_browser)
+    serve(
+        port=args.port,
+        data_dir=args.data_dir,
+        open_browser=not args.no_browser,
+        verbose=args.verbose,
+    )
     return 0
 
 

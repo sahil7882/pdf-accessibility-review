@@ -1,6 +1,6 @@
 """Table proposal quality: repair Docling's table grids and propose headers before review.
 
-Works on contract elements (D3): a Table has `rows`, `cols`, `bbox` and `cells` with `row`,
+Works on contract elements: a Table has `rows`, `cols`, `bbox` and `cells` with `row`,
 `col`, `row_span`, `col_span`, `bbox` (PDF points, origin bottom-left), `header` ("column",
 "row" or None), `text`, and from detection `bold` (share of the cell's characters in a bold
 font, or None if it has no text).

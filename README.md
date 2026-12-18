@@ -68,7 +68,9 @@ All screenshots use the synthetic sample documents from the test fixtures.
 - Windows, macOS or Linux; tested on Windows 11.
 - CPU only; no GPU needed. We suggest at least 8 GB of RAM, and 16 GB for long documents.
 - A few GB of disk for the Python environment (PyTorch, Docling) and Docling's models, which
-  download once on first use; after that everything runs offline.
+  download once on first use. After that nothing more is downloaded, though Docling still asks
+  Hugging Face whether its models changed each time it starts; set `HF_HUB_OFFLINE=1` to stop
+  that and work fully offline. Your documents are never sent.
 - Detection takes roughly 1 second per page on a recent laptop CPU.
 - Optional formula recognition would need more; see
   [docs/formula-recognition.md](docs/formula-recognition.md).
@@ -113,6 +115,30 @@ For math, the inspector can suggest LaTeX for a formula with a model that runs o
 you compare it with the page before accepting it (see
 [docs/formula-recognition.md](docs/formula-recognition.md)).
 
+### Configuration
+
+The UI sets each document's title and language. Everything else is set when you start `serve`:
+
+| Setting | How | Default |
+|---|---|---|
+| Port | `--port N` | a random free port on 127.0.0.1 |
+| Where documents and logs are kept | `--data-dir DIR` or `PDFUA_DATA_DIR` | `%LOCALAPPDATA%\pdfua-remediator` (Windows), `~/Library/Application Support/pdfua-remediator` (macOS), `$XDG_DATA_HOME/pdfua-remediator` (Linux) |
+| Open the browser | `--no-browser` to only print the link | opens it |
+| Show the log in the terminal | `--verbose` | log files only |
+| The built UI | `PDFUA_UI_DIR` | `frontend/dist` |
+| veraPDF | `PDFUA_VERAPDF` (its launcher) | `tools/verapdf/`, then `PATH` |
+| Accessure jar, compiled writer | `PDFUA_ACCESSURE`, `PDFUA_WRITER_CLASSES` | `tools/accessure/`, `writer/build` |
+| Model cache (Docling, TexTeller) | Hugging Face's `HF_HOME`; `HF_HUB_OFFLINE=1` to never go online | `~/.cache/huggingface` |
+
+Fixed for now: new documents start as `en-US` (change it per document in the UI), uploads are
+limited to 200 MB, validation is PDF/UA-1, and scanned pages are refused rather than OCRed.
+
+**Logs** are written to `logs/` in the data folder: `server.log` (the API) and `worker.log`
+(detection), each rotating at 2 MB with 3 old files kept. They record each document's stages
+with timings, export results and full tracebacks for failures. Documents appear by id only:
+file names, page text, alt text, LaTeX and the access token are never logged. When something
+fails, these files are what to look at, and what to attach to a bug report.
+
 The UI is a static build. Build it once (needs Node 22 and pnpm via `corepack enable`):
 
 ```bash
@@ -121,7 +147,7 @@ pnpm install --frozen-lockfile
 pnpm build          # -> frontend/dist, which `serve` picks up
 ```
 
-The reviewed-document format, the pipeline internals and the design decisions are in
+The reviewed-document format and how the pipeline, server and review UI work are in
 [`docs/architecture.md`](docs/architecture.md). Which models could recognise formulas (local and
 cloud), with measurements, is in [`docs/formula-recognition.md`](docs/formula-recognition.md).
 

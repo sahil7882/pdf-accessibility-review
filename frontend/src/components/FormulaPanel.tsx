@@ -1,5 +1,5 @@
 // LaTeX for a formula: a model on this computer suggests it, the reviewer checks it against the
-// page and accepts, edits or discards it (D5). Nothing is stored until accepted.
+// page and accepts, edits or discards it. Nothing is stored until accepted.
 
 import { Sigma } from "lucide-react";
 import { useEffect, useState } from "react";

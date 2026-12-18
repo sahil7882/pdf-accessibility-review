@@ -1,7 +1,7 @@
 """Finalize a tagged PDF: merge multi-page parts, then add the document-level PDF/UA-1 entries
 that Accessure's free tier leaves out.
 
-- tables and lists broken across pages become one structure element each (D11), when the writer
+- tables and lists broken across pages become one structure element each, when the writer
   left a continuation map (OUT.pdf.map.json); see `continuations`
 - /Lang on the catalog
 - /ViewerPreferences /DisplayDocTitle true
@@ -10,8 +10,8 @@ that Accessure's free tier leaves out.
 - /Tabs /S on pages with annotations (7.18.3-1)
 - remove /CIDSet from font descriptors (7.21.4.2-2; optional in PDF/UA, often incomplete)
 - the reviewer's attestation in XMP (`pdfuarev:`): counts of what a person checked, and what
-  went out unresolved, with a statement that it is a record of review, not a conformance claim
-  (D5). Skipped, and reported, in files that claim PDF/A: there every custom XMP property needs
+  went out unresolved, with a statement that it is a record of review, not a conformance claim.
+  Skipped, and reported, in files that claim PDF/A: there every custom XMP property needs
   an extension schema description, which is not written yet.
 
 None of these change rendered pixels or extracted text.
@@ -62,7 +62,7 @@ def read_attestation(pdf_path: Path) -> dict[str, str] | None:
 
 def attestation_statement(review: dict) -> str:
     """One sentence a person can read in any metadata viewer. Counts only: never "compliant" or
-    "accessible" (D5)."""
+    "accessible"."""
     checked = f"{review['checked']} of {review['elements']} elements"
     parts = [f"Tag structure reviewed in {tool_name()}: the reviewer checked {checked}"]
     if review.get("figures_without_alt"):

@@ -1,8 +1,8 @@
 """Export: reviewed document -> tagged, finalized PDF.
 
-writer (tagAsIs on the untouched original, D7) -> finalize (merge multi-page parts, document-level
+writer (tagAsIs on the untouched original) -> finalize (merge multi-page parts, document-level
 PDF/UA-1 entries). Optionally checks the result: veraPDF PDF/UA-1 and fidelity against the
-original. A veraPDF pass is necessary, not sufficient (D5): it does not make the document
+original. A veraPDF pass is necessary, not sufficient: it does not make the document
 "compliant"; reading order, alt text and headers are the reviewer's attestation.
 """
 
@@ -27,7 +27,7 @@ class ExportResult:
     ua1_failed: dict[str, str] | None = None
     fidelity_problems: list[str] = field(default_factory=list)
     fidelity_notes: list[str] = field(default_factory=list)
-    # The reviewer's attestation at export (review.attestation): counts, not a verdict (D5).
+    # The reviewer's attestation at export (review.attestation): counts, not a verdict.
     review: dict[str, int] = field(default_factory=dict)
 
     def summary(self) -> list[str]:

@@ -17,10 +17,14 @@ from __future__ import annotations
 import multiprocessing as mp
 import queue
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
+from pdfua_remediator import logs
 from pdfua_remediator.server.store import PROCESSING_DONE, Store
+
+log = logs.get("worker")
 
 # (pdf path) -> {"blocks": [...], ...}: the `detect` command's JSON
 DetectFn = Callable[[Path], dict]
@@ -48,10 +52,21 @@ def process(store: Store, doc_id: str, detect: DetectFn) -> None:
 
     original = store.original(doc_id)
     stage = "detecting"
+    began = t = time.perf_counter()
+
+    def done(what: str) -> None:
+        nonlocal t
+        now = time.perf_counter()
+        log.info("%s: %s in %.1f s", doc_id, what, now - t)
+        t = now
+
     try:
-        store.update(doc_id, status=stage, pages=_page_count(original), error=None)
+        pages = _page_count(original)
+        log.info("%s: processing %d pages", doc_id, pages)
+        store.update(doc_id, status=stage, pages=pages, error=None)
         blocks = detect(original)
         store.write_json(doc_id, "blocks.json", blocks)
+        done(f"detected {len(blocks.get('blocks', []))} blocks")
 
         stage = "proposing"
         store.update(doc_id, status=stage)
@@ -60,13 +75,25 @@ def process(store: Store, doc_id: str, detect: DetectFn) -> None:
         if reviewed["title"] == "Untitled":
             reviewed["title"] = Path(doc.name).stem
         store.write_json(doc_id, "reviewed.json", reviewed)
+        done(
+            f"proposed {len(reviewed['elements'])} elements, "
+            f"{len(reviewed['artifacts'])} artifacts"
+        )
 
         stage = "fonts"
         store.update(doc_id, status=stage)
-        store.write_json(doc_id, "fonts.json", _fonts(original))
+        fonts = _fonts(original)
+        store.write_json(doc_id, "fonts.json", fonts)
+        done(
+            "font report"
+            if fonts.get("available")
+            else "font report skipped (no veraPDF)"
+        )
 
         store.update(doc_id, status="ready")
-    except Exception as exc:  # noqa: BLE001 - recorded for the UI, the worker keeps going
+        log.info("%s: ready in %.1f s", doc_id, time.perf_counter() - began)
+    except Exception as exc:  # logged and recorded for the UI; the worker keeps going
+        log.exception("%s: failed while %s", doc_id, stage)
         store.update(
             doc_id, status="failed", error=f"{stage}: {type(exc).__name__}: {exc}"[:500]
         )
@@ -99,7 +126,10 @@ def _process_loop(data_dir: str, jobs, detect: DetectFn) -> None:
         process(store, doc_id, detect)
 
 
-def _process_main(data_dir: str, jobs) -> None:  # entry point of the spawned process
+def _process_main(data_dir: str, jobs, verbose: bool = False) -> None:
+    """Entry point of the spawned model process: its own log file, then the job loop."""
+    logs.setup(Path(data_dir), "worker", verbose=verbose)
+    log.info("model worker started")
     _process_loop(data_dir, jobs, docling_detect)
 
 
@@ -107,9 +137,12 @@ class Worker:
     """Runs `process` for queued documents, one at a time, in a separate process (default) or,
     with `detect` given, in a thread of this process (tests)."""
 
-    def __init__(self, store: Store, detect: DetectFn | None = None):
+    def __init__(
+        self, store: Store, detect: DetectFn | None = None, verbose: bool = False
+    ):
         self.store = store
         self._detect = detect
+        self._verbose = verbose
         self._jobs = None
         self._runner = None
 
@@ -119,7 +152,7 @@ class Worker:
             self._jobs = ctx.Queue()
             self._runner = ctx.Process(
                 target=_process_main,
-                args=(str(self.store.data_dir), self._jobs),
+                args=(str(self.store.data_dir), self._jobs, self._verbose),
                 name="pdfua-model-worker",
                 daemon=True,
             )
@@ -133,6 +166,7 @@ class Worker:
             )
         self._runner.start()
         for doc_id in interrupted(self.store):
+            log.info("%s: interrupted last time, queued again", doc_id)
             self.submit(doc_id)
 
     def submit(self, doc_id: str) -> None:

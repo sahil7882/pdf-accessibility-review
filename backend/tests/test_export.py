@@ -187,7 +187,7 @@ def test_finalize_writes_the_attestation_to_xmp(tmp_path):
     assert "checked 25 of 27 elements" in statement
     assert "1 figure(s) had no alt text" in statement
     assert "not a conformance claim" in statement
-    for word in ("compliant", "accessible"):  # D5: automation never claims these
+    for word in ("compliant", "accessible"):  # automation never claims these
         assert word not in statement.lower()
     with pikepdf.open(dst) as pdf:
         assert pdf.open_metadata()["pdfuaid:part"] == "1"

@@ -8,7 +8,7 @@ Checks, in order (stops at the first failing stage unless --keep-going):
                  detect (CLI) -> reviewed JSON (proposals + the sample's simulated reviewer
                  edits, spikes/make_reviewed.py) -> export (pdfua_remediator.export: writer +
                  finalize); then: no dropped blocks, no writer warnings, no text left as Artifact, veraPDF PDF/UA-1 failures must be within the sample's allow-list,
-                 every page must render pixel-identical, the characters must be identical (D9),
+                 every page must render pixel-identical, the characters must be identical,
                  and the font report on the original must predict the font rules that fail
 
 Usage (from backend/):  uv run python ../scripts/quality_gate.py [--keep-going] [--skip-pipeline]

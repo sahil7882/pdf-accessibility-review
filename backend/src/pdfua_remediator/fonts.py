@@ -2,8 +2,8 @@
 
 PDF/UA-1's font rules (ISO 14289-1 clause 7.21) are about the font data in the file, not the
 structure tree, so no amount of tagging fixes them, and embedding substitute fonts would change
-how the page looks (D7). What we can do is find them up front, say what each means for a reader
-and what the author can do, and never imply that the export will pass when it won't (D5).
+how the page looks. What we can do is find them up front, say what each means for a reader
+and what the author can do, and never imply that the export will pass when it won't.
 
 The source of truth is veraPDF run on the *original* file, filtered to clause 7.21: its checks are
 per glyph and per use (e.g. a font that has a ToUnicode map but lacks entries for 11 of its glyphs,

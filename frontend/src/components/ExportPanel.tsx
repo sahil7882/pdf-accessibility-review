@@ -17,7 +17,7 @@ interface Props {
 const REMINDER =
   "Machine checks cannot judge reading order, alt text quality, heading levels or table headers. A person must still confirm those before the document is called accessible.";
 
-/** Export the tagged PDF and show what the machine checks found. Wording follows D5: a pass is
+/** Export the tagged PDF and show what the machine checks found. Wording: a pass is
  * "machine checks passed", never a claim that the document is accessible. */
 export function ExportPanel({ doc, startError, onExport, onJump, confirming, onConfirming: setConfirming }: Props) {
   const exporting = doc.export_status === "exporting";

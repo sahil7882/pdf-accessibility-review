@@ -64,7 +64,7 @@ All of these run locally, so the document never leaves the computer.
 | [granite-docling-258M](https://huggingface.co/ibm-granite/granite-docling-258M) | Apache-2.0 / Apache-2.0 | about 0.5 GB | Not tried | Whole-page model; no published formula accuracy found |
 | [pix2tex / LaTeX-OCR](https://github.com/lukas-blecher/LaTeX-OCR) | MIT / MIT | about 100 MB | **No**: fails on current PyTorch | Not maintained enough |
 
-Excluded because of their licence (D6: permissive only): Texify and Surya (GPL family), and Nougat
+Excluded because of their licence (permissive only): Texify and Surya (GPL family), and Nougat
 (the weights are CC-BY-NC).
 
 **Note on TexTeller.** Its pip package pins an old `transformers` (4.47) and pulls in a web UI and
@@ -122,8 +122,9 @@ Accessibility offices often handle material under copyright, student data or exa
 | GPU | Not needed | Optional; a CUDA GPU makes recognition much faster |
 | Time | about 2.5 s per formula | about 4 s per formula on CPU |
 
-The models download once, from Hugging Face, the first time recognition is used, then work
-offline. They would ship as an optional install extra (for example `uv sync --extra formulas`), so
+The models download once, from Hugging Face, the first time recognition is used. After that they
+need no network (set `HF_HUB_OFFLINE=1` to stop update checks too). They would ship as an
+optional install extra (for example `uv sync --extra formulas`), so
 users who never see math don't download them.
 
 ### Cloud API (opt-in)

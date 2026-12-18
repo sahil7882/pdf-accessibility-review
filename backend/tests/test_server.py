@@ -6,6 +6,7 @@ veraPDF; the export test runs only where the Java writer and veraPDF are install
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import time
 from pathlib import Path
@@ -205,6 +206,58 @@ def test_a_failing_detector_is_recorded_not_raised(setup):
         and "detecting: RuntimeError: model crashed" in doc["error"]
     )
     assert client.get(f"/api/documents/{doc['id']}/reviewed").status_code == 409
+
+
+def test_the_log_names_documents_by_id_and_keeps_tracebacks(setup, caplog):
+    """A failure is logged with its traceback; file names, page text and LaTeX never are."""
+    client, _, detect, tmp_path = setup
+    caplog.set_level(logging.INFO)
+
+    def boom(pdf):
+        raise RuntimeError("model crashed")
+
+    detect["fn"] = boom
+    data = make_pdf(tmp_path / "x.pdf")
+    name = "grades-of-student-jane.pdf"
+    r = client.post("/api/documents", files={"file": (name, data, "application/pdf")})
+    failed = wait_for(client, r.json()["id"], lambda d: d["status"] == "failed")
+    crash = next(
+        rec for rec in caplog.records if "failed while detecting" in rec.getMessage()
+    )
+    assert failed["id"] in crash.getMessage() and crash.exc_info is not None
+
+    detect["fn"] = fake_detect
+    doc = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )
+    url = f"/api/documents/{doc['id']}"
+    assert (
+        client.post(
+            f"{url}/formula", json={"page": 1, "bbox": [70, 695, 260, 718]}
+        ).status_code
+        == 200
+    )
+    reviewed = client.get(f"{url}/reviewed").json()
+    assert client.put(f"{url}/reviewed", json=reviewed).status_code == 200
+    client.app.state.recognizer.fail = True
+    client.post(f"{url}/formula", json={"page": 1, "bbox": [70, 695, 260, 718]})
+
+    text = "\n".join(
+        logging.Formatter("%(message)s").format(rec) for rec in caplog.records
+    )
+    for expected in (
+        f"{failed['id']}: uploaded",
+        f"{doc['id']}: processing 1 pages",
+        f"{doc['id']}: detected 2 blocks",
+        f"{doc['id']}: ready in",
+        f"{doc['id']}: formula suggested on page 1 by Fake",
+        f"{doc['id']}: review saved, 2 elements",
+        f"{doc['id']}: formula suggestion on page 1 failed",
+        "RuntimeError: model download failed",
+    ):
+        assert expected in text, expected
+    for secret in (name, "grades-of-student", "Annual Report", "a^{2}", TOKEN):
+        assert secret not in text, secret
 
 
 def test_unknown_or_malformed_ids(setup):

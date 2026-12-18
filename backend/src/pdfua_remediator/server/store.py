@@ -2,10 +2,10 @@
 
     DATA/
       jobs.sqlite
-      documents/<id>/original.pdf     the upload, never modified (D7)
+      documents/<id>/original.pdf     the upload, never modified
                      blocks.json      Docling proposals (detect)
-                     fonts.json       font report on the original (D10), if veraPDF is available
-                     reviewed.json    the contract (D3); the reviewer's edits are saved here
+                     fonts.json       font report on the original, if veraPDF is available
+                     reviewed.json    the contract; the reviewer's edits are saved here
                      export/          writer work files and final.pdf
 
 Every process (API threads, the model worker) opens its own connection; SQLite serialises writes.

@@ -1,4 +1,4 @@
-"""Docling blocks -> the reviewed-document contract (D3): the proposal a reviewer starts from.
+"""Docling blocks -> the reviewed-document contract: the proposal a reviewer starts from.
 
 Elements in reading order, each with type, page, bbox (PDF points, origin bottom-left) and
 type-specific fields; tables repaired and annotated (`tables.py`), multi-page parts proposed as

@@ -1,4 +1,4 @@
-"""Run veraPDF (a separate process, D6) and return its rule results.
+"""Run veraPDF (a separate process, never linked) and return its rule results.
 
 veraPDF is found via the PDFUA_VERAPDF environment variable, then the repo's tools/ folder
 (development checkout), then PATH.
@@ -87,5 +87,5 @@ def validate(
 
 def failed_rules(pdf: Path, flavour: str = "ua1") -> dict[str, str]:
     """{rule: description} for every rule of the profile that failed; {} means the machine checks
-    passed (necessary, not sufficient: D5)."""
+    passed (necessary, not sufficient)."""
     return {r.rule: r.description for r in validate(pdf, flavour, max_displayed=1)}

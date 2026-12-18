@@ -1,4 +1,4 @@
-"""Reviewer actions on a reviewed document (the contract, D3) that need more than editing one
+"""Reviewer actions on a reviewed document (the contract) that need more than editing one
 element's fields. The review UI calls these; spikes/make_reviewed.py uses them to simulate it.
 """
 
@@ -32,7 +32,7 @@ def promote(reviewed: dict, artifact: dict) -> int:
 
 
 def attestation(reviewed: dict) -> dict[str, int]:
-    """What the reviewer attested at export (D5, D12): how many elements they checked, and what
+    """What the reviewer attested at export: how many elements they checked, and what
     went out unresolved that a person should know about. Counts only; the UI shows the details.
     """
     elements = reviewed.get("elements") or []
