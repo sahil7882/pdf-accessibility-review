@@ -3,7 +3,8 @@
 Stages (each recorded in the store, which the API streams to the UI):
   detecting  Docling proposes blocks (the slow, memory-heavy step)
   proposing  blocks -> the reviewed-document contract
-  fonts      the font report on the original (veraPDF); skipped, with a note, when veraPDF is missing
+  fonts      veraPDF on the original: the font report, and how the existing tags fare if the PDF
+             is already tagged; skipped, with a note, when veraPDF is missing
   ready      the reviewer can start
 
 The model worker is one long-lived process (spawned, not forked): Docling's models load once, the
@@ -59,6 +60,7 @@ def process(
 
     The document language is the one the PDF declares, else `default_lang`, else en-US.
     """
+    from pdfua_remediator.existing_tags import existing_tags
     from pdfua_remediator.proposals import choose_language, propose
 
     original = store.original(doc_id)
@@ -83,21 +85,30 @@ def process(
         store.update(doc_id, status=stage)
         doc = store.get(doc_id)
         lang, lang_from = choose_language(original, default_lang)
+        tags = existing_tags(original)
         reviewed = propose(
             blocks["blocks"], str(original.resolve()), lang=lang, lang_from=lang_from
         )
+        if tags.tagged:
+            reviewed["tags_choice"] = None  # the reviewer decides: re-tag or keep
         if reviewed["title"] == "Untitled":
             reviewed["title"] = Path(doc.name).stem
         store.write_json(doc_id, "reviewed.json", reviewed)
         done(
             f"proposed {len(reviewed['elements'])} elements, "
-            f"{len(reviewed['artifacts'])} artifacts, language {lang} ({lang_from})"
+            f"{len(reviewed['artifacts'])} artifacts, language {lang} ({lang_from}), "
+            + (
+                f"already tagged ({tags.coverage.percent(tags.coverage.tagged)}% of text)"
+                if tags.tagged
+                else "not tagged"
+            )
         )
 
         stage = "fonts"
         store.update(doc_id, status=stage)
-        fonts = _fonts(original)
+        fonts, tags.ua1_failed = _original_checks(original)
         store.write_json(doc_id, "fonts.json", fonts)
+        store.write_json(doc_id, "existing_tags.json", tags.to_dict())
         done(
             "font report"
             if fonts.get("available")
@@ -113,14 +124,21 @@ def process(
         )
 
 
-def _fonts(original: Path) -> dict:
-    from pdfua_remediator.fonts import font_report
-    from pdfua_remediator.verapdf import VeraPdfNotFound
+def _original_checks(original: Path) -> tuple[dict, dict[str, str] | None]:
+    """One veraPDF PDF/UA-1 run on the original: (font report, {failed rule: description}).
+
+    The failed rules say how good existing tags are; None when veraPDF is missing."""
+    from pdfua_remediator.fonts import build_report, inventory
+    from pdfua_remediator.verapdf import VeraPdfNotFound, validate
 
     try:
-        return {"available": True, **font_report(original).to_dict()}
+        results = validate(original)
     except VeraPdfNotFound as exc:
-        return {"available": False, "reason": str(exc)}
+        return {"available": False, "reason": str(exc)}, None
+    report = build_report(original, results, inventory(original))
+    return {"available": True, **report.to_dict()}, {
+        r.rule: r.description for r in results
+    }
 
 
 def interrupted(store: Store) -> list[str]:

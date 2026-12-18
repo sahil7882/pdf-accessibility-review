@@ -118,6 +118,10 @@ def finalize(
 
         root = pdf.Root
         root.Lang = pikepdf.String(lang)
+        if "/StructTreeRoot" in root:  # 7.1-11: a tagged file says so
+            mark_info = root.get("/MarkInfo", pikepdf.Dictionary())
+            mark_info.Marked = True
+            root.MarkInfo = mark_info
         vp = root.get("/ViewerPreferences", pikepdf.Dictionary())
         vp.DisplayDocTitle = True
         root.ViewerPreferences = vp

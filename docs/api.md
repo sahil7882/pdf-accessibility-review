@@ -92,6 +92,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `GET /api/documents/{id}/reviewed` | The reviewed document | reviewed JSON |
 | `PUT /api/documents/{id}/reviewed` | Save a reviewed document (the whole thing) | `{"saved": true}` |
 | `GET /api/documents/{id}/fonts` | Font problems in the original that tagging can't fix | font report |
+| `GET /api/documents/{id}/existing-tags` | Whether the original was already tagged: share of text in tags, element counts, the programs that made it, the PDF/UA-1 rules it fails | existing-tags report |
 | `POST /api/documents/{id}/formula` | Suggest LaTeX for a box: `{"page": 1, "bbox": [x0, y0, x1, y1]}` | `{"latex", "model", "image"}` |
 | `POST /api/documents/{id}/export` | Start an export in the background | `202`, the document |
 | `GET /api/documents/{id}/export.pdf` | The tagged PDF | PDF |
@@ -139,6 +140,21 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 
 A font problem in the original (see `GET …/fonts`, `expected_rules`) fails its rule in every export.
 Only exporting the source document again, with its fonts embedded, fixes it.
+
+### Already-tagged PDFs
+
+When the original already has tags, `existing-tags` says how good they look and the reviewed
+document has `"tags_choice": null`. Set it before export:
+
+| `tags_choice` | Export |
+|---|---|
+| `"retag"` (or `null`) | New tags are written from the reviewed elements, as for an untagged PDF |
+| `"keep"` | The original's own tags are kept; only the title, language and PDF/UA identification are set. The reviewed elements are not used |
+
+The report's `coverage` counts the page text's characters: `tagged_percent` (in tags),
+`artifact_percent` (marked as decoration) and `untagged_percent` (in neither, which a screen
+reader may skip or misplace). A file can have many elements and still `0` percent tagged when its
+tags aren't connected to the page content.
 
 ### Boxes and pages
 

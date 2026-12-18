@@ -2,6 +2,7 @@
 
 python -m pdfua_remediator detect INPUT.pdf [-o blocks.json] [--ocr]
 python -m pdfua_remediator fonts INPUT.pdf [--json]
+python -m pdfua_remediator tags INPUT.pdf [--json]
 python -m pdfua_remediator propose BLOCKS.json INPUT.pdf -o reviewed.json [--lang de-DE]
 python -m pdfua_remediator export REVIEWED.json -o OUT.pdf [--check] [--workdir DIR]
 python -m pdfua_remediator validate FILE.pdf [--flavour ua1 ...]
@@ -37,6 +38,13 @@ def _parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser(
         "fonts", help="report font problems that tagging cannot fix (runs veraPDF)"
+    )
+    p.add_argument("pdf", type=Path)
+    p.add_argument("--json", action="store_true", help="print JSON")
+
+    p = sub.add_parser(
+        "tags",
+        help="how much of an already-tagged PDF is tagged, what, and by which program",
     )
     p.add_argument("pdf", type=Path)
     p.add_argument("--json", action="store_true", help="print JSON")
@@ -114,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     return {
         "detect": _detect,
         "fonts": _fonts,
+        "tags": _tags,
         "propose": _propose,
         "export": _export,
         "validate": _validate,
@@ -137,6 +146,17 @@ def _detect(args: argparse.Namespace) -> int:
         )
     else:
         print(payload)
+    return 0
+
+
+def _tags(args: argparse.Namespace) -> int:
+    from pdfua_remediator.existing_tags import existing_tags
+
+    report = existing_tags(args.pdf)
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        print(report.to_text())
     return 0
 
 

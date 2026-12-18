@@ -54,6 +54,7 @@ interface Mock {
   exportAs?: Partial<DocumentInfo>; // what POST export returns
   edit?: (r: Reviewed) => Reviewed; // change the sample's reviewed JSON before serving it
   fonts?: unknown; // the font report (default: no problems)
+  existingTags?: unknown; // the existing-tags report (default: none, 404)
 }
 
 async function mockApi(page: Page, mock: Mock = {}) {
@@ -77,6 +78,7 @@ async function mockApi(page: Page, mock: Mock = {}) {
       return mock.saveFails
         ? route.fulfill({ status: 422, json: { detail: { problems: ["element 3: bbox outside the page"] } } })
         : route.fulfill({ json: { saved: true } });
+    if (rest === "/existing-tags" && mock.existingTags) return route.fulfill({ json: mock.existingTags });
     if (rest === "/fonts")
       return route.fulfill({ json: mock.fonts ?? { available: true, problems: [], expected_rules: [], truncated: false } });
     if (rest === "/formula" && method === "POST")
@@ -544,4 +546,38 @@ test("43 review, font problems in the original", async ({ page }) => {
   await openReview(page);
   await page.getByRole("region", { name: /^Fonts/ }).scrollIntoViewIfNeeded();
   await shot(page, "43-review-font-problems");
+});
+
+test("44 review, an already-tagged original", async ({ page }) => {
+  await mockApi(page, {
+    edit: (r) => ({ ...r, tags_choice: null }),
+    existingTags: {
+      tagged: true,
+      marked: true,
+      claims_pdfua: "1",
+      creator: "Writer",
+      producer: "LibreOffice 7.6",
+      pages: 2,
+      coverage: { tagged: 812, artifact: 96, untagged: 140, tagged_percent: 77.5, artifact_percent: 9.2, untagged_percent: 13.4 },
+      elements: 64,
+      types: { H1: 1, H2: 4, P: 40, Table: 1, L: 2, Figure: 2 },
+      headings: 5,
+      figures: 2,
+      figures_without_alt: 1,
+      tables: 1,
+      lists: 2,
+      custom_types: ["Title"],
+      truncated: false,
+      ua1_failed: {
+        "7.3-1": "Figure tags shall include an alternative representation or replacement text",
+        "7.2-34": "Natural language for text in page content shall be determined",
+      },
+    },
+  });
+  await openReview(page);
+  await page.getByRole("region", { name: /^Existing tags/ }).getByText("Rules the original fails").click();
+  await shot(page, "44-review-existing-tags");
+  await page.getByRole("radio", { name: /^Keep the existing tags/ }).check();
+  await page.getByRole("region", { name: "Export and checks" }).scrollIntoViewIfNeeded();
+  await shot(page, "45-review-existing-tags-kept");
 });

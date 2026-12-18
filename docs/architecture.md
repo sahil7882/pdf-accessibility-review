@@ -70,6 +70,7 @@ own.
   "title": "Document title (becomes Info/XMP title, DisplayDocTitle)",
   "lang": "en-US",
   "lang_from": "pdf | default | set",
+  "tags_choice": "retag | keep | null (only for an original that is already tagged)",
   "edits": ["human-readable log of reviewer edits (audit trail)"],
   "dropped": [{"type": "…", "page": 1, "text": "…"}],
   "elements": [
@@ -105,6 +106,11 @@ Rules:
   server's `--lang` / `PDFUA_LANG`, else `en-US`; nobody has checked it) or `set` (a person chose
   or confirmed it). The UI counts a `default` as an open decision until the reviewer confirms or
   changes it. Saving refuses a malformed tag.
+- **Already-tagged originals:** `tags_choice` is present only when the original already has a
+  structure tree. `null` means nobody has decided (one open decision in the UI); `retag` tags the
+  original again from `elements`, replacing its structure tree; `keep` exports the original's own
+  tags unchanged: finalize still writes title, language, `MarkInfo` and the PDF/UA
+  identification, but `elements` are not used and there is no review attestation.
 - **Table cells:** `header` "column" or "row" → `TH`; null → `TD`. The engine derives `Scope` from the
   pattern (a fully-header row → Column; a header in column 0 among data → Row; the top-left cell of a
   header row → Both). Spans become `RowSpan`/`ColSpan`. Uncovered grid slots become empty `TD`s.
@@ -245,6 +251,19 @@ it in a Fonts card (open when there are problems): each kind with its typefaces 
 on one line), pages, explanation and what the author can do. After export, a failed rule that is in
 `expected_rules` is marked as a font problem in the original.
 
+## Existing tags (before review)
+
+`python -m pdfua_remediator tags IN.pdf [--json]` → `ExistingTags` (`existing_tags.py`): whether
+the original has a structure tree, `MarkInfo /Marked`, a PDF/UA claim (`pdfuaid:part`), the
+programs that made it (Info or XMP), and the tree's element counts (RoleMap resolved; custom names
+listed; stops at 500,000 elements). Coverage is counted in non-space characters with pdfium: text
+in marked content whose MCID the page's structure tree references is *tagged*, text marked
+`/Artifact` is *decoration*, the rest is *neither* (recursing into form XObjects). A tree whose
+MCIDs match nothing on the pages (some design tools write one) shows 0% tagged. The worker stores
+it as `existing_tags.json` with the original's failed PDF/UA-1 rules from the same veraPDF run as
+the font report (`GET …/existing-tags`). The review UI shows it in an "Existing tags" card with the
+choice of `tags_choice`.
+
 ## Local server (`python -m pdfua_remediator serve`)
 
 Documents never leave the computer. `pdfua_remediator/server/`: a FastAPI app bound to **127.0.0.1 only**, on a random free port by
@@ -259,9 +278,9 @@ interactive docs page, since that would load scripts from a CDN).
   `Cache-Control: no-store`.
 - **Store** (`store.py`): SQLite for status, one folder per document under the per-user data
   directory (`PDFUA_DATA_DIR` overrides): `original.pdf` (never modified), `blocks.json`,
-  `fonts.json`, `reviewed.json`, `export/`. Deleting a document removes the folder.
+  `fonts.json`, `existing_tags.json`, `reviewed.json`, `export/`. Deleting a document removes the folder.
 - **Model worker** (`worker.py`): one long-lived *spawned* process runs detect → propose → font
-  report, one document at a time. Docling's models load once (the converter is cached), from the
+  report and existing tags, one document at a time. Docling's models load once (the converter is cached), from the
   local cache without contacting Hugging Face, which is used only to download a missing model
   (`hub.py`; TexTeller loads the same way); a crash
   there doesn't take the API down, and documents left half-processed are queued again at the next

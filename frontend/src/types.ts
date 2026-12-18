@@ -71,10 +71,45 @@ export interface Reviewed {
   lang: string;
   /** Where `lang` came from: the PDF itself, a default nobody has checked yet, or a person. */
   lang_from?: "pdf" | "default" | "set";
+  /** Only for an original that is already tagged: tag it again from the elements, keep its own
+   * tags, or null while nobody has decided. Absent for an untagged original. */
+  tags_choice?: TagsChoice | null;
   edits: string[];
   dropped: { type: string; page: number; text: string }[];
   elements: Element[];
   artifacts: Artifact[];
+}
+
+export type TagsChoice = "retag" | "keep";
+
+/** What the original's own tags look like (backend existing_tags.py), checked before review. */
+export interface ExistingTags {
+  tagged: boolean;
+  marked: boolean;
+  claims_pdfua: string | null;
+  creator: string | null;
+  producer: string | null;
+  pages: number;
+  /** Characters on the pages: in tagged content, marked as decoration, or neither. */
+  coverage: {
+    tagged: number;
+    artifact: number;
+    untagged: number;
+    tagged_percent: number;
+    artifact_percent: number;
+    untagged_percent: number;
+  };
+  elements: number;
+  types: Record<string, number>;
+  headings: number;
+  figures: number;
+  figures_without_alt: number;
+  tables: number;
+  lists: number;
+  custom_types: string[];
+  truncated: boolean;
+  /** PDF/UA-1 rules the original fails, {rule: description}; null when not checked. */
+  ua1_failed: Record<string, string> | null;
 }
 
 export type Status = "queued" | "detecting" | "proposing" | "fonts" | "ready" | "failed";

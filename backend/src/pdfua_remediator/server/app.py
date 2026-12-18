@@ -17,6 +17,7 @@ Endpoints (all under /api, JSON unless noted):
   GET    /documents/{id}/reviewed         the contract to review
   PUT    /documents/{id}/reviewed         save the reviewer's version
   GET    /documents/{id}/fonts            the font report
+  GET    /documents/{id}/existing-tags    how much of an already-tagged original is tagged, by what
   POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox}); on this computer
   POST   /documents/{id}/export           tag + finalize + check, in the background
   GET    /documents/{id}/export.pdf       the exported PDF
@@ -51,6 +52,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 
 from pdfua_remediator import logs
+from pdfua_remediator.existing_tags import TAGS_CHOICES
 from pdfua_remediator.formulas import Recognizer, TexTeller, suggest
 from pdfua_remediator.proposals import LANG_SOURCES, valid_lang
 from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
@@ -288,6 +290,21 @@ def create_app(
         ready(doc_id)
         return store.read_json(doc_id, "fonts.json")
 
+    @app.get(
+        "/api/documents/{doc_id}/existing-tags",
+        summary="Existing tags of the original",
+    )
+    def existing_tags(doc_id: str = DocId) -> dict:
+        """Whether the uploaded PDF was already tagged, and if so: the share of its text in
+        tags, in Artifacts and in neither; element counts; the programs that made it; and the
+        PDF/UA-1 rules the original fails (`ua1_failed`, null when veraPDF was missing). The
+        reviewer chooses what to do with them in the reviewed document's `tags_choice`."""
+        ready(doc_id)
+        report = store.read_json(doc_id, "existing_tags.json")
+        if report is None:  # processed before this report existed
+            raise HTTPException(404, "no existing-tags report for this document")
+        return report
+
     @app.post(
         "/api/documents/{doc_id}/formula",
         summary="Suggest LaTeX for a box",
@@ -427,6 +444,10 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
         problems.append(
             f"'lang' must be a language tag such as en-US or de-DE, not {body['lang']!r}"
         )
+    if body.get("tags_choice") not in (None, *TAGS_CHOICES):
+        problems.append(
+            f"'tags_choice' must be one of {', '.join(TAGS_CHOICES)}, or null"
+        )
     if body.get("lang_from", "set") not in LANG_SOURCES:
         problems.append(f"'lang_from' must be one of {', '.join(LANG_SOURCES)}")
     for i, e in enumerate(body.get("elements") or []):
@@ -487,7 +508,8 @@ def run_export(store: Store, doc_id: str) -> None:
                 "writer_warnings": result.writer.warnings,
                 "text_left_as_artifact": result.writer.text_left_as_artifact,
                 "merged": result.finalize.merged,
-                "review": result.review,
+                "review": result.review
+                or None,  # none when the existing tags were kept
                 "attestation_embedded": result.finalize.attestation_written,
                 "attestation_skipped": result.finalize.attestation_skipped,
                 "report": result.summary(),

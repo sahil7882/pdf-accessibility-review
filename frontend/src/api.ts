@@ -1,7 +1,7 @@
 // The local server's API (backend/src/pdfua_remediator/server/app.py). Same origin: the access
 // cookie the server set when the launch link was opened goes with every request.
 
-import type { BBox, DocumentInfo, FontReport, FormulaSuggestion, Reviewed } from "./types";
+import type { BBox, DocumentInfo, ExistingTags, FontReport, FormulaSuggestion, Reviewed } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -41,6 +41,7 @@ export const api = {
   remove: (id: string) => call<void>(`documents/${id}`, { method: "DELETE" }),
   reviewed: (id: string) => call<Reviewed>(`documents/${id}/reviewed`),
   fonts: (id: string) => call<FontReport>(`documents/${id}/fonts`),
+  existingTags: (id: string) => call<ExistingTags>(`documents/${id}/existing-tags`),
   save: (id: string, reviewed: Reviewed) =>
     call<{ saved: boolean }>(`documents/${id}/reviewed`, {
       method: "PUT",
