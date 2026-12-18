@@ -21,6 +21,9 @@ Endpoints (all under /api, JSON unless noted):
   POST   /documents/{id}/export           tag + finalize + check, in the background
   GET    /documents/{id}/export.pdf       the exported PDF
   DELETE /documents/{id}                  remove the document and all its files
+  GET    /openapi.json                    this API as OpenAPI 3 (behind the token like the rest)
+
+For people scripting the API: docs/api.md.
 """
 
 from __future__ import annotations
@@ -59,7 +62,15 @@ COOKIE = "pdfua_token"
 MAX_UPLOAD = 200 * 1024 * 1024
 ELEMENT_TYPES = {"H", "P", "L", "Table", "Figure"}
 MAX_LATEX = 20_000
-DocId = PathParam(pattern=r"^[0-9a-f]{32}$")
+DocId = PathParam(
+    pattern=r"^[0-9a-f]{32}$", description="the document id (32 hex digits)"
+)
+
+API_DESCRIPTION = """\
+The local API behind the review UI. It listens on 127.0.0.1 only. Send the access token from the
+link `serve` prints as `Authorization: Bearer <token>`. Guide with examples: docs/api.md.
+Machine checks are veraPDF PDF/UA-1; passing them does not make a document accessible on its own.
+"""
 
 # pdf.js renders with a worker from the same origin and decodes some images (JPEG 2000, JBIG2) in
 # WebAssembly, which needs 'wasm-unsafe-eval' (compiling wasm only; JavaScript eval stays blocked).
@@ -99,8 +110,16 @@ def create_app(
             worker.stop()
             exporter.shutdown(wait=False, cancel_futures=True)
 
+    # No interactive docs pages: they load scripts from a CDN, which the CSP (and "nothing leaves
+    # this computer") rules out. The spec itself is served, behind the token. Guide: docs/api.md.
     app = FastAPI(
-        title="PDF/UA Remediator", lifespan=lifespan, docs_url=None, redoc_url=None
+        title="PDF/UA Remediator",
+        version=_version(),
+        description=API_DESCRIPTION,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url="/api/openapi.json",
     )
     app.state.recognizer = recognizer
 
@@ -130,16 +149,19 @@ def create_app(
             raise HTTPException(404, "no such document")
         return doc
 
-    @app.get("/api/health")
+    @app.get("/api/health", summary="Is the server up")
     def health() -> dict:
         return {"ok": True}
 
-    @app.get("/api/documents")
+    @app.get("/api/documents", summary="List documents")
     def list_documents() -> list[dict]:
+        """Every document, newest first, with its processing and export status."""
         return [d.to_dict() for d in store.list()]
 
-    @app.post("/api/documents", status_code=201)
+    @app.post("/api/documents", status_code=201, summary="Upload a PDF")
     async def upload(file: UploadFile) -> dict:
+        """Multipart field `file`, at most 200 MB. Processing (detection, proposals, font report)
+        starts at once in the background: follow `status` until `ready` or `failed`."""
         data = await file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
             raise HTTPException(413, f"larger than {MAX_UPLOAD // (1024 * 1024)} MB")
@@ -151,12 +173,14 @@ def create_app(
         worker.submit(doc.id)
         return doc.to_dict()
 
-    @app.get("/api/documents/{doc_id}")
+    @app.get("/api/documents/{doc_id}", summary="Document status")
     def get_document(doc_id: str = DocId) -> dict:
         return doc_or_404(doc_id).to_dict()
 
-    @app.delete("/api/documents/{doc_id}", status_code=204)
+    @app.delete("/api/documents/{doc_id}", status_code=204, summary="Delete a document")
     def delete_document(doc_id: str = DocId) -> Response:
+        """Removes the document and every file kept for it. 409 while it is being processed or
+        exported."""
         doc = doc_or_404(doc_id)
         if doc.status not in PROCESSING_DONE or doc.export_status not in EXPORT_DONE:
             raise HTTPException(409, "still being processed")
@@ -164,8 +188,12 @@ def create_app(
         log.info("%s: deleted", doc_id)
         return Response(status_code=204)
 
-    @app.get("/api/documents/{doc_id}/events")
+    @app.get(
+        "/api/documents/{doc_id}/events", summary="Status changes (server-sent events)"
+    )
     async def events(request: Request, doc_id: str = DocId) -> StreamingResponse:
+        """`text/event-stream`: one `data:` line with the document (as from the status endpoint)
+        per change. The stream ends when processing and any export are finished."""
         doc_or_404(doc_id)
 
         async def stream():
@@ -195,7 +223,9 @@ def create_app(
             headers={"Cache-Control": "no-store"},
         )
 
-    @app.get("/api/documents/{doc_id}/original.pdf")
+    @app.get(
+        "/api/documents/{doc_id}/original.pdf", summary="The uploaded PDF, untouched"
+    )
     def original(doc_id: str = DocId) -> FileResponse:
         doc = doc_or_404(doc_id)
         return FileResponse(
@@ -208,13 +238,26 @@ def create_app(
             raise HTTPException(409, f"not ready ({doc.status})")
         return doc
 
-    @app.get("/api/documents/{doc_id}/reviewed")
+    @app.get("/api/documents/{doc_id}/reviewed", summary="The reviewed document")
     def get_reviewed(doc_id: str = DocId) -> dict:
+        """The structure to review (reading order, tags, alt text, tables, title, language), in
+        the format described in docs/architecture.md. 409 until the document is ready."""
         ready(doc_id)
         return store.read_json(doc_id, "reviewed.json")
 
-    @app.put("/api/documents/{doc_id}/reviewed")
+    @app.put(
+        "/api/documents/{doc_id}/reviewed",
+        summary="Save the reviewed document",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {"application/json": {"schema": {"type": "object"}}},
+            }
+        },
+    )
     async def put_reviewed(request: Request, doc_id: str = DocId) -> dict:
+        """Replaces the reviewed document. 422 with `detail.problems` (a list of sentences) when
+        its shape is wrong; `source` is always set by the server. Clears any earlier export."""
         doc = ready(doc_id)
         if doc.export_status == "exporting":
             raise HTTPException(409, "an export is running")
@@ -238,12 +281,41 @@ def create_app(
         )
         return {"saved": True}
 
-    @app.get("/api/documents/{doc_id}/fonts")
+    @app.get("/api/documents/{doc_id}/fonts", summary="Font report of the original")
     def fonts(doc_id: str = DocId) -> dict:
+        """Font problems that tagging cannot fix, found by veraPDF before review.
+        `available: false` with a `reason` when veraPDF was not installed."""
         ready(doc_id)
         return store.read_json(doc_id, "fonts.json")
 
-    @app.post("/api/documents/{doc_id}/formula")
+    @app.post(
+        "/api/documents/{doc_id}/formula",
+        summary="Suggest LaTeX for a box",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["page", "bbox"],
+                            "properties": {
+                                "page": {"type": "integer", "minimum": 1},
+                                "bbox": {
+                                    "type": "array",
+                                    "items": {"type": "number"},
+                                    "minItems": 4,
+                                    "maxItems": 4,
+                                    "description": "[x0, y0, x1, y1] in PDF points, "
+                                    "origin bottom-left",
+                                },
+                            },
+                        }
+                    }
+                },
+            }
+        },
+    )
     async def formula(request: Request, doc_id: str = DocId) -> dict:
         """A LaTeX suggestion for the box (the reviewer accepts, edits or rejects it).
 
@@ -291,8 +363,13 @@ def create_app(
             "image": f"data:image/png;base64,{png}",
         }
 
-    @app.post("/api/documents/{doc_id}/export", status_code=202)
+    @app.post(
+        "/api/documents/{doc_id}/export", status_code=202, summary="Start an export"
+    )
     def start_export(doc_id: str = DocId) -> dict:
+        """Tags the original with the saved review, finalizes it and runs the machine checks, in
+        the background. Follow `export_status` until `exported` or `export_failed`; the
+        document's `export_result` then holds the checks."""
         doc = ready(doc_id)
         if doc.export_status == "exporting":
             raise HTTPException(409, "an export is already running")
@@ -301,7 +378,7 @@ def create_app(
         exporter.submit(run_export, store, doc_id)
         return store.get(doc_id).to_dict()
 
-    @app.get("/api/documents/{doc_id}/export.pdf")
+    @app.get("/api/documents/{doc_id}/export.pdf", summary="The tagged PDF")
     def exported(doc_id: str = DocId) -> FileResponse:
         doc = doc_or_404(doc_id)
         path = store.folder(doc_id) / "export" / "final.pdf"
@@ -317,11 +394,20 @@ def create_app(
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="ui")
     else:
 
-        @app.get("/")
+        @app.get("/", include_in_schema=False)
         def placeholder() -> HTMLResponse:
             return HTMLResponse(PLACEHOLDER)
 
     return app
+
+
+def _version() -> str:
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("pdfua-remediator")
+    except PackageNotFoundError:
+        return "unknown"
 
 
 def validate_reviewed(body: object, pages: int) -> list[str]:

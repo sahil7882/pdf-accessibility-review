@@ -460,3 +460,26 @@ def test_export_end_to_end(setup):
     pdf = client.get(f"/api/documents/{doc['id']}/export.pdf")
     assert pdf.content.startswith(b"%PDF-")
     assert "report-tagged.pdf" in pdf.headers["content-disposition"]
+
+
+# --- API description ------------------------------------------------------------------------
+
+
+def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
+    client, *_ = setup
+    assert (
+        client.get("/api/openapi.json", headers={"Authorization": ""}).status_code
+        == 401
+    )
+    spec = client.get("/api/openapi.json").json()
+    guide = (Path(__file__).parents[2] / "docs" / "api.md").read_text(encoding="utf-8")
+    documented = 0
+    for path, operations in spec["paths"].items():
+        assert path.startswith("/api/"), path
+        for method, op in operations.items():
+            assert op.get("summary"), f"{method} {path} has no summary"
+            line = f"`{method.upper()} {path.replace('{doc_id}', '{id}')}`"
+            assert line in guide, f"docs/api.md does not describe {line}"
+            documented += 1
+    assert documented == 13
+    assert "`GET /api/openapi.json`" in guide

@@ -1,0 +1,253 @@
+# HTTP API
+
+The review UI is a client of a small local HTTP API, and you can use the same API from your own
+scripts or tools: upload PDFs, read and change the proposed structure, export tagged PDFs and read
+the machine-check results.
+
+If you don't need a server at all (batch jobs, CI), the command line does the same steps:
+`detect`, `propose`, `export --check` (see `python -m pdfua_remediator --help`).
+
+- [Start the server for scripting](#start-the-server-for-scripting)
+- [Authentication and the checks every request passes](#authentication-and-the-checks-every-request-passes)
+- [The workflow](#the-workflow)
+- [Endpoints](#endpoints)
+- [Errors](#errors)
+- [Example: a full round trip in Python](#example-a-full-round-trip-in-python)
+- [OpenAPI](#openapi)
+
+## Start the server for scripting
+
+```bash
+cd backend
+uv run python -m pdfua_remediator serve --no-browser --port 8765
+```
+
+It prints a link, then keeps running until Ctrl+C:
+
+```text
+PDF/UA Remediator: http://127.0.0.1:8765/?token=Xy3...
+```
+
+- **The token is new on every start.** Read it from that line. A script that starts the server
+  itself can read the line from the server's output.
+- **`--port`** fixes the port. Without it, the server picks a free one, and the printed link says
+  which.
+- **Local only.** The server listens on 127.0.0.1 only. Other machines can't reach it, and documents
+  never leave the computer. The other settings (data folder, default language, logs) are in
+  the README's Configuration section.
+
+## Authentication and the checks every request passes
+
+Every request, including the OpenAPI spec, must pass three checks.
+
+| Check | What to send | Otherwise |
+|---|---|---|
+| Token | `Authorization: Bearer <token>` | `401` |
+| Host | `Host: 127.0.0.1:<port>` or `localhost:<port>`. HTTP clients send this by themselves when you use the printed address | `421` |
+| Origin | No `Origin` header, or this server's own origin | `403` |
+
+The browser UI gets the token as a cookie when the link is opened. Scripts use the header. These
+checks stop other programs and web pages on the same computer from using the API, including through
+DNS rebinding. Keep the token private while the server runs, because it grants full access.
+
+## The workflow
+
+```text
+upload ──► queued ─► detecting ─► proposing ─► fonts ─► ready ──► (review) ──► export
+                                                    └─► failed      PUT reviewed   export_status:
+                                                                                   exporting ─► exported
+                                                                                            └─► export_failed
+```
+
+1. **Upload** a PDF. Processing starts at once in a background process: Docling detects the
+   layout, then the proposals and a font report are made. Follow `status`, either by polling the
+   document or with the events stream. The first run also downloads the layout models, once.
+2. **Read the reviewed document** when `status` is `ready`. It is the proposed structure: elements in
+   reading order with their tags, boxes and review notes, plus the title and language. Its format
+   is described in [architecture.md](architecture.md#reviewedjson-the-contract).
+3. **Change it and save it** (optional). Send the whole document back with `PUT`. This is where a
+   person, or your own tool, fixes the reading order, headings, alt text and table headers.
+   Saving clears any earlier export.
+4. **Export.** The server tags the untouched original with the saved structure, finalizes it, and
+   runs veraPDF (PDF/UA-1) and a fidelity check (same pixels, same text). Follow `export_status`,
+   then download the PDF and read `export_result`.
+
+**Machine checks are not the whole review.** `machine_checks_passed: true` means veraPDF found
+no failed PDF/UA-1 rule and nothing on the page changed. It does not mean the document is
+accessible: reading order, alt text quality, heading levels and table headers still need a person
+to confirm them.
+
+## Endpoints
+
+All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are JSON unless noted.
+
+| Method and path | What it does | Answers |
+|---|---|---|
+| `GET /api/health` | Is the server up | `{"ok": true}` |
+| `GET /api/documents` | Every document, newest first | list of documents |
+| `POST /api/documents` | Upload a PDF (multipart, field `file`, at most 200 MB); processing starts | `201`, the document |
+| `GET /api/documents/{id}` | One document's status | the document |
+| `GET /api/documents/{id}/events` | Status changes as server-sent events; ends when processing and export are finished | `text/event-stream` |
+| `GET /api/documents/{id}/original.pdf` | The uploaded PDF, untouched | PDF |
+| `GET /api/documents/{id}/reviewed` | The reviewed document | reviewed JSON |
+| `PUT /api/documents/{id}/reviewed` | Save a reviewed document (the whole thing) | `{"saved": true}` |
+| `GET /api/documents/{id}/fonts` | Font problems in the original that tagging can't fix | font report |
+| `POST /api/documents/{id}/formula` | Suggest LaTeX for a box: `{"page": 1, "bbox": [x0, y0, x1, y1]}` | `{"latex", "model", "image"}` |
+| `POST /api/documents/{id}/export` | Start an export in the background | `202`, the document |
+| `GET /api/documents/{id}/export.pdf` | The tagged PDF | PDF |
+| `DELETE /api/documents/{id}` | Delete the document and every file kept for it | `204` |
+| `GET /api/openapi.json` | This API as OpenAPI 3 | JSON |
+
+### A document
+
+```json
+{
+  "id": "3f2c9a0e5b7d4c1e8a6f0b2d4e6c8a10",
+  "name": "syllabus.pdf",
+  "pages": 2,
+  "status": "ready",
+  "error": null,
+  "export_status": "exported",
+  "export_result": { "machine_checks_passed": true, "ua1_failed": {}, "...": "see below" },
+  "created": 1766070000.0,
+  "updated": 1766070042.5
+}
+```
+
+| Field | Values |
+|---|---|
+| `status` | `queued`, `detecting`, `proposing`, `fonts`, `ready`, `failed` |
+| `error` | Why processing failed (`status: failed`), else `null` |
+| `export_status` | `none`, `exporting`, `exported`, `export_failed` |
+| `created`, `updated` | Unix time in seconds |
+
+### The export result
+
+`export_result` is set when `export_status` is `exported` or `export_failed`.
+
+| Field | Meaning |
+|---|---|
+| `machine_checks_passed` | `true` when veraPDF found no failed PDF/UA-1 rule and the page did not change |
+| `ua1_failed` | Failed rules: `{"7.21.4.1-1": "what the rule requires"}` |
+| `fidelity_problems` | Differences in pixels or text between the original and the export. This should always be empty; anything here is a bug, so please report it |
+| `writer_warnings` | What the writer could not do, such as an element whose box covers no text |
+| `merged` | Tables and lists joined across pages |
+| `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers` |
+| `attestation_embedded` | Whether that record was also written into the PDF's XMP metadata |
+| `report` | The whole result as readable lines |
+| `error` | Why the export failed (`export_status: export_failed`) |
+
+A font problem in the original (see `GET …/fonts`, `expected_rules`) fails its rule in every export.
+Only exporting the source document again, with its fonts embedded, fixes it.
+
+### Boxes and pages
+
+Boxes are `[x0, y0, x1, y1]` in PDF points, with the origin at the bottom-left of the page as it
+is displayed (rotation applied). Pages count from 1. See
+[architecture.md](architecture.md#reviewedjson-the-contract) for every element field.
+
+## Errors
+
+Errors answer with a status code and `{"detail": "..."}`:
+
+| Status | When |
+|---|---|
+| `400` | The body is not JSON |
+| `401` / `403` / `421` | Token, origin or host check failed (see above) |
+| `404` | No such document |
+| `409` | Not possible in this state: the document isn't `ready` yet, an export is running, nothing exported yet, or deleting while busy |
+| `413` / `415` | The upload is larger than 200 MB, or not a PDF |
+| `422` | The input is wrong. A refused save answers `{"detail": {"problems": ["element #3: page 9 is not in 1..2", ...]}}` |
+| `503` | Formula recognition could not run (for example, the model download failed) |
+
+## Example: a full round trip in Python
+
+This script uploads a PDF, waits for the proposal, sets the language and lists the figures that
+still need a description. It then exports, waits, and saves the tagged PDF. It needs `requests`
+(`pip install requests`). Start the server in another terminal, then pass the link it printed:
+
+```bash
+python roundtrip.py "http://127.0.0.1:8765/?token=Xy3..." report.pdf
+```
+
+```python
+import sys
+import time
+from pathlib import Path
+
+import requests
+
+link, pdf = sys.argv[1], Path(sys.argv[2])
+base, token = link.split("/?token=")
+api = requests.Session()
+api.headers["Authorization"] = f"Bearer {token}"
+
+
+def wait(doc_id, done):
+    while True:
+        doc = api.get(f"{base}/api/documents/{doc_id}").json()
+        if done(doc):
+            return doc
+        time.sleep(1)
+
+
+# 1. Upload, and wait until the structure is proposed.
+with pdf.open("rb") as f:
+    r = api.post(f"{base}/api/documents", files={"file": (pdf.name, f, "application/pdf")})
+r.raise_for_status()
+doc = wait(r.json()["id"], lambda d: d["status"] in ("ready", "failed"))
+if doc["status"] == "failed":
+    sys.exit(f"processing failed: {doc['error']}")
+
+# 2. Read the proposal and change it.
+url = f"{base}/api/documents/{doc['id']}"
+reviewed = api.get(f"{url}/reviewed").json()
+print(f"{len(reviewed['elements'])} elements, language {reviewed['lang']}")
+reviewed["lang"], reviewed["lang_from"] = "en-GB", "set"
+for i, e in enumerate(reviewed["elements"]):
+    if e["type"] == "Figure" and not e.get("alt"):
+        # Alt text has to come from a person who can see the figure: never invent it.
+        print(f"element #{i + 1}, a figure on page {e['page']}, has no alt text yet")
+r = api.put(f"{url}/reviewed", json=reviewed)
+if r.status_code == 422:
+    sys.exit("\n".join(r.json()["detail"]["problems"]))
+r.raise_for_status()
+
+# 3. Export, wait, and save the tagged PDF.
+api.post(f"{url}/export").raise_for_status()
+doc = wait(doc["id"], lambda d: d["export_status"] in ("exported", "export_failed"))
+result = doc["export_result"]
+if doc["export_status"] == "export_failed":
+    sys.exit(f"export failed: {result['error']}")
+print("\n".join(result["report"]))
+out = pdf.with_name(f"{pdf.stem}-tagged.pdf")
+out.write_bytes(api.get(f"{url}/export.pdf").content)
+print(f"saved {out}")
+```
+
+To follow a document without polling, read the events stream. Each `data:` line holds the document
+as JSON, and the stream ends when processing and any export are finished:
+
+```python
+import json
+
+with api.get(f"{base}/api/documents/{doc_id}/events", stream=True) as r:
+    for line in r.iter_lines(decode_unicode=True):
+        if line.startswith("data: "):
+            print(json.loads(line[6:])["status"])
+```
+
+With curl, using the token from the printed link:
+
+```bash
+TOKEN=...    # from the link the server printed
+curl -s -H "Authorization: Bearer $TOKEN" -F "file=@report.pdf" http://127.0.0.1:8765/api/documents
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8765/api/documents/<id>
+```
+
+## OpenAPI
+
+`GET /api/openapi.json` describes every endpoint as OpenAPI 3, behind the same token, for client
+generators and API tools. The server doesn't host an interactive docs page (Swagger UI, ReDoc).
+Those pages load scripts from the internet, and the server allows no third-party content. To
+browse the spec, save it and open it in any OpenAPI viewer you have.
