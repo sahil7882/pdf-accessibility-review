@@ -10,11 +10,17 @@ The model worker is one long-lived process (spawned, not forked): Docling's mode
 API stays responsive while a document is detected, and an out-of-memory crash takes down the
 worker, not the server. Documents are processed one at a time. Tests use the in-process thread
 worker with a stand-in detector.
+
+The worker exits when the server process ends, however it ends: a server killed outright (Task
+Manager, a closed terminal, a script stopping `uv run`) never sends the stop message, and a
+worker left behind would hold its memory and models until reboot. A document it was processing
+is queued again at the next start.
 """
 
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
 import queue
 import threading
 import time
@@ -142,7 +148,25 @@ def _process_main(
     """Entry point of the spawned model process: its own log file, then the job loop."""
     logs.setup(Path(data_dir), "worker", verbose=verbose)
     log.info("model worker started")
+    _exit_with_parent()
     _process_loop(data_dir, jobs, docling_detect, default_lang)
+
+
+def _exit_with_parent() -> None:
+    """End this process as soon as the process that spawned it ends."""
+    parent = mp.parent_process()
+    if parent is None:
+        return
+
+    def watch() -> None:
+        parent.join()  # waits on the parent's handle (Windows) or pipe (POSIX): no polling
+        log.info("model worker stopped: the server process ended")
+        logs.flush()
+        os._exit(
+            0
+        )  # even mid-detection: the document is queued again at the next start
+
+    threading.Thread(target=watch, name="parent-watch", daemon=True).start()
 
 
 class Worker:

@@ -97,3 +97,9 @@ def setup(
 def get(name: str) -> logging.Logger:
     """A logger under the package's namespace: get("server") -> pdfua_remediator.server."""
     return logging.getLogger(f"{LOGGER}.{name}")
+
+
+def flush() -> None:
+    """Write out what is buffered, before a process ends without running its exit handlers."""
+    for h in logging.getLogger().handlers:
+        h.flush()

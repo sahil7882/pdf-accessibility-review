@@ -483,3 +483,53 @@ def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
             documented += 1
     assert documented == 13
     assert "`GET /api/openapi.json`" in guide
+
+
+# --- the model worker's lifetime ------------------------------------------------------------
+
+STAND_IN_SERVER = """
+import multiprocessing as mp, os, sys, time
+from pathlib import Path
+from pdfua_remediator.server import worker
+
+if __name__ == "__main__":
+    data = sys.argv[1]
+    ctx = mp.get_context("spawn")
+    child = ctx.Process(target=worker._process_main, args=(data, ctx.Queue()), daemon=True)
+    child.start()
+    log = Path(data) / "logs" / "worker.log"
+    end = time.time() + 120
+    while time.time() < end and "model worker started" not in (log.read_text() if log.exists() else ""):
+        time.sleep(0.2)
+    print(child.pid, flush=True)
+    os._exit(1)  # killed outright: no stop message, no exit handlers
+"""
+
+
+def test_the_model_worker_exits_when_the_server_is_killed(tmp_path):
+    import os
+    import signal
+    import subprocess
+    import sys
+
+    data = tmp_path / "data"
+    out = tmp_path / "server.out"
+    # Output to a file, not a pipe: a worker left behind would hold a pipe open forever.
+    with out.open("w") as stdout:
+        subprocess.run(
+            [sys.executable, "-c", STAND_IN_SERVER, str(data)],
+            check=False,  # it exits with 1 on purpose
+            stdout=stdout,
+            stderr=subprocess.STDOUT,
+            timeout=180,
+        )
+    pid = out.read_text().strip().splitlines()[-1]
+    assert pid.isdigit(), out.read_text()
+    log = data / "logs" / "worker.log"
+    end = time.time() + 30
+    while time.time() < end:
+        if "model worker stopped: the server process ended" in log.read_text():
+            return
+        time.sleep(0.2)
+    os.kill(int(pid), signal.SIGTERM)  # don't leave it running after a failed test
+    raise AssertionError(f"the worker kept running:\n{log.read_text()}")
