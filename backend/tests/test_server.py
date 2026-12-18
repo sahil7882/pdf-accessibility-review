@@ -498,9 +498,12 @@ if __name__ == "__main__":
     child = ctx.Process(target=worker._process_main, args=(data, ctx.Queue()), daemon=True)
     child.start()
     log = Path(data) / "logs" / "worker.log"
-    end = time.time() + 120
-    while time.time() < end and "model worker started" not in (log.read_text() if log.exists() else ""):
+    end = time.time() + 60
+    while time.time() < end and child.is_alive() and "model worker started" not in (
+        log.read_text() if log.exists() else ""
+    ):
         time.sleep(0.2)
+    print(f"worker alive={child.is_alive()} exitcode={child.exitcode}", flush=True)
     print(child.pid, flush=True)
     os._exit(1)  # killed outright: no stop message, no exit handlers
 """
@@ -526,10 +529,20 @@ def test_the_model_worker_exits_when_the_server_is_killed(tmp_path):
     pid = out.read_text().strip().splitlines()[-1]
     assert pid.isdigit(), out.read_text()
     log = data / "logs" / "worker.log"
+
+    def logged() -> str:
+        return log.read_text() if log.exists() else "(no worker.log)"
+
     end = time.time() + 30
     while time.time() < end:
-        if "model worker stopped: the server process ended" in log.read_text():
+        if "model worker stopped: the server process ended" in logged():
             return
         time.sleep(0.2)
-    os.kill(int(pid), signal.SIGTERM)  # don't leave it running after a failed test
-    raise AssertionError(f"the worker kept running:\n{log.read_text()}")
+    try:
+        os.kill(int(pid), signal.SIGTERM)  # don't leave it running after a failed test
+    except OSError:
+        pass
+    raise AssertionError(
+        f"the worker did not stop with the server.\n--- stand-in server output:\n"
+        f"{out.read_text()}\n--- worker.log:\n{logged()}"
+    )
