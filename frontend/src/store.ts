@@ -6,7 +6,7 @@ import { applyPatches, enablePatches, produceWithPatches, type Patch } from "imm
 import { create } from "zustand";
 import { headerFor, unionBox } from "./review";
 import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, type TextFor } from "./tableGrid";
-import type { Artifact, BBox, Element, ElementType, Reviewed, TagsChoice } from "./types";
+import type { Artifact, BBox, Element, ElementSource, ElementType, Proposal, Reviewed, TagsChoice } from "./types";
 
 enablePatches();
 
@@ -65,7 +65,16 @@ export interface ReviewState {
   setLang: (lang: string) => void;
   /** For an already-tagged original: tag it again, or keep its own tags. */
   setTagsChoice: (choice: TagsChoice) => void;
+  /** Start the review over from a proposal: the layout model's, or the original's own tags.
+   * One step, so Undo brings back the elements as they were. */
+  startFrom: (source: ElementSource, proposal: Proposal, choice: TagsChoice) => void;
 }
+
+const TAGS_CHOICE_LOG: Record<TagsChoice, string> = {
+  retag: "existing tags replaced by new tags",
+  repair: "existing tags repaired",
+  keep: "existing tags kept",
+};
 
 /** Elements whose box is the whole story: lists and tables are made of their items and cells. */
 export const BOXED = new Set<ElementType>(["H", "P", "Figure"]);
@@ -424,9 +433,22 @@ export const useReview = create<ReviewState>()((set, get) => {
     setTagsChoice: (choice) => {
       const current = get().reviewed;
       if (!current || current.tags_choice === undefined || current.tags_choice === choice) return;
-      command(choice === "keep" ? "existing tags kept" : "existing tags replaced by new tags", (d) => {
+      command(TAGS_CHOICE_LOG[choice], (d) => {
         d.tags_choice = choice;
       });
+    },
+    startFrom: (source, proposal, choice) => {
+      const label = source === "tags" ? "review started from the existing tags" : "review started from the detected layout";
+      command(
+        label,
+        (d) => {
+          d.elements = proposal.elements;
+          d.artifacts = proposal.artifacts;
+          d.elements_from = source;
+          d.tags_choice = choice;
+        },
+        null,
+      );
     },
   };
 });

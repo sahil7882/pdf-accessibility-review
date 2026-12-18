@@ -1,10 +1,22 @@
 # PDF/UA Remediator
 
 An open-source, local, human-in-the-loop tool that makes untagged PDFs accessible to screen
-readers.
+readers: free PDF accessibility remediation (PDF tagging) for PDF/UA-1, WCAG 2.1 AA,
+Section 508, ADA Title II and European Accessibility Act work. It runs on your computer;
+documents are never uploaded.
 
 **A layout model proposes the structure → a person reviews it → the tags are written into the
 untouched original → veraPDF validates the result.**
+
+What you can do with it:
+
+- Auto-tag an untagged PDF: headings, paragraphs, lists, tables with header cells, figures and
+  reading order, proposed for you to check.
+- Review and fix the tags in your browser: reorder, retag, redraw boxes, add alt text, set table
+  headers, mark headers and footers as decoration.
+- Repair a PDF that is already tagged, or see how much of it its tags cover.
+- Export a tagged PDF and see the veraPDF PDF/UA-1 machine checks, with proof that the page
+  itself did not change.
 
 > **Status: early development (pre-alpha).** The pipeline and the review UI run end to end on
 > born-digital PDFs. Don't use it on documents you have to publish yet.
@@ -114,8 +126,8 @@ uv run python -m pdfua_remediator serve       # local review server on 127.0.0.1
 (reading order, tags, heading levels, alt text, headers and footers), then export and see the
 veraPDF result. Documents stay in your per-user data folder and are never sent anywhere.
 If the PDF is already tagged, the review shows how much of its text those tags cover, which
-programs made it and which PDF/UA rules it fails, and you choose to tag it again or keep its
-own tags.
+programs made it and which PDF/UA rules it fails, and you choose to tag it again, repair its
+own tags (the review starts from them), or keep them as they are.
 For math, the inspector can suggest LaTeX for a formula with a model that runs on this computer;
 you compare it with the page before accepting it (see
 [docs/formula-recognition.md](docs/formula-recognition.md)).

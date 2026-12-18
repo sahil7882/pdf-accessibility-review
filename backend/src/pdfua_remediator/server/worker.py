@@ -89,8 +89,21 @@ def process(
         reviewed = propose(
             blocks["blocks"], str(original.resolve()), lang=lang, lang_from=lang_from
         )
+        store.write_json(
+            doc_id,
+            "proposal_detected.json",
+            {
+                "elements": reviewed["elements"],
+                "artifacts": reviewed["artifacts"],
+                "notes": [],
+            },
+        )
         if tags.tagged:
-            reviewed["tags_choice"] = None  # the reviewer decides: re-tag or keep
+            reviewed["tags_choice"] = (
+                None  # the reviewer decides: re-tag, repair or keep
+            )
+            reviewed["elements_from"] = "detected"
+            _propose_from_tags(store, doc_id, original, reviewed)
         if reviewed["title"] == "Untitled":
             reviewed["title"] = Path(doc.name).stem
         store.write_json(doc_id, "reviewed.json", reviewed)
@@ -122,6 +135,48 @@ def process(
         store.update(
             doc_id, status="failed", error=f"{stage}: {type(exc).__name__}: {exc}"[:500]
         )
+
+
+def _propose_from_tags(
+    store: Store, doc_id: str, original: Path, reviewed: dict
+) -> None:
+    """The repair proposal: elements from the original's own tags, with text they leave out
+    added from the layout model's proposal. A failure here only means no repair option."""
+    from pdfua_remediator.from_tags import (
+        artifacts_outside,
+        elements_from_tags,
+        fill_untagged,
+    )
+
+    try:
+        found = elements_from_tags(original)
+    except Exception:  # an odd structure tree must not fail the document
+        log.exception("%s: could not read the existing tags as elements", doc_id)
+        return
+    elements, added = fill_untagged(
+        found.elements, reviewed["elements"], found.untagged
+    )
+    notes = list(found.notes)
+    if added:
+        notes.append(
+            f"{added} passage{'s' if added != 1 else ''} the tags leave out "
+            f"{'were' if added != 1 else 'was'} added from the layout model, marked to decide."
+        )
+    store.write_json(
+        doc_id,
+        "proposal_tags.json",
+        {
+            "elements": elements,
+            "artifacts": artifacts_outside(reviewed["artifacts"], elements),
+            "notes": notes,
+        },
+    )
+    log.info(
+        "%s: %d elements from the existing tags (%d added from the layout model)",
+        doc_id,
+        len(elements),
+        added,
+    )
 
 
 def _original_checks(original: Path) -> tuple[dict, dict[str, str] | None]:

@@ -3,7 +3,8 @@
 writer (tagAsIs on the untouched original) -> finalize (merge multi-page parts, document-level
 PDF/UA-1 entries). For an already-tagged original whose reviewer chose to keep its tags
 (`tags_choice: "keep"`), the writer is skipped: the original's own structure goes out as it is,
-with only the document-level entries set. Optionally checks the result: veraPDF PDF/UA-1 and fidelity against the
+with only the document-level entries set. "retag" and "repair" export like any review: they
+differ only in where the reviewed elements came from. Optionally checks the result: veraPDF PDF/UA-1 and fidelity against the
 original. A veraPDF pass is necessary, not sufficient: it does not make the document
 "compliant"; reading order, alt text and headers are the reviewer's attestation.
 """

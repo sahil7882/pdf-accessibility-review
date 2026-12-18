@@ -70,7 +70,8 @@ own.
   "title": "Document title (becomes Info/XMP title, DisplayDocTitle)",
   "lang": "en-US",
   "lang_from": "pdf | default | set",
-  "tags_choice": "retag | keep | null (only for an original that is already tagged)",
+  "tags_choice": "retag | repair | keep | null (only for an original that is already tagged)",
+  "elements_from": "detected | tags",
   "edits": ["human-readable log of reviewer edits (audit trail)"],
   "dropped": [{"type": "…", "page": 1, "text": "…"}],
   "elements": [
@@ -108,7 +109,8 @@ Rules:
   changes it. Saving refuses a malformed tag.
 - **Already-tagged originals:** `tags_choice` is present only when the original already has a
   structure tree. `null` means nobody has decided (one open decision in the UI); `retag` tags the
-  original again from `elements`, replacing its structure tree; `keep` exports the original's own
+  original again from `elements`, replacing its structure tree; `repair` exports the same way, but
+  the review started from the original's own tags (`elements_from: "tags"`, below); `keep` exports the original's own
   tags unchanged: finalize still writes title, language, `MarkInfo` and the PDF/UA
   identification, but `elements` are not used and there is no review attestation.
 - **Table cells:** `header` "column" or "row" → `TH`; null → `TD`. The engine derives `Scope` from the
@@ -264,6 +266,25 @@ it as `existing_tags.json` with the original's failed PDF/UA-1 rules from the sa
 the font report (`GET …/existing-tags`). The review UI shows it in an "Existing tags" card with the
 choice of `tags_choice`.
 
+**Repair** (`from_tags.py`): the original's structure tree becomes review elements. Each
+structure element's content is followed through the tree's own references (`/K` MCIDs and MCRs
+with the inherited `/Pg`), not the ParentTree, which is often missing or wrong in such files
+(Canva puts marked content in form XObjects without the `/Stm` the reference needs; the tree still
+says what it meant). pdfium locates each MCID: page objects (recursing into form XObjects with
+their matrices) give the box, converted to displayed page space (crop box origin removed,
+`/Rotate` applied, checked against pdfium's rendering at 0/90/180/270°); pdfium's text page gives
+the text, so words break as a reader sees them even when every glyph is its own object. Types
+follow the RoleMap: H1–H6 (`H` becomes level 1, flagged to confirm), L/LI (lists inside items
+stay in their item for now), Table/TR/TH/TD (RowSpan/ColSpan attributes; TH scope from `Scope`,
+else the header pattern), Figure/Formula with `Alt`/`ActualText`, grouping types walked, other
+types become P. Elements on several pages become one element per page (tables and lists with
+`continues`). Tags without content, and paragraphs without text, are left out and counted.
+`fill_untagged` adds the layout model's elements that cover text in no tag (flag
+`not-in-original-tags`, decide) where they don't overlap a tag element; detected headers and
+footers stay unless a tag element covers them. The worker stores `proposal_detected.json` and
+`proposal_tags.json` (`GET …/proposal/{detected|tags}`, with `notes`); the UI swaps them in one
+undoable command and sets `elements_from`.
+
 ## Local server (`python -m pdfua_remediator serve`)
 
 Documents never leave the computer. `pdfua_remediator/server/`: a FastAPI app bound to **127.0.0.1 only**, on a random free port by
@@ -278,7 +299,8 @@ interactive docs page, since that would load scripts from a CDN).
   `Cache-Control: no-store`.
 - **Store** (`store.py`): SQLite for status, one folder per document under the per-user data
   directory (`PDFUA_DATA_DIR` overrides): `original.pdf` (never modified), `blocks.json`,
-  `fonts.json`, `existing_tags.json`, `reviewed.json`, `export/`. Deleting a document removes the folder.
+  `fonts.json`, `existing_tags.json`, `proposal_detected.json`, `proposal_tags.json` (already-tagged
+  originals only), `reviewed.json`, `export/`. Deleting a document removes the folder.
 - **Model worker** (`worker.py`): one long-lived *spawned* process runs detect → propose → font
   report and existing tags, one document at a time. Docling's models load once (the converter is cached), from the
   local cache without contacting Hugging Face, which is used only to download a missing model

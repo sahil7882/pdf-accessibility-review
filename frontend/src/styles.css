@@ -688,3 +688,4 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .choice:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .choice input { margin-top: 0.2rem; accent-color: var(--ink); }
 .choice-detail { display: block; margin-top: 0.1rem; }
+.choice-notes { margin: 0.35rem 0 0; padding-left: 1rem; display: grid; gap: 0.1rem; color: var(--ink-2); }

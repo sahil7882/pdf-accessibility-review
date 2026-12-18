@@ -93,6 +93,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `PUT /api/documents/{id}/reviewed` | Save a reviewed document (the whole thing) | `{"saved": true}` |
 | `GET /api/documents/{id}/fonts` | Font problems in the original that tagging can't fix | font report |
 | `GET /api/documents/{id}/existing-tags` | Whether the original was already tagged: share of text in tags, element counts, the programs that made it, the PDF/UA-1 rules it fails | existing-tags report |
+| `GET /api/documents/{id}/proposal/{source}` | The elements and artifacts to review, `source` = `detected` (the layout model) or `tags` (an already-tagged original's own tags), with `notes` on what could not be carried over | `{elements, artifacts, notes}`; 404 when there is none |
 | `POST /api/documents/{id}/formula` | Suggest LaTeX for a box: `{"page": 1, "bbox": [x0, y0, x1, y1]}` | `{"latex", "model", "image"}` |
 | `POST /api/documents/{id}/export` | Start an export in the background | `202`, the document |
 | `GET /api/documents/{id}/export.pdf` | The tagged PDF | PDF |
@@ -149,12 +150,19 @@ document has `"tags_choice": null`. Set it before export:
 | `tags_choice` | Export |
 |---|---|
 | `"retag"` (or `null`) | New tags are written from the reviewed elements, as for an untagged PDF |
+| `"repair"` | The same, but the review starts from the original's own tags: put `GET …/proposal/tags` into `elements` and `artifacts`, and set `"elements_from": "tags"` |
 | `"keep"` | The original's own tags are kept; only the title, language and PDF/UA identification are set. The reviewed elements are not used |
 
 The report's `coverage` counts the page text's characters: `tagged_percent` (in tags),
 `artifact_percent` (marked as decoration) and `untagged_percent` (in neither, which a screen
 reader may skip or misplace). A file can have many elements and still `0` percent tagged when its
-tags aren't connected to the page content.
+tags don't reach the page content the way readers look for it (some design tools put the marked
+content inside form XObjects without saying so). The `tags` proposal follows the tags' own
+references, so `repair` can still recover what they meant.
+
+`elements_from` (`"detected"` or `"tags"`) records which proposal the reviewed elements came
+from. In the `tags` proposal, text the original's tags leave out is added from the layout model's
+proposal, with a review flag `not-in-original-tags` to decide on.
 
 ### Boxes and pages
 

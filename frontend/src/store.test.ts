@@ -237,6 +237,27 @@ describe("commands", () => {
     expect(state().reviewed!.tags_choice).toBe("keep");
   });
 
+  it("starting from the original's tags replaces the elements in one undoable step", () => {
+    state().load({ ...doc(), tags_choice: null, elements_from: "detected" });
+    state().select(2);
+    const fromTags = {
+      elements: [{ type: "H" as const, level: 1, page: 1, bbox: [72, 700, 500, 730] as [number, number, number, number], text: "Title" }],
+      artifacts: [],
+      notes: ["1 tag had no content on the pages and was left out."],
+    };
+    state().startFrom("tags", fromTags, "repair");
+    expect(state().reviewed).toMatchObject({ tags_choice: "repair", elements_from: "tags", artifacts: [] });
+    expect(state().reviewed!.elements).toHaveLength(1);
+    expect(state().selected).toBeNull();
+    expect(state().reviewed!.edits).toEqual(["review started from the existing tags"]);
+    state().setTagsChoice("keep");
+    expect(state().reviewed!.edits.at(-1)).toBe("existing tags kept");
+    state().undo();
+    state().undo();
+    expect(state().reviewed).toMatchObject({ tags_choice: null, elements_from: "detected" });
+    expect(state().reviewed!.elements).toHaveLength(4);
+  });
+
   it("an untagged original has no tags choice to make", () => {
     state().setTagsChoice("keep");
     expect(state().reviewed!.tags_choice).toBeUndefined();

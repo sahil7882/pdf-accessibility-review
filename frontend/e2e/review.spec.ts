@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import type { Artifact, DocumentInfo, Element, ExistingTags, FontReport, Reviewed, TableCell } from "../src/types";
+import type { Artifact, DocumentInfo, Element, ExistingTags, FontReport, Proposal, Reviewed, TableCell } from "../src/types";
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
@@ -70,6 +70,9 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
     }
     if (path === `documents/${ID}/fonts`) return route.fulfill({ json: fonts });
     if (path === `documents/${ID}/existing-tags` && existingTags) return route.fulfill({ json: existingTags });
+    if (path === `documents/${ID}/proposal/tags` && tagsProposal) return route.fulfill({ json: tagsProposal });
+    if (path === `documents/${ID}/proposal/detected`)
+      return route.fulfill({ json: { elements: reviewed.elements, artifacts: reviewed.artifacts, notes: [] } });
     if (path === `documents/${ID}/formula` && method === "POST") {
       formulaRequests.push(route.request().postDataJSON());
       return route.fulfill({ json: { latex: "E = m c^{3}", model: "TexTeller", image: PIXEL } });
@@ -97,6 +100,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
 const cspErrors: string[] = [];
 const formulaRequests: unknown[] = [];
 let existingTags: ExistingTags | null = null; // the report for an already-tagged original
+let tagsProposal: Proposal | null = null; // elements from an already-tagged original's own tags
 /** A 1x1 white PNG: the crop the fake model "read". */
 const PIXEL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
@@ -104,6 +108,7 @@ test.beforeEach(() => {
   cspErrors.length = 0;
   formulaRequests.length = 0;
   existingTags = null;
+  tagsProposal = null;
 });
 test.afterEach(() => {
   expect(cspErrors, "the page broke the server's CSP").toEqual([]);
@@ -375,6 +380,42 @@ test("an already-tagged original shows what its tags cover and asks what to do w
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
   expect(saved[0]).toMatchObject({ tags_choice: "keep", edits: ["existing tags kept"] });
+});
+
+test("repairing starts the review from the original's own tags; tagging again swaps back", async ({ page }) => {
+  existingTags = TAGGED;
+  tagsProposal = {
+    elements: [
+      { type: "H", level: 1, page: 1, bbox: [72, 716, 180, 733], text: "Annual report" },
+      { type: "P", page: 1, bbox: [72, 688, 155, 698], text: "Tagged text here" },
+      {
+        type: "P", page: 1, bbox: [72, 655, 140, 670], text: "Loose words",
+        review: [{ code: "not-in-original-tags", level: "decide", message: "The original's tags leave this text out, so a screen reader skips it." }],
+      },
+    ],
+    artifacts: [],
+    notes: ["1 tag had no content on the pages and was left out."],
+  };
+  const saved = await mockApi(page, { ...REVIEWED, tags_choice: null, elements_from: "detected" });
+  await openReview(page);
+  const card = page.getByRole("region", { name: /^Existing tags/ });
+  await expect(card.getByText("1 tag had no content on the pages and was left out.")).toBeVisible();
+  await card.getByRole("radio", { name: /^Repair the existing tags/ }).click(); // checked once loaded
+  await expect(card.getByRole("radio", { name: /^Repair the existing tags/ })).toBeChecked();
+  const order = page.getByRole("list", { name: "Reading order elements" });
+  await expect(order.getByText("Loose words")).toBeVisible();
+  const panel = page.getByRole("region", { name: "Export and checks" });
+  await expect(panel.getByText("1 element the detector asks you to decide on")).toBeVisible();
+  await expectNoAxeViolations(page);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  expect(saved[0]).toMatchObject({ tags_choice: "repair", elements_from: "tags", edits: ["review started from the existing tags"] });
+  expect(saved[0].elements.map((e) => e.text)).toEqual(["Annual report", "Tagged text here", "Loose words"]);
+
+  // Tagging again swaps the layout model's elements back in.
+  await card.getByRole("radio", { name: /^Tag it again/ }).click();
+  await expect(order.getByText("Loose words")).toHaveCount(0);
+  await expect(card.getByRole("radio", { name: /^Tag it again/ })).toBeChecked();
 });
 
 test("an untagged original has no existing-tags card", async ({ page }) => {

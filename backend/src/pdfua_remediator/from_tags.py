@@ -1,0 +1,701 @@
+"""Review elements from an already-tagged PDF's own structure tree ("repair the existing tags").
+
+The structure tree says what each piece of content is (heading, paragraph, list, table, figure)
+and in which order; the page content says where it is. Each structure element's marked content
+(MCIDs, per page) is located with pdfium and turned into a contract element whose box covers it,
+in displayed page space. The result is reviewed like a detected proposal and exported the same
+way: the writer tags the untouched original again from these boxes.
+
+What cannot be carried over is reported, never dropped silently: tags without content on the
+pages, headings without a level, lists inside list items (read as part of their item for now).
+Text that the original's tags leave out entirely is filled in from the layout model's proposal
+by `fill_untagged`, each marked for the reviewer to decide.
+"""
+
+from __future__ import annotations
+
+import ctypes
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pikepdf
+
+from pdfua_remediator.existing_tags import (
+    MAX_ELEMENTS,
+    _mark_name,
+    _obj_text,
+    _standard,
+    _text,
+)
+
+BBox = list[float]
+
+# Types that only group other elements; their children are walked.
+GROUPING = {
+    "Document", "DocumentFragment", "Part", "Art", "Sect", "Div", "NonStruct", "Private",
+    "TOC", "Aside", "Index", "THead", "TBody", "TFoot",
+}  # fmt: skip
+HEADING_LEVELS = {"H": None, **{f"H{n}": n for n in range(1, 7)}}
+FIGURES = {"Figure", "Formula"}
+# Children that become their own elements, wherever they appear.
+OWN_ELEMENTS = {"Figure", "Formula", "Table", "L", *HEADING_LEVELS}
+
+
+@dataclass
+class Node:
+    kind: str  # standard type (RoleMap resolved)
+    obj: pikepdf.Dictionary
+    children: list[Node] = field(default_factory=list)
+    content: list[tuple[int, int]] = field(
+        default_factory=list
+    )  # (page index, MCID), own only
+
+
+@dataclass
+class Located:
+    """Where an MCID's content is on its page: box in displayed space, and its text."""
+
+    bbox: BBox
+    text: str
+
+
+@dataclass
+class TagsProposal:
+    elements: list[dict]
+    untagged: dict[
+        int, list[BBox]
+    ]  # 1-based page -> boxes of text in no tag (not decoration)
+    notes: list[str]
+
+
+def elements_from_tags(pdf_path: Path) -> TagsProposal:
+    with pikepdf.open(pdf_path) as pdf:
+        tree = pdf.Root.get("/StructTreeRoot")
+        if not isinstance(tree, pikepdf.Dictionary):
+            return TagsProposal([], {}, ["The PDF has no structure tree."])
+        pages = {p.obj.objgen: i for i, p in enumerate(pdf.pages)}
+        roots = _build(tree, pages)
+    # The tree's own references, not the ParentTree (often missing or wrong in such files).
+    referenced: dict[int, set[int]] = defaultdict(set)
+    for root in roots:
+        for page, mcid in _mcids(root):
+            referenced[page].add(mcid)
+    located, untagged = _locate(pdf_path, referenced)
+    builder = _Builder(located)
+    for node in roots:
+        builder.walk(node)
+    notes = builder.notes()
+    if not builder.elements:
+        notes.insert(0, "None of the tags point at content on the pages.")
+    return TagsProposal(builder.elements, untagged, notes)
+
+
+# --- the structure tree ----------------------------------------------------------------------
+
+
+def _build(tree: pikepdf.Dictionary, pages: dict) -> list[Node]:
+    role_map = tree.get("/RoleMap")
+    roles = (
+        {
+            str(k)[1:]: str(v)[1:]
+            for k, v in role_map.items()
+            if isinstance(v, pikepdf.Name)
+        }
+        if isinstance(role_map, pikepdf.Dictionary)
+        else {}
+    )
+    seen: set[tuple[int, int]] = set()
+    count = 0
+
+    def page_of(d, inherited):
+        pg = d.get("/Pg")
+        if isinstance(pg, pikepdf.Dictionary) and pg.objgen in pages:
+            return pages[pg.objgen]
+        return inherited
+
+    def node(d: pikepdf.Dictionary, page) -> Node | None:
+        nonlocal count
+        if d.is_indirect:
+            if d.objgen in seen:
+                return None
+            seen.add(d.objgen)
+        count += 1
+        if count > MAX_ELEMENTS:
+            return None
+        n = Node(_standard(str(d.S)[1:], roles), d)
+        page = page_of(d, page)
+        kids = d.get("/K")
+        for k in list(kids) if isinstance(kids, pikepdf.Array) else [kids]:
+            if k is None:
+                continue
+            if isinstance(k, int):
+                if page is not None:
+                    n.content.append((page, int(k)))
+            elif isinstance(k, pikepdf.Dictionary):
+                if "/S" in k:
+                    child = node(k, page)
+                    if child:
+                        n.children.append(child)
+                        n.content.append((-1, len(n.children) - 1))  # keeps order
+                elif k.get("/Type") == pikepdf.Name.MCR and "/MCID" in k:
+                    p = page_of(k, page)
+                    if p is not None:
+                        n.content.append((p, int(k.MCID)))
+                # OBJR (annotations) carry no page content of their own
+        return n
+
+    roots = []
+    top = tree.get("/K")
+    for k in list(top) if isinstance(top, pikepdf.Array) else [top]:
+        if isinstance(k, pikepdf.Dictionary) and "/S" in k:
+            n = node(k, None)
+            if n:
+                roots.append(n)
+    return roots
+
+
+def _mcids(n: Node, skip: set[str] = frozenset()) -> list[tuple[int, int]]:
+    """Content in reading order, descending into children except those of a `skip` type."""
+    out = []
+    for page, ref in n.content:
+        if page >= 0:
+            out.append((page, ref))
+        else:
+            child = n.children[ref]
+            if child.kind not in skip:
+                out.extend(_mcids(child, skip))
+    return out
+
+
+def _descendants(n: Node, kinds: set[str]) -> list[Node]:
+    """The nearest descendants of the given kinds, in order."""
+    out = []
+    for c in n.children:
+        if c.kind in kinds:
+            out.append(c)
+        else:
+            out.extend(_descendants(c, kinds))
+    return out
+
+
+class _Builder:
+    def __init__(self, located: dict[tuple[int, int], Located]):
+        self.located = located
+        self.elements: list[dict] = []
+        self.empty = 0  # tags with no content found on the pages
+        self.blank = 0  # paragraph or heading tags whose content has no text
+        self.split = 0  # paragraphs and headings that continue on the next page
+        self.no_level = 0
+        self.nested_lists = 0
+        self.unknown: Counter[str] = Counter()
+
+    def notes(self) -> list[str]:
+        out = []
+        if self.empty:
+            out.append(
+                f"{self.empty} tag{'s' if self.empty != 1 else ''} had no content on the pages "
+                "and {} left out.".format("were" if self.empty != 1 else "was")
+            )
+        if self.blank:
+            out.append(
+                f"{self.blank} paragraph or heading tag{'s' if self.blank != 1 else ''} held no "
+                "text (empty lines or drawings) and {} left out.".format(
+                    "were" if self.blank != 1 else "was"
+                )
+            )
+        if self.no_level:
+            out.append(
+                f"{self.no_level} heading{'s' if self.no_level != 1 else ''} had no level "
+                "(H) and became level 1: check the level."
+            )
+        if self.split:
+            out.append(
+                f"{self.split} paragraph{'s' if self.split != 1 else ''} or heading"
+                f"{'s' if self.split != 1 else ''} continue on the next page and are one "
+                "element per page."
+            )
+        if self.nested_lists:
+            out.append(
+                f"{self.nested_lists} list{'s' if self.nested_lists != 1 else ''} inside list "
+                "items are read as part of their item."
+            )
+        if self.unknown:
+            names = ", ".join(sorted(self.unknown))
+            out.append(f"Tags of other types became paragraphs: {names}.")
+        return out
+
+    # boxes and text for content
+    def _by_page(self, content) -> dict[int, list[Located]]:
+        pages: dict[int, list[Located]] = defaultdict(list)
+        for page, mcid in content:
+            hit = self.located.get((page, mcid))
+            if hit:
+                pages[page].append(hit)
+        return pages
+
+    def walk(self, n: Node) -> None:
+        kind = n.kind
+        if kind in GROUPING:
+            self._group(n)
+        elif kind in HEADING_LEVELS:
+            level = HEADING_LEVELS[kind]
+            if level is None:
+                self.no_level += 1
+            self._block(n, "H", level=level or 1, review=None if level else _NO_LEVEL)
+        elif kind in FIGURES:
+            self._figure(n)
+        elif kind == "L":
+            self._list(n)
+        elif kind == "Table":
+            self._table(n)
+        elif kind in ("Artifact",):
+            return
+        else:
+            if kind not in _PARAGRAPHS:
+                self.unknown[kind] += 1
+            self._block(n, "P")
+
+    def _group(self, n: Node) -> None:
+        # Content directly in a grouping element (rare) reads as a paragraph before its children.
+        own = [(p, m) for p, m in n.content if p >= 0]
+        if own:
+            self._emit_text("P", self._by_page(own), n)
+        for c in n.children:
+            self.walk(c)
+
+    def _block(self, n: Node, kind: str, **extra) -> None:
+        pages = self._by_page(_mcids(n, OWN_ELEMENTS))
+        if pages:
+            self._emit_text(kind, pages, n, **extra)
+        elif not _descendants(n, OWN_ELEMENTS):
+            self.empty += 1
+        for c in _descendants(n, OWN_ELEMENTS):  # a figure or table inside a paragraph
+            self.walk(c)
+
+    def _emit_text(
+        self, kind: str, pages: dict[int, list[Located]], n: Node, **extra
+    ) -> None:
+        pages = {
+            p: hits for p, hits in pages.items() if any(h.text.strip() for h in hits)
+        }
+        if not pages:
+            self.blank += 1  # the writer would skip it: nothing to read
+            return
+        if len(pages) > 1:
+            self.split += 1
+        for page in sorted(pages):
+            hits = pages[page]
+            e = {"type": kind, "page": page + 1, "bbox": _union(h.bbox for h in hits)}
+            e["text"] = _join(h.text for h in hits)
+            for k, v in extra.items():
+                if v is not None:
+                    e[k] = v
+            self.elements.append(e)
+
+    def _figure(self, n: Node) -> None:
+        pages = self._by_page(_mcids(n))
+        if not pages:
+            self.empty += 1
+            return
+        alt = _text(n.obj.get("/Alt")) or _text(n.obj.get("/ActualText")) or ""
+        for page in sorted(pages):
+            self.elements.append(
+                {
+                    "type": "Figure",
+                    "page": page + 1,
+                    "bbox": _union(h.bbox for h in pages[page]),
+                    "alt": alt,
+                }
+            )
+
+    def _list(self, n: Node) -> None:
+        items = [c for c in n.children if c.kind == "LI"] or n.children
+        self.nested_lists += sum(len(_descendants(i, {"L"})) for i in items)
+        parts: dict[int, list[dict]] = defaultdict(list)
+        for item in items:
+            for page, hits in self._by_page(_mcids(item)).items():
+                parts[page].append(
+                    {
+                        "bbox": _union(h.bbox for h in hits),
+                        "text": _join(h.text for h in hits),
+                    }
+                )
+        own = self._by_page([(p, m) for p, m in n.content if p >= 0])
+        for page, hits in own.items():  # content directly in L: one item each
+            parts[page].extend({"bbox": h.bbox, "text": h.text} for h in hits)
+        if not parts:
+            self.empty += 1
+            return
+        for i, page in enumerate(sorted(parts)):
+            items_here = parts[page]
+            e = {
+                "type": "L",
+                "page": page + 1,
+                "bbox": _union(it["bbox"] for it in items_here),
+                "items": items_here,
+                "text": " ".join(it["text"] for it in items_here),
+            }
+            if i:
+                e["continues"] = True
+            self.elements.append(e)
+
+    def _table(self, n: Node) -> None:
+        rows = [r for r in _descendants(n, {"TR"})]
+        grid: list[
+            list[tuple[Node, int, int, int]]
+        ] = []  # per row: (cell, col, rowspan, colspan)
+        taken: set[tuple[int, int]] = set()
+        for r, row in enumerate(rows):
+            cells = [c for c in row.children if c.kind in ("TH", "TD")]
+            col = 0
+            placed = []
+            for cell in cells:
+                while (r, col) in taken:
+                    col += 1
+                rs, cs = _span(cell.obj, "/RowSpan"), _span(cell.obj, "/ColSpan")
+                for dr in range(rs):
+                    for dc in range(cs):
+                        taken.add((r + dr, col + dc))
+                placed.append((cell, col, rs, cs))
+                col += cs
+            grid.append(placed)
+        if not grid:
+            self._block(n, "P")  # a "table" without rows: keep its text readable
+            return
+        cols = max((c + cs for row in grid for _, c, _, cs in row), default=1)
+        # One part per page: the rows that have content there.
+        parts: dict[int, list[tuple[int, list[dict]]]] = defaultdict(list)
+        for r, placed in enumerate(grid):
+            per_page: dict[int, list[dict]] = defaultdict(list)
+            all_th = all(cell.kind == "TH" for cell, *_ in placed)
+            for cell, c, rs, cs in placed:
+                header = _header(cell, c, all_th)
+                pages = self._by_page(_mcids(cell))
+                for page in pages or {}:
+                    hits = pages[page]
+                    per_page[page].append(
+                        {
+                            "row": r, "col": c, "row_span": rs, "col_span": cs,
+                            "bbox": _union(h.bbox for h in hits),
+                            "header": header, "text": _join(h.text for h in hits),
+                        }
+                    )  # fmt: skip
+                if not pages:
+                    per_page[None].append(  # type: ignore[index]
+                        {"row": r, "col": c, "row_span": rs, "col_span": cs, "bbox": None,
+                         "header": header, "text": ""}
+                    )  # fmt: skip
+            empty = per_page.pop(None, [])  # type: ignore[call-overload]
+            if not per_page:
+                continue
+            first = min(per_page)
+            per_page[first].extend(empty)  # empty cells stay with the row's first page
+            for page, cells in per_page.items():
+                parts[page].append((r, cells))
+        if not parts:
+            self.empty += 1
+            return
+        for i, page in enumerate(sorted(parts)):
+            rows_here = parts[page]
+            renumber = {r: k for k, (r, _) in enumerate(rows_here)}
+            cells = []
+            for r, row_cells in rows_here:
+                for cell in row_cells:
+                    span = min(cell["row_span"], len(rows_here) - renumber[r])
+                    cells.append({**cell, "row": renumber[r], "row_span": max(span, 1)})
+            boxes = [c["bbox"] for c in cells if c["bbox"]]
+            e = {
+                "type": "Table",
+                "page": page + 1,
+                "bbox": _union(boxes),
+                "rows": len(rows_here),
+                "cols": cols,
+                "cells": cells,
+                "text": " ".join(c["text"] for c in cells if c["text"])[:500],
+            }
+            if i:
+                e["continues"] = True
+            self.elements.append(e)
+
+
+_PARAGRAPHS = {
+    "P", "Span", "Link", "Quote", "Note", "Reference", "Code", "Lbl", "LBody", "BlockQuote",
+    "Caption", "TOCI", "BibEntry", "Title", "Annot", "Form", "Em", "Strong", "Sub",
+}  # fmt: skip
+_NO_LEVEL = [
+    {
+        "code": "heading-level-unknown",
+        "level": "confirm",
+        "message": "The original tags this as a heading without a level (H); it is level 1 "
+        "until you change it.",
+    }
+]
+
+
+def _span(cell: pikepdf.Dictionary, key: str) -> int:
+    attrs = cell.get("/A")
+    for a in list(attrs) if isinstance(attrs, pikepdf.Array) else [attrs]:
+        if isinstance(a, pikepdf.Dictionary) and key in a:
+            try:
+                return max(1, int(a[key]))
+            except TypeError, ValueError:
+                return 1
+    return 1
+
+
+def _header(cell: Node, col: int, all_th: bool) -> str | None:
+    if cell.kind != "TH":
+        return None
+    attrs = cell.obj.get("/A")
+    for a in list(attrs) if isinstance(attrs, pikepdf.Array) else [attrs]:
+        if isinstance(a, pikepdf.Dictionary) and "/Scope" in a:
+            return "row" if str(a.Scope) == "/Row" else "column"
+    if all_th or col > 0:
+        return "column"
+    return "row"
+
+
+def _union(boxes) -> BBox:
+    boxes = list(boxes)
+    return [
+        round(min(b[0] for b in boxes), 2),
+        round(min(b[1] for b in boxes), 2),
+        round(max(b[2] for b in boxes), 2),
+        round(max(b[3] for b in boxes), 2),
+    ]
+
+
+def _join(texts) -> str:
+    return " ".join(" ".join(t.split()) for t in texts if t.strip())
+
+
+# --- the page content -------------------------------------------------------------------------
+
+
+def _locate(
+    pdf_path: Path, referenced_by_page: dict[int, set[int]]
+) -> tuple[dict[tuple[int, int], Located], dict[int, list[BBox]]]:
+    """Every referenced MCID's box and text, per page, and the boxes of text in no tag."""
+    import pypdfium2 as pdfium
+    from pypdfium2 import raw
+
+    located: dict[tuple[int, int], Located] = {}
+    untagged: dict[int, list[BBox]] = {}
+    doc = pdfium.PdfDocument(str(pdf_path))
+    try:
+        for index, page in enumerate(doc):
+            to_display = _display_transform(page)
+            referenced = referenced_by_page.get(index, set())
+            textpage = page.get_textpage()
+            found: dict[int, list] = defaultdict(list)
+            loose: list[BBox] = []
+            owners: dict[int, int] = {}  # text object address -> MCID
+            for i in range(raw.FPDFPage_CountObjects(page.raw)):
+                _visit(
+                    raw.FPDFPage_GetObject(page.raw, i), _IDENTITY, None, textpage,
+                    referenced, found, loose, to_display, raw, owners,
+                )  # fmt: skip
+            texts = _texts(textpage, owners, raw)
+            for mcid, parts in found.items():
+                text = texts.get(mcid) or _join(t for _, t in parts)
+                located[(index, mcid)] = Located(_union(b for b, _ in parts), text)
+            if loose:
+                untagged[index + 1] = loose
+            textpage.close()
+            page.close()
+    finally:
+        doc.close()
+    return located, untagged
+
+
+_IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+
+
+def _compose(m, n):
+    """m then n (PDF row-vector convention: p' = p·m·n)."""
+    a, b, c, d, e, f = m
+    a2, b2, c2, d2, e2, f2 = n
+    return (
+        a * a2 + b * c2, a * b2 + b * d2,
+        c * a2 + d * c2, c * b2 + d * d2,
+        e * a2 + f * c2 + e2, e * b2 + f * d2 + f2,
+    )  # fmt: skip
+
+
+def _texts(textpage, owners: dict[int, int], raw) -> dict[int, str]:
+    """Each MCID's text from pdfium's text page, which decides where words break (some
+    programs draw one glyph per object, so joining objects would guess)."""
+    out: dict[int, list[str]] = defaultdict(list)
+    last, gap = None, False
+    for i in range(raw.FPDFText_CountChars(textpage.raw)):
+        ch = chr(raw.FPDFText_GetUnicode(textpage.raw, i))
+        obj = raw.FPDFText_GetTextObject(textpage.raw, i)
+        mcid = owners.get(ctypes.cast(obj, ctypes.c_void_p).value or 0) if obj else None
+        if ch.isspace() or ch == "\x00" or mcid is None:
+            gap = True
+            continue
+        if out[mcid] and (gap or last != mcid):
+            out[mcid].append(" ")
+        out[mcid].append(ch)
+        last, gap = mcid, False
+    return {m: "".join(c) for m, c in out.items()}
+
+
+def _visit(
+    obj, ctm, inherited, textpage, referenced, found, loose, to_display, raw, owners
+):
+    """`inherited` is the MCID (int), "artifact", "orphan" (marked content no tag uses) or None."""
+    own = _mark(obj, raw)
+    state = inherited if own is None else own  # MCID 0 is a real MCID
+    kind = raw.FPDFPageObj_GetType(obj)
+    if kind == raw.FPDF_PAGEOBJ_FORM:
+        m = raw.FS_MATRIX()
+        inner = ctm
+        if raw.FPDFPageObj_GetMatrix(obj, ctypes.byref(m)):
+            inner = _compose((m.a, m.b, m.c, m.d, m.e, m.f), ctm)
+        for i in range(raw.FPDFFormObj_CountObjects(obj)):
+            _visit(
+                raw.FPDFFormObj_GetObject(obj, i), inner, state, textpage, referenced,
+                found, loose, to_display, raw, owners,
+            )  # fmt: skip
+        return
+    if state == "artifact":
+        return
+    box = _bounds(obj, ctm, to_display, raw)
+    if box is None:
+        return
+    is_text = kind == raw.FPDF_PAGEOBJ_TEXT
+    text = ""
+    if is_text:
+        n = raw.FPDFTextObj_GetText(obj, textpage.raw, None, 0)
+        text = _obj_text(obj, textpage, n, raw)
+    if isinstance(state, int) and state in referenced:
+        found[state].append((box, text))
+        if is_text:
+            owners[ctypes.cast(obj, ctypes.c_void_p).value or 0] = state
+    elif is_text and text.strip():
+        loose.append(box)
+
+
+def _mark(obj, raw):
+    state = None
+    for i in range(raw.FPDFPageObj_CountMarks(obj)):
+        mark = raw.FPDFPageObj_GetMark(obj, i)
+        if _mark_name(mark, raw) == "Artifact":
+            return "artifact"
+        value = ctypes.c_int()
+        if raw.FPDFPageObjMark_GetParamIntValue(mark, b"MCID", ctypes.byref(value)):
+            state = value.value  # the innermost MCID wins
+    return state
+
+
+def _bounds(obj, ctm, to_display, raw) -> BBox | None:
+    left, bottom, right, top = (ctypes.c_float() for _ in range(4))
+    if not raw.FPDFPageObj_GetBounds(
+        obj,
+        ctypes.byref(left),
+        ctypes.byref(bottom),
+        ctypes.byref(right),
+        ctypes.byref(top),
+    ):
+        return None
+    corners = [
+        (left.value, bottom.value), (left.value, top.value),
+        (right.value, bottom.value), (right.value, top.value),
+    ]  # fmt: skip
+    a, b, c, d, e, f = ctm
+    points = [to_display(x * a + y * c + e, x * b + y * d + f) for x, y in corners]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
+def _display_transform(page):
+    """User space -> displayed page space: crop box origin removed, /Rotate applied, y up."""
+    left, bottom, right, top = page.get_cropbox()
+    w, h = right - left, top - bottom
+    rotation = page.get_rotation() % 360
+
+    def to_display(x: float, y: float) -> tuple[float, float]:
+        x, y = x - left, y - bottom
+        if rotation == 90:
+            return y, w - x
+        if rotation == 180:
+            return w - x, h - y
+        if rotation == 270:
+            return h - y, x
+        return x, y
+
+    return to_display
+
+
+# --- filling the gaps from the layout model ---------------------------------------------------
+
+_LEFT_OUT = {
+    "code": "not-in-original-tags",
+    "level": "decide",
+    "message": "The original's tags leave this text out, so a screen reader skips it. Keep it "
+    "(check its type and place in the reading order), or delete it to leave it as decoration.",
+}
+
+
+def fill_untagged(
+    elements: list[dict], detected: list[dict], untagged: dict[int, list[BBox]]
+) -> tuple[list[dict], int]:
+    """Add the layout model's elements that cover text in no tag, each flagged to decide.
+
+    A detected element is added when it covers the middle of some untagged text and does not
+    mostly overlap an element from the tags. It goes on its page, before the first element that
+    starts lower down (reading order is top to bottom until the reviewer says otherwise)."""
+    out = list(elements)
+    added = 0
+    for d in detected:
+        loose = untagged.get(d["page"], [])
+        if not any(_contains(d["bbox"], _middle(b)) for b in loose):
+            continue
+        if any(
+            e["page"] == d["page"] and _overlap(d["bbox"], e["bbox"]) > 0.5 for e in out
+        ):
+            continue
+        e = {**d, "review": [*d.get("review", []), _LEFT_OUT]}
+        e.pop("confirmed", None)
+        out.insert(_position(out, e), e)
+        added += 1
+    return out, added
+
+
+def _middle(b: BBox) -> tuple[float, float]:
+    return (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+
+
+def _contains(b: BBox, p: tuple[float, float]) -> bool:
+    return b[0] <= p[0] <= b[2] and b[1] <= p[1] <= b[3]
+
+
+def _overlap(a: BBox, b: BBox) -> float:
+    """Share of a's area inside b."""
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    area = (a[2] - a[0]) * (a[3] - a[1])
+    return w * h / area if w > 0 and h > 0 and area > 0 else 0.0
+
+
+def _position(elements: list[dict], e: dict) -> int:
+    for i, other in enumerate(elements):
+        if other["page"] > e["page"]:
+            return i
+        if other["page"] == e["page"] and other["bbox"][3] < e["bbox"][3] - 1:
+            return i
+    return len(elements)
+
+
+def artifacts_outside(artifacts: list[dict], elements: list[dict]) -> list[dict]:
+    """The detected headers and footers that no element from the tags covers."""
+    return [
+        a
+        for a in artifacts
+        if not any(
+            e["page"] == a["page"] and _overlap(a["bbox"], e["bbox"]) > 0.5
+            for e in elements
+        )
+    ]
