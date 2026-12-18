@@ -15,6 +15,8 @@ What you can do with it:
 - Review and fix the tags in your browser: reorder, retag, redraw boxes, add alt text, set table
   headers, mark headers and footers as decoration.
 - Repair a PDF that is already tagged, or see how much of it its tags cover.
+- Turn formulas into LaTeX with a model that runs on your computer: one at a time, checked
+  against the page, or a whole book's worth at once.
 - Export a tagged PDF and see the veraPDF PDF/UA-1 machine checks, with proof that the page
   itself did not change.
 

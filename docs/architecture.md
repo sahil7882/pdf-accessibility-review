@@ -72,6 +72,8 @@ own.
   "lang_from": "pdf | default | set",
   "tags_choice": "retag | repair | keep | null (only for an original that is already tagged)",
   "elements_from": "detected | tags",
+  "formulas_choice": "manual | model | leave_out | null",
+  "formulas_left_out": 0,
   "edits": ["human-readable log of reviewer edits (audit trail)"],
   "dropped": [{"type": "…", "page": 1, "text": "…"}],
   "elements": [
@@ -134,7 +136,8 @@ Rules:
   `table-grid-repaired` (confirm), `table-continues` (confirm when joined, decide when only
   suspected), `list-continues` (confirm), `formula-as-text` (confirm: math tagged as a P of
   readable characters) and `formula-unreadable` (decide: more than 10 % of its characters are
-  U+FFFD; make it a Figure with alt text, or remove it). The writer ignores it; the UI shows it,
+  U+FFFD; make it a Figure with alt text, or remove it), `formula-model-read` (confirm: a bulk
+  model pass wrote this formula's LaTeX and alt text; see below). The writer ignores it; the UI shows it,
   lets the reviewer clear it, and asks before exporting while "decide" items remain.
 - **`latex`** (optional, H/P/Figure; the writer ignores it): the formula in this box as LaTeX,
   accepted by the reviewer from a suggestion (`POST /api/documents/{id}/formula`, TexTeller on this
@@ -142,6 +145,17 @@ Rules:
   alt text, never spoken itself: a screen reader hears the Figure's `alt`, which the reviewer
   writes or copies from it. Suggestions are never stored until accepted: a model's guess is not a
   reviewer's decision.
+- **Unreadable formulas, all at once** (`formulas_choice`): for documents with many
+  `formula-unreadable` elements the reviewer decides for all of them. `manual`: one by one, as
+  above. `model`: the UI sends every box to `POST …/formulas` (`server/formula_reads.py`: one
+  background pass per document, sharing the recognizer's lock with single suggestions, results
+  saved to `formula_reads.json` as they come) and applies the results as one undoable command,
+  matched by page and box: each becomes a Figure with `latex` and `alt` set to the model's LaTeX,
+  `formula-unreadable` replaced by `formula-model-read`. That is the reviewer accepting the model's
+  readings without checking each, so it is reported as such: the attestation counts
+  `formulas_model_unchecked` (until the reviewer checks the element) and the XMP has
+  `FormulasReadByModelUnchecked`. `leave_out`: the elements are removed (their content is exported
+  as decoration) and `formulas_left_out` counts them (attestation and XMP `FormulasLeftOut`).
 - **`confirmed`** (optional, any element; the writer ignores it): `true` when a reviewer checked
   the element. It answers that element's "confirm" notes and the proposal's `review` flags (the
   reviewer decided); notes that need an edit (figure without alt text, table without header
@@ -149,7 +163,8 @@ Rules:
   (`#n P checked`, `page 4: 12 elements checked`). It is the record behind "human-attested": the
   tool never calls a document compliant on the strength of automated checks.
   The export reports it back (`review.attestation`): how many elements were checked, and how many
-  figures without alt text and tables without header cells went out. The CLI summary prints the
+  figures without alt text, tables without header cells, formulas read by the model and not
+  checked, and formulas left out went out. The CLI summary prints the
   same counts, and the server returns them as `export_result.review`. `finalize` also writes them
   into the PDF's XMP (`pdfuarev:` namespace; `finalize.read_attestation`, shown by
   `inspect`), except in files that claim PDF/A (`export_result.attestation_skipped` says why).

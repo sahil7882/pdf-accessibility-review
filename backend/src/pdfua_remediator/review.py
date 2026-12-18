@@ -31,6 +31,10 @@ def promote(reviewed: dict, artifact: dict) -> int:
     return at
 
 
+# Review flag on a formula whose LaTeX and alt text the formula model wrote in a bulk pass.
+MODEL_READ = "formula-model-read"
+
+
 def attestation(reviewed: dict) -> dict[str, int]:
     """What the reviewer attested at export: how many elements they checked, and what
     went out unresolved that a person should know about. Counts only; the UI shows the details.
@@ -50,4 +54,13 @@ def attestation(reviewed: dict) -> dict[str, int]:
             if e.get("type") == "Table"
             and not any(c.get("header") for c in e.get("cells") or [])
         ),
+        # The reviewer's bulk choices for unreadable formulas: read by the model and applied
+        # without a person checking each (until they check the element), or left out.
+        "formulas_model_unchecked": sum(
+            1
+            for e in elements
+            if e.get("confirmed") is not True
+            and any(f.get("code") == MODEL_READ for f in e.get("review") or [])
+        ),
+        "formulas_left_out": int(reviewed.get("formulas_left_out") or 0),
     }

@@ -34,6 +34,8 @@ REVIEW_FIELDS = {  # attestation key -> XMP property
     "checked": "CheckedElements",
     "figures_without_alt": "FiguresWithoutAlt",
     "tables_without_headers": "TablesWithoutHeaders",
+    "formulas_model_unchecked": "FormulasReadByModelUnchecked",
+    "formulas_left_out": "FormulasLeftOut",
 }
 
 
@@ -69,6 +71,15 @@ def attestation_statement(review: dict) -> str:
         parts.append(f"{review['figures_without_alt']} figure(s) had no alt text")
     if review.get("tables_without_headers"):
         parts.append(f"{review['tables_without_headers']} table(s) had no header cells")
+    if review.get("formulas_model_unchecked"):
+        parts.append(
+            f"{review['formulas_model_unchecked']} formula(s) had alt text read by a model "
+            "that no person checked"
+        )
+    if review.get("formulas_left_out"):
+        parts.append(
+            f"{review['formulas_left_out']} unreadable formula(s) were left out as decoration"
+        )
     return (
         "; ".join(parts)
         + ". A record of human review, not a conformance claim; machine checks are separate."

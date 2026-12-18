@@ -689,3 +689,4 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .choice input { margin-top: 0.2rem; accent-color: var(--ink); }
 .choice-detail { display: block; margin-top: 0.1rem; }
 .choice-notes { margin: 0.35rem 0 0; padding-left: 1rem; display: grid; gap: 0.1rem; color: var(--ink-2); }
+.pass-progress { width: 100%; height: 8px; accent-color: var(--ink); }

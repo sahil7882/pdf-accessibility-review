@@ -76,6 +76,10 @@ export interface Reviewed {
   tags_choice?: TagsChoice | null;
   /** Where the elements came from: the layout model, or the original's own tags (repair). */
   elements_from?: ElementSource;
+  /** For formulas whose characters don't read as text, decided for all at once. */
+  formulas_choice?: FormulasChoice | null;
+  /** How many such formulas the reviewer left out as decoration. */
+  formulas_left_out?: number;
   edits: string[];
   dropped: { type: string; page: number; text: string }[];
   elements: Element[];
@@ -84,6 +88,28 @@ export interface Reviewed {
 
 export type TagsChoice = "retag" | "repair" | "keep";
 export type ElementSource = "detected" | "tags";
+export type FormulasChoice = "manual" | "model" | "leave_out";
+
+/** One formula read in a background pass: LaTeX, or why the model could not be shown the box. */
+export interface FormulaRead {
+  page: number;
+  bbox: BBox;
+  latex?: string;
+  error?: string;
+}
+
+/** A background pass of the formula model over many boxes (backend formula_reads.py). */
+export interface FormulaPass {
+  state: "running" | "done" | "cancelled" | "failed" | "stopped";
+  total: number;
+  done: number;
+  failed: number;
+  model: string;
+  error: string | null;
+  seconds_per_formula: number | null;
+  since: number;
+  results: FormulaRead[];
+}
 
 /** What a review can start from (backend GET …/proposal/{source}). */
 export interface Proposal {
@@ -156,7 +182,15 @@ export interface ExportResult {
   text_left_as_artifact?: number | null;
   merged?: string[];
   /** The reviewer's attestation at export: counts, not a verdict. */
-  review?: { elements: number; checked: number; figures_without_alt: number; tables_without_headers: number };
+  review?: {
+    elements: number;
+    checked: number;
+    figures_without_alt: number;
+    tables_without_headers: number;
+    /** Formulas whose alt text a model wrote in a bulk pass and no person checked. */
+    formulas_model_unchecked?: number;
+    formulas_left_out?: number;
+  };
   /** Whether those counts were written into the PDF's XMP metadata, or why not. */
   attestation_embedded?: boolean;
   attestation_skipped?: string | null;

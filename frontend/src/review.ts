@@ -385,3 +385,14 @@ export function headerPattern(e: Element): { rows: number; cols: number } | null
   const fits = cells.every((c) => c.header === headerFor(c.row, c.col, rows, cols));
   return fits ? { rows, cols } : null;
 }
+
+/** Review flag on a formula whose LaTeX and alt text the model wrote in a bulk pass. */
+export const MODEL_READ = "formula-model-read";
+
+/** Indexes of formulas whose characters don't read as text and that nobody has resolved yet. */
+export function unreadableFormulas(elements: Element[]): number[] {
+  return elements.flatMap((e, i) => (e.review?.some((f) => f.code === "formula-unreadable") ? [i] : []));
+}
+
+/** The key that ties a model result back to its element: page and box, as they were sent. */
+export const boxKey = (page: number, bbox: BBox) => `${page}:${bbox.join(",")}`;

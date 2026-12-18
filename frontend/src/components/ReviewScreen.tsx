@@ -28,6 +28,7 @@ import { toast } from "../toasts";
 import type { DocumentInfo } from "../types";
 import { ExistingTagsPanel } from "./ExistingTagsPanel";
 import { ExportPanel } from "./ExportPanel";
+import { FormulaBulkPanel } from "./FormulaBulkPanel";
 import { FontsPanel, useFontReport } from "./FontsPanel";
 import { Furniture, Inspector } from "./Inspector";
 import { OrderList } from "./OrderList";
@@ -507,6 +508,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
 
         <aside className="pane pane-right" aria-label="Details">
           <ExistingTagsPanel docId={docId} />
+          <FormulaBulkPanel docId={docId} />
           <Inspector pdf={pdf} docId={docId} />
           <ExportPanel
             doc={doc}

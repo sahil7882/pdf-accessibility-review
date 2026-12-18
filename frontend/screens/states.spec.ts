@@ -56,6 +56,7 @@ interface Mock {
   fonts?: unknown; // the font report (default: no problems)
   existingTags?: unknown; // the existing-tags report (default: none, 404)
   tagsProposal?: (r: Reviewed) => unknown; // elements from the original's tags (default: none)
+  formulaPass?: unknown; // the formula pass's progress (default: none, 404)
 }
 
 async function mockApi(page: Page, mock: Mock = {}) {
@@ -80,6 +81,7 @@ async function mockApi(page: Page, mock: Mock = {}) {
         ? route.fulfill({ status: 422, json: { detail: { problems: ["element 3: bbox outside the page"] } } })
         : route.fulfill({ json: { saved: true } });
     if (rest === "/existing-tags" && mock.existingTags) return route.fulfill({ json: mock.existingTags });
+    if (rest.startsWith("/formulas") && mock.formulaPass) return route.fulfill({ json: mock.formulaPass });
     if (rest === "/proposal/tags" && mock.tagsProposal) return route.fulfill({ json: mock.tagsProposal(reviewed(sample)) });
     if (rest === "/proposal/detected") {
       const r = reviewed(sample);
@@ -615,4 +617,25 @@ test("44 review, an already-tagged original", async ({ page }) => {
   await page.getByRole("radio", { name: /^Repair the existing tags/ }).and(page.locator(":checked")).waitFor();
   await box(page, 3).click();
   await shot(page, "46-review-existing-tags-repaired");
+});
+
+test("47 review, unreadable formulas read in the background", async ({ page }) => {
+  const formula = (r: Reviewed, i: number) => ({
+    ...r.elements[i],
+    review: [{ code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text." }],
+  });
+  await mockApi(page, {
+    edit: (r) => ({
+      ...r,
+      formulas_choice: "model",
+      elements: r.elements.map((e, i) => (i >= 5 && i < 9 ? formula(r, i) : e)),
+    }),
+    formulaPass: {
+      state: "running", total: 3769, done: 412, failed: 3, model: "TexTeller", error: null,
+      seconds_per_formula: 4.1, since: 0, results: [],
+    },
+  });
+  await openReview(page);
+  await page.getByRole("region", { name: /^Unreadable formulas/ }).scrollIntoViewIfNeeded();
+  await shot(page, "47-review-formulas-in-background");
 });

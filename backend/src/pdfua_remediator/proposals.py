@@ -37,6 +37,11 @@ TYPE_MAP = {
 }
 
 
+# How the reviewer handles the formulas whose characters don't read as text, all at once:
+# one by one, read all with the formula model (marked as not checked), or leave them out as
+# decoration. Absent or null in the contract: not chosen (one by one).
+FORMULA_CHOICES = ("manual", "model", "leave_out")
+
 # A formula's text-layer characters read as math only if few are broken (U+FFFD: no Unicode).
 UNREADABLE_SHARE = 0.1
 
