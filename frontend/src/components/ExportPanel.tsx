@@ -25,9 +25,11 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
   const elements = useReview((s) => s.reviewed?.elements);
   const artifacts = useReview((s) => s.reviewed?.artifacts);
   const langGuessed = useReview((s) => s.reviewed?.lang_from === "default");
+  const tagsChoice = useReview((s) => s.reviewed?.tags_choice);
+  const keep = tagsChoice === "keep";
   const open = useMemo(
-    () => openDecisions(elements ?? [], artifacts ?? [], langGuessed),
-    [elements, artifacts, langGuessed],
+    () => openDecisions(elements ?? [], artifacts ?? [], { langGuessed, tagsChoice }),
+    [elements, artifacts, langGuessed, tagsChoice],
   );
   const checked = useMemo(() => (elements ?? []).filter((e) => e.confirmed).length, [elements]);
   const total = elements?.length ?? 0;
@@ -45,6 +47,11 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
   }, [open.total, setConfirming]);
   const jumpToFirst = () => {
     setConfirming(false);
+    if (open.tags) {
+      const choice = document.querySelector<HTMLInputElement>('input[name="tags-choice"]');
+      choice?.scrollIntoView({ block: "nearest" });
+      return choice?.focus();
+    }
     if (open.first !== null) return onJump(open.first);
     if (open.language) return document.getElementById("doc-lang")?.focus();
     // Only headers/footers are open: take the reviewer to that card.
@@ -73,16 +80,26 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                 ))}
               </ul>
               <button type="button" className="btn btn-light btn-sm" onClick={jumpToFirst}>
-                {open.first !== null ? "Go to the first" : open.language ? "Go to the language" : "Go to headers and footers"}{" "}
+                {open.tags
+                  ? "Go to the existing tags"
+                  : open.first !== null
+                    ? "Go to the first"
+                    : open.language
+                      ? "Go to the language"
+                      : "Go to headers and footers"}{" "}
                 <ArrowRight size={13} aria-hidden="true" />
               </button>
             </>
+          ) : keep ? (
+            <p className="small">The original's own tags are exported as they are; check them in a screen reader.</p>
           ) : (
             <p className="small">Still check the reading order and heading levels yourself.</p>
           )}
-          <p className="small checked-line">
-            Elements checked by you: <strong>{checked}</strong> of {total}
-          </p>
+          {!keep && (
+            <p className="small checked-line">
+              Elements checked by you: <strong>{checked}</strong> of {total}
+            </p>
+          )}
         </div>
         {confirming ? (
           <div className="confirm-export" role="group" aria-labelledby="confirm-export-text">
@@ -117,7 +134,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
           ) : (
             <FileOutput size={14} aria-hidden="true" />
           )}
-          {exporting ? "Exporting and checking…" : "Export tagged PDF"}
+          {exporting ? "Exporting and checking…" : keep ? "Export with the existing tags" : "Export tagged PDF"}
         </button>
         )}
 

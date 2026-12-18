@@ -1,7 +1,9 @@
 """Export: reviewed document -> tagged, finalized PDF.
 
 writer (tagAsIs on the untouched original) -> finalize (merge multi-page parts, document-level
-PDF/UA-1 entries). Optionally checks the result: veraPDF PDF/UA-1 and fidelity against the
+PDF/UA-1 entries). For an already-tagged original whose reviewer chose to keep its tags
+(`tags_choice: "keep"`), the writer is skipped: the original's own structure goes out as it is,
+with only the document-level entries set. Optionally checks the result: veraPDF PDF/UA-1 and fidelity against the
 original. A veraPDF pass is necessary, not sufficient: it does not make the document
 "compliant"; reading order, alt text and headers are the reviewer's attestation.
 """
@@ -87,9 +89,18 @@ def export(
         reviewed_path.write_text(
             json.dumps(doc, indent=1, ensure_ascii=False), encoding="utf-8"
         )
-        tagged = work / "tagged.pdf"
-        report = run_writer(reviewed_path, tagged)
-        review = attestation(doc)
+        if doc.get("tags_choice") == "keep":
+            # The existing structure is kept, so the reviewed elements are not used and there
+            # is no element-by-element review to attest.
+            tagged = Path(doc["source"])
+            report = WriterReport(
+                lines=["existing tags kept: the original's structure tree is unchanged"]
+            )
+            review = {}
+        else:
+            tagged = work / "tagged.pdf"
+            report = run_writer(reviewed_path, tagged)
+            review = attestation(doc)
         fin = finalize(
             tagged,
             Path(output),

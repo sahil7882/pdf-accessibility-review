@@ -86,7 +86,9 @@ class FakeRecognizer:
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        worker_mod, "_fonts", lambda pdf: {"available": False, "reason": "test"}
+        worker_mod,
+        "_original_checks",
+        lambda pdf: ({"available": False, "reason": "test"}, None),
     )
     store = Store(tmp_path / "data")
     detect = {"fn": fake_detect}
@@ -178,6 +180,9 @@ def test_upload_is_processed_into_a_reviewable_document(setup):
     assert [e["type"] for e in reviewed["elements"]] == ["H", "P"]
     assert reviewed["title"] == "Annual Report"
     assert (reviewed["lang"], reviewed["lang_from"]) == ("en-US", "default")
+    assert "tags_choice" not in reviewed  # nothing to decide for an untagged original
+    tags = client.get(f"/api/documents/{doc['id']}/existing-tags").json()
+    assert tags["tagged"] is False and tags["ua1_failed"] is None
     assert Path(reviewed["source"]) == store.original(doc["id"]).resolve()
     assert client.get(f"/api/documents/{doc['id']}/fonts").json()["available"] is False
     pdf = client.get(f"/api/documents/{doc['id']}/original.pdf")
@@ -280,7 +285,9 @@ def test_events_stream_until_ready(setup):
 
 
 def test_interrupted_documents_are_queued_again_at_start(tmp_path, monkeypatch):
-    monkeypatch.setattr(worker_mod, "_fonts", lambda pdf: {"available": False})
+    monkeypatch.setattr(
+        worker_mod, "_original_checks", lambda pdf: ({"available": False}, None)
+    )
     store = Store(tmp_path / "data")
     doc = store.create("a.pdf", make_pdf(tmp_path / "a.pdf"))
     store.update(doc.id, status="detecting")  # the previous run stopped mid-way
@@ -294,7 +301,9 @@ def test_the_server_default_language_is_a_default_the_reviewer_checks(
 ):
     import pikepdf
 
-    monkeypatch.setattr(worker_mod, "_fonts", lambda pdf: {"available": False})
+    monkeypatch.setattr(
+        worker_mod, "_original_checks", lambda pdf: ({"available": False}, None)
+    )
     store = Store(tmp_path / "data")
     plain = store.create("a.pdf", make_pdf(tmp_path / "a.pdf"))
     with pikepdf.open(tmp_path / "a.pdf") as pdf:
@@ -481,7 +490,7 @@ def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
             line = f"`{method.upper()} {path.replace('{doc_id}', '{id}')}`"
             assert line in guide, f"docs/api.md does not describe {line}"
             documented += 1
-    assert documented == 13
+    assert documented == 14
     assert "`GET /api/openapi.json`" in guide
 
 

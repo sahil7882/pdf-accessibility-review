@@ -666,3 +666,25 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .formula-source, .formula-input { font-family: var(--font-mono); font-size: 0.75rem; }
 .formula-source { display: block; white-space: pre-wrap; word-break: break-all; background: #fff; border-radius: 8px; padding: 0.4rem 0.5rem; color: var(--ink); }
 .formula-problem { color: var(--bad-ink); font-size: 0.8rem; }
+
+/* Existing tags (an already-tagged original) */
+.stack-xs { display: flex; flex-direction: column; gap: 0.45rem; }
+.stack-xs p { margin: 0; }
+.notice { margin: 0; border-radius: 12px; padding: 0.55rem 0.7rem; background: var(--warn-tint); color: var(--warn-ink); border: 1px solid rgb(217 119 6 / 0.35); }
+.tags-headline { font-size: 0.9rem; }
+.tags-headline strong { font-family: var(--font-display); font-size: 1.35rem; font-weight: 400; }
+.coverage-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--sand); border: 1px solid var(--line-strong); }
+.coverage-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+.coverage-legend li { display: flex; align-items: center; gap: 0.4rem; }
+.swatch { width: 0.7rem; height: 0.7rem; border-radius: 3px; flex-shrink: 0; border: 1px solid rgb(17 17 18 / 0.25); }
+.cov-tagged { background: var(--ok-line); }
+.cov-artifact { background: #a8a29e; }
+.cov-untagged { background: var(--bad-line); }
+.tags-failed ul { margin: 0.3rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; overflow-wrap: anywhere; }
+.tags-failed summary { cursor: pointer; }
+.choice-group { border: 0; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.choice-group legend { padding: 0; margin-bottom: 0.4rem; }
+.choice { display: flex; align-items: flex-start; gap: 0.5rem; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 0.55rem 0.65rem; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.choice input { margin-top: 0.2rem; accent-color: var(--ink); }
+.choice-detail { display: block; margin-top: 0.1rem; }

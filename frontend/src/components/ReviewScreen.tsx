@@ -26,6 +26,7 @@ import { notesFor, openDecisions } from "../review";
 import { useReview } from "../store";
 import { toast } from "../toasts";
 import type { DocumentInfo } from "../types";
+import { ExistingTagsPanel } from "./ExistingTagsPanel";
 import { ExportPanel } from "./ExportPanel";
 import { FontsPanel, useFontReport } from "./FontsPanel";
 import { Furniture, Inspector } from "./Inspector";
@@ -208,9 +209,10 @@ export function ReviewScreen({ docId }: { docId: string }) {
   // A language nobody has checked yet: the PDF didn't declare one, so the server's default was used.
   const langGuessed = s.reviewed?.lang_from === "default";
   const fontReport = useFontReport(docId);
+  const tagsChoice = s.reviewed?.tags_choice;
   const openCount = useMemo(
-    () => openDecisions(elements, s.reviewed?.artifacts ?? [], langGuessed).total,
-    [elements, s.reviewed?.artifacts, langGuessed],
+    () => openDecisions(elements, s.reviewed?.artifacts ?? [], { langGuessed, tagsChoice }).total,
+    [elements, s.reviewed?.artifacts, langGuessed, tagsChoice],
   );
   // Both export buttons ask first while decisions are open (see ExportPanel).
   const requestExport = () => {
@@ -504,6 +506,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
         </section>
 
         <aside className="pane pane-right" aria-label="Details">
+          <ExistingTagsPanel docId={docId} />
           <Inspector pdf={pdf} docId={docId} />
           <ExportPanel
             doc={doc}

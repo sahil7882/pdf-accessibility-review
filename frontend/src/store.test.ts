@@ -225,6 +225,23 @@ describe("commands", () => {
     state().setLang("de-DE");
     expect(state().reviewed).toMatchObject({ lang: "de-DE", lang_from: "set" });
   });
+
+  it("the choice for an already-tagged original is logged and undoable", () => {
+    state().load({ ...doc(), tags_choice: null });
+    state().setTagsChoice("keep");
+    state().setTagsChoice("keep"); // unchanged: nothing more to log
+    state().setTagsChoice("retag");
+    expect(state().reviewed!.tags_choice).toBe("retag");
+    expect(state().reviewed!.edits).toEqual(["existing tags kept", "existing tags replaced by new tags"]);
+    state().undo();
+    expect(state().reviewed!.tags_choice).toBe("keep");
+  });
+
+  it("an untagged original has no tags choice to make", () => {
+    state().setTagsChoice("keep");
+    expect(state().reviewed!.tags_choice).toBeUndefined();
+    expect(state().reviewed!.edits).toEqual([]);
+  });
 });
 
 describe("undo and redo", () => {

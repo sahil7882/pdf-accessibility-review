@@ -3,7 +3,7 @@
 // edit state, so they update as the reviewer works. None of them is a PDF/UA verdict: they
 // point at what a person should look at.
 
-import type { Artifact, BBox, Element, ReviewFlag, TableCell } from "./types";
+import type { Artifact, BBox, Element, ReviewFlag, TableCell, TagsChoice } from "./types";
 
 export type NoteLevel = ReviewFlag["level"];
 
@@ -305,11 +305,29 @@ export interface OpenDecisions {
   first: number | null; // first element (reading order) with a decision, to jump to
   lines: string[]; // "2 figures without alt text", in a stable order
   language: boolean; // the document language is a default nobody has confirmed
+  tags: boolean; // the original is tagged and nobody has said what to do with its tags
+}
+
+export interface DecisionContext {
+  langGuessed?: boolean;
+  /** `Reviewed.tags_choice`: undefined for an untagged original, null while undecided. */
+  tagsChoice?: TagsChoice | null;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function openDecisions(elements: Element[], artifacts: Artifact[], langGuessed = false): OpenDecisions {
+export function openDecisions(elements: Element[], artifacts: Artifact[], context: DecisionContext = {}): OpenDecisions {
+  const langGuessed = Boolean(context.langGuessed);
+  const tagsOpen = context.tagsChoice === null;
+  const documentLines = [
+    tagsOpen && "what to do with the existing tags",
+    langGuessed && "the document language: a default to confirm",
+  ].filter((l): l is string => Boolean(l));
+  const documentTotal = documentLines.length;
+  // Keeping the original's tags: the elements are not written, so only document-level
+  // decisions (language) still count.
+  if (context.tagsChoice === "keep")
+    return { total: documentTotal, first: null, lines: documentLines, language: langGuessed, tags: false };
   const notes = notesFor(elements);
   let figures = 0;
   let tables = 0;
@@ -330,7 +348,7 @@ export function openDecisions(elements: Element[], artifacts: Artifact[], langGu
   });
   const furniture = furnitureGroups(artifacts).filter((g) => g.review.some((f) => f.level === "decide")).length;
   const lines = [
-    langGuessed && "the document language: a default to confirm",
+    ...documentLines,
     figures && plural(figures, "figure without alt text", "figures without alt text"),
     tables && plural(tables, "table without header cells", "tables without header cells"),
     overlapping &&
@@ -339,8 +357,8 @@ export function openDecisions(elements: Element[], artifacts: Artifact[], langGu
     furniture &&
       plural(furniture, "header or footer that may be real content", "headers or footers that may be real content"),
   ].filter((l): l is string => Boolean(l));
-  const total = figures + tables + overlapping + flagged + furniture + (langGuessed ? 1 : 0);
-  return { total, first, lines, language: langGuessed };
+  const total = figures + tables + overlapping + flagged + furniture + documentTotal;
+  return { total, first, lines, language: langGuessed, tags: tagsOpen };
 }
 
 /** Header kind a cell gets from "n header rows at the top, m header columns at the left". */

@@ -99,6 +99,7 @@ From `backend/`:
 
 ```bash
 uv run python -m pdfua_remediator fonts   IN.pdf                        # font problems tagging can't fix
+uv run python -m pdfua_remediator tags    IN.pdf                        # tags the PDF already has, and how much text they cover
 uv run python -m pdfua_remediator detect  IN.pdf -o blocks.json         # layout proposals
 uv run python -m pdfua_remediator propose blocks.json IN.pdf -o reviewed.json
 #   ... review / edit reviewed.json (or use the review UI: `serve`) ...
@@ -112,6 +113,9 @@ uv run python -m pdfua_remediator serve       # local review server on 127.0.0.1
 `serve` opens the review UI in your browser: upload a PDF, check and fix the proposed structure
 (reading order, tags, heading levels, alt text, headers and footers), then export and see the
 veraPDF result. Documents stay in your per-user data folder and are never sent anywhere.
+If the PDF is already tagged, the review shows how much of its text those tags cover, which
+programs made it and which PDF/UA rules it fails, and you choose to tag it again or keep its
+own tags.
 For math, the inspector can suggest LaTeX for a formula with a model that runs on this computer;
 you compare it with the page before accepting it (see
 [docs/formula-recognition.md](docs/formula-recognition.md)).

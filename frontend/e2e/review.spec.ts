@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import type { Artifact, DocumentInfo, Element, FontReport, Reviewed, TableCell } from "../src/types";
+import type { Artifact, DocumentInfo, Element, ExistingTags, FontReport, Reviewed, TableCell } from "../src/types";
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
@@ -69,6 +69,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
       return route.fulfill({ json: { saved: true } });
     }
     if (path === `documents/${ID}/fonts`) return route.fulfill({ json: fonts });
+    if (path === `documents/${ID}/existing-tags` && existingTags) return route.fulfill({ json: existingTags });
     if (path === `documents/${ID}/formula` && method === "POST") {
       formulaRequests.push(route.request().postDataJSON());
       return route.fulfill({ json: { latex: "E = m c^{3}", model: "TexTeller", image: PIXEL } });
@@ -95,12 +96,14 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
 
 const cspErrors: string[] = [];
 const formulaRequests: unknown[] = [];
+let existingTags: ExistingTags | null = null; // the report for an already-tagged original
 /** A 1x1 white PNG: the crop the fake model "read". */
 const PIXEL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
 test.beforeEach(() => {
   cspErrors.length = 0;
   formulaRequests.length = 0;
+  existingTags = null;
 });
 test.afterEach(() => {
   expect(cspErrors, "the page broke the server's CSP").toEqual([]);
@@ -322,6 +325,62 @@ test("long lists never make the workbench page scroll", async ({ page }) => {
     }));
     expect(scroll, `document height in view ${name}`).toBeLessThanOrEqual(view);
   }
+});
+
+const TAGGED: ExistingTags = {
+  tagged: true,
+  marked: true,
+  claims_pdfua: null,
+  creator: "Writer",
+  producer: "LibreOffice 7.6",
+  pages: 3,
+  coverage: { tagged: 26, artifact: 5, untagged: 10, tagged_percent: 63.4, artifact_percent: 12.2, untagged_percent: 24.4 },
+  elements: 4,
+  types: { H1: 1, P: 1, Figure: 1, Document: 1 },
+  headings: 1,
+  figures: 1,
+  figures_without_alt: 1,
+  tables: 0,
+  lists: 0,
+  custom_types: ["MyHeading"],
+  truncated: false,
+  ua1_failed: { "7.3-1": "Figure tags shall include an alternative representation or replacement text" },
+};
+
+test("an already-tagged original shows what its tags cover and asks what to do with them", async ({ page }) => {
+  existingTags = TAGGED;
+  const elements: Element[] = [...REVIEWED.elements.slice(0, 2), { type: "Figure", page: 1, bbox: [300, 300, 400, 400], alt: "" }];
+  const saved = await mockApi(page, { ...REVIEWED, elements, tags_choice: null });
+  await openReview(page);
+  const card = page.getByRole("region", { name: /^Existing tags/ });
+  await expect(card.getByText("of the text is tagged")).toContainText("63.4%");
+  await expect(card.getByText("Neither (a screen reader may skip it): 24.4%")).toBeVisible();
+  await expect(card.getByText("Made with Writer · PDF by LibreOffice 7.6")).toBeVisible();
+  await expect(card.getByText("4 tags: 1 heading, 0 tables, 0 lists, 1 figure (1 without alt text).")).toBeVisible();
+  await expect(card.getByText("Fails 1 PDF/UA-1 rule")).toBeVisible();
+
+  const panel = page.getByRole("region", { name: "Export and checks" });
+  await expect(panel.getByText("Before export: 2 decisions open")).toBeVisible();
+  await expect(panel.getByText("what to do with the existing tags")).toBeVisible();
+  await panel.getByRole("button", { name: "Go to the existing tags" }).click();
+  await expect(card.getByRole("radio", { name: /^Tag it again/ })).toBeFocused();
+  await expectNoAxeViolations(page);
+
+  // Keeping the original's tags: the elements are not written, so the figure is no decision.
+  await card.getByRole("radio", { name: /^Keep the existing tags/ }).check();
+  await expect(card.getByRole("note")).toContainText("not used in the export");
+  await expect(panel.getByText("No open decisions")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Export with the existing tags" })).toBeVisible();
+  await expectNoAxeViolations(page);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  expect(saved[0]).toMatchObject({ tags_choice: "keep", edits: ["existing tags kept"] });
+});
+
+test("an untagged original has no existing-tags card", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await expect(page.getByRole("region", { name: /^Existing tags/ })).toHaveCount(0);
 });
 
 test("export asks before exporting with open decisions", async ({ page }) => {

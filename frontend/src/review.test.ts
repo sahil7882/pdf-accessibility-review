@@ -123,15 +123,35 @@ describe("openDecisions", () => {
     ]);
   });
   it("is empty when nothing is open", () => {
-    expect(openDecisions([fig("ok")], [])).toEqual({ total: 0, first: null, lines: [], language: false });
+    expect(openDecisions([fig("ok")], [])).toEqual({ total: 0, first: null, lines: [], language: false, tags: false });
   });
 
   it("counts a default language nobody confirmed as one decision", () => {
-    expect(openDecisions([fig("ok")], [], true)).toEqual({
+    expect(openDecisions([fig("ok")], [], { langGuessed: true })).toEqual({
       total: 1,
       first: null,
       lines: ["the document language: a default to confirm"],
       language: true,
+      tags: false,
+    });
+  });
+
+  it("asks what to do with an original's tags until someone decides", () => {
+    const open = openDecisions([fig()], [], { tagsChoice: null });
+    expect(open.tags).toBe(true);
+    expect(open.lines).toEqual(["what to do with the existing tags", "1 figure without alt text"]);
+    expect(open.total).toBe(2);
+    expect(openDecisions([fig()], [], { tagsChoice: "retag" }).tags).toBe(false);
+  });
+
+  it("counts only document decisions when the original's tags are kept", () => {
+    // The elements are not written: a figure without alt text in them is not a decision.
+    expect(openDecisions([fig()], [], { tagsChoice: "keep", langGuessed: true })).toEqual({
+      total: 1,
+      first: null,
+      lines: ["the document language: a default to confirm"],
+      language: true,
+      tags: false,
     });
   });
 });

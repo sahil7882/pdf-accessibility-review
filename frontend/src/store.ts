@@ -6,7 +6,7 @@ import { applyPatches, enablePatches, produceWithPatches, type Patch } from "imm
 import { create } from "zustand";
 import { headerFor, unionBox } from "./review";
 import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, type TextFor } from "./tableGrid";
-import type { Artifact, BBox, Element, ElementType, Reviewed } from "./types";
+import type { Artifact, BBox, Element, ElementType, Reviewed, TagsChoice } from "./types";
 
 enablePatches();
 
@@ -63,6 +63,8 @@ export interface ReviewState {
   addElement: (element: Element) => void;
   setTitle: (title: string) => void;
   setLang: (lang: string) => void;
+  /** For an already-tagged original: tag it again, or keep its own tags. */
+  setTagsChoice: (choice: TagsChoice) => void;
 }
 
 /** Elements whose box is the whole story: lists and tables are made of their items and cells. */
@@ -417,6 +419,13 @@ export const useReview = create<ReviewState>()((set, get) => {
       command(same ? `language ${lang} confirmed` : `language set to ${lang}`, (d) => {
         d.lang = lang;
         d.lang_from = "set";
+      });
+    },
+    setTagsChoice: (choice) => {
+      const current = get().reviewed;
+      if (!current || current.tags_choice === undefined || current.tags_choice === choice) return;
+      command(choice === "keep" ? "existing tags kept" : "existing tags replaced by new tags", (d) => {
+        d.tags_choice = choice;
       });
     },
   };
