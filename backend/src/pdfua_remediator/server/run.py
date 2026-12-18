@@ -46,7 +46,7 @@ def serve(
 
     from pdfua_remediator import logs
     from pdfua_remediator.proposals import DEFAULT_LANG, valid_lang
-    from pdfua_remediator.server.app import create_app
+    from pdfua_remediator.server.app import _version, create_app
     from pdfua_remediator.server.store import Store
     from pdfua_remediator.server.worker import Worker
 
@@ -97,12 +97,3 @@ def serve(
         uvicorn.Server(config).run(sockets=[sock])
     finally:
         log.info("stop")
-
-
-def _version() -> str:
-    from importlib.metadata import PackageNotFoundError, version
-
-    try:
-        return version("pdfua-remediator")
-    except PackageNotFoundError:
-        return "unknown"

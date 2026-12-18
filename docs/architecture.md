@@ -248,7 +248,9 @@ on one line), pages, explanation and what the author can do. After export, a fai
 ## Local server (`python -m pdfua_remediator serve`)
 
 Documents never leave the computer. `pdfua_remediator/server/`: a FastAPI app bound to **127.0.0.1 only**, on a random free port by
-default, with a fresh token per launch.
+default, with a fresh token per launch. Endpoints, authentication and a scripting example:
+[api.md](api.md); the OpenAPI spec is served at `/api/openapi.json` (behind the token, no
+interactive docs page, since that would load scripts from a CDN).
 
 - **Access:** the printed link carries the token once (`/?token=…`); the server answers with an
   HttpOnly, SameSite=Strict cookie and a redirect. API clients may send `Authorization: Bearer`.

@@ -115,6 +115,10 @@ For math, the inspector can suggest LaTeX for a formula with a model that runs o
 you compare it with the page before accepting it (see
 [docs/formula-recognition.md](docs/formula-recognition.md)).
 
+To script it instead, use the same HTTP API the UI uses: upload, read and change the proposed
+structure, export and read the checks. See [`docs/api.md`](docs/api.md) for authentication,
+every endpoint and a full example.
+
 ### Configuration
 
 The UI sets each document's title and language. Everything else is set when you start `serve`:
@@ -152,7 +156,7 @@ pnpm build          # -> frontend/dist, which `serve` picks up
 ```
 
 The reviewed-document format and how the pipeline, server and review UI work are in
-[`docs/architecture.md`](docs/architecture.md). Which models could recognise formulas (local and
+[`docs/architecture.md`](docs/architecture.md); the HTTP API is in [`docs/api.md`](docs/api.md). Which models could recognise formulas (local and
 cloud), with measurements, is in [`docs/formula-recognition.md`](docs/formula-recognition.md).
 
 ## Development
