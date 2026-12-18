@@ -261,7 +261,9 @@ interactive docs page, since that would load scripts from a CDN).
   directory (`PDFUA_DATA_DIR` overrides): `original.pdf` (never modified), `blocks.json`,
   `fonts.json`, `reviewed.json`, `export/`. Deleting a document removes the folder.
 - **Model worker** (`worker.py`): one long-lived *spawned* process runs detect → propose → font
-  report, one document at a time. Docling's models load once (the converter is cached); a crash
+  report, one document at a time. Docling's models load once (the converter is cached), from the
+  local cache without contacting Hugging Face, which is used only to download a missing model
+  (`hub.py`; TexTeller loads the same way); a crash
   there doesn't take the API down, and documents left half-processed are queued again at the next
   start. It watches the server process and exits when it ends, even when the server is killed
   outright and never sends the stop message, so no worker is left holding the models in memory.
