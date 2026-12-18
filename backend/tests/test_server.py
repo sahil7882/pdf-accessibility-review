@@ -495,7 +495,10 @@ from pdfua_remediator.server import worker
 if __name__ == "__main__":
     data = sys.argv[1]
     ctx = mp.get_context("spawn")
-    child = ctx.Process(target=worker._process_main, args=(data, ctx.Queue()), daemon=True)
+    # Keep the queue referenced, as the server does: on Linux its semaphore is freed with it, and a
+    # worker that has not opened it yet fails to start.
+    jobs = ctx.Queue()
+    child = ctx.Process(target=worker._process_main, args=(data, jobs), daemon=True)
     child.start()
     log = Path(data) / "logs" / "worker.log"
     end = time.time() + 60
