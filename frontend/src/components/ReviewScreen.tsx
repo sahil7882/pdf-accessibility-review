@@ -27,6 +27,7 @@ import { useReview } from "../store";
 import { toast } from "../toasts";
 import type { DocumentInfo } from "../types";
 import { ExportPanel } from "./ExportPanel";
+import { FontsPanel, useFontReport } from "./FontsPanel";
 import { Furniture, Inspector } from "./Inspector";
 import { OrderList } from "./OrderList";
 import { PageView, type Zoom } from "./PageView";
@@ -206,6 +207,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
 
   // A language nobody has checked yet: the PDF didn't declare one, so the server's default was used.
   const langGuessed = s.reviewed?.lang_from === "default";
+  const fontReport = useFontReport(docId);
   const openCount = useMemo(
     () => openDecisions(elements, s.reviewed?.artifacts ?? [], langGuessed).total,
     [elements, s.reviewed?.artifacts, langGuessed],
@@ -507,6 +509,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
             doc={doc}
             startError={exportError}
             onExport={() => void startExport()}
+            fontRules={fontReport && fontReport !== "missing" && fontReport.available ? fontReport.expected_rules : []}
             confirming={confirmExport}
             onConfirming={setConfirmExport}
             onJump={(index) => {
@@ -514,6 +517,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
               setPane("page");
             }}
           />
+          <FontsPanel docId={docId} report={fontReport} />
           <Furniture />
         </aside>
       </main>

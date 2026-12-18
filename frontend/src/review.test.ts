@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { furnitureGroups, headerPattern, notesFor, openDecisions, pageRanges, summary, tableOverlaps } from "./review";
+import { furnitureGroups, headerPattern, notesFor, openDecisions, pageRanges, pagesText, summary, tableOverlaps } from "./review";
 import type { Artifact, Element } from "./types";
 import { pageSlice } from "./components/Pager";
 
@@ -86,6 +86,14 @@ describe("pageSlice", () => {
     expect(pageSlice(250, 100, 2)).toEqual({ pages: 3, current: 2, start: 200, end: 250 });
     expect(pageSlice(250, 100, 9)).toEqual({ pages: 3, current: 2, start: 200, end: 250 });
     expect(pageSlice(0, 100, 0)).toEqual({ pages: 1, current: 0, start: 0, end: 0 });
+  });
+});
+
+describe("pagesText", () => {
+  it("names one page, short ranges, or the span of scattered pages", () => {
+    expect(pagesText([4])).toBe("page 4");
+    expect(pagesText([1, 2, 3, 7])).toBe("pages 1–3, 7");
+    expect(pagesText([2, 4, 6, 8, 10])).toBe("pages 2–10 (5 pages)");
   });
 });
 

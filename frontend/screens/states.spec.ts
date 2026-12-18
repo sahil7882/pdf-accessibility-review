@@ -53,6 +53,7 @@ interface Mock {
   saveFails?: boolean;
   exportAs?: Partial<DocumentInfo>; // what POST export returns
   edit?: (r: Reviewed) => Reviewed; // change the sample's reviewed JSON before serving it
+  fonts?: unknown; // the font report (default: no problems)
 }
 
 async function mockApi(page: Page, mock: Mock = {}) {
@@ -76,6 +77,8 @@ async function mockApi(page: Page, mock: Mock = {}) {
       return mock.saveFails
         ? route.fulfill({ status: 422, json: { detail: { problems: ["element 3: bbox outside the page"] } } })
         : route.fulfill({ json: { saved: true } });
+    if (rest === "/fonts")
+      return route.fulfill({ json: mock.fonts ?? { available: true, problems: [], expected_rules: [], truncated: false } });
     if (rest === "/formula" && method === "POST")
       return route.fulfill({
         json: {
@@ -534,4 +537,11 @@ test("42 review, default language to confirm", async ({ page }) => {
   await mockApi(page, { edit: (r) => ({ ...r, lang: "en-US", lang_from: "default" }) });
   await openReview(page);
   await shot(page, "42-review-default-language");
+});
+
+test("43 review, font problems in the original", async ({ page }) => {
+  await mockApi(page, { fonts: JSON.parse(readFileSync(repo("frontend/tests/fixtures/fonts.report.json"), "utf-8")) });
+  await openReview(page);
+  await page.getByRole("region", { name: /^Fonts/ }).scrollIntoViewIfNeeded();
+  await shot(page, "43-review-font-problems");
 });

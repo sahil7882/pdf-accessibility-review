@@ -2,7 +2,7 @@ import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image a
 import { useEffect, useMemo, useState } from "react";
 import { FormulaPanel, isFormulaCandidate } from "./FormulaPanel";
 import { Pager, pageSlice } from "./Pager";
-import { furnitureGroups, headerPattern, missingAlt, notesFor, pageRanges, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
+import { furnitureGroups, headerPattern, missingAlt, notesFor, pagesText, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText, pageRuns, textIn } from "../pageText";
 import { gridOf, type Axis, type TextFor } from "../tableGrid";
@@ -680,20 +680,11 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
   );
 }
 
-/** Running headers, footers and page numbers, grouped by repeated text. Ones that read like
- * content are flagged; promoting one makes its first occurrence a paragraph, read once. */
-function pagesText(pages: number[]): string {
-  if (pages.length === 1) return `page ${pages[0]}`;
-  const ranges = pageRanges(pages);
-  // Running headers often sit on every other page: "pages 21–93 (37 pages)" reads better than 37 numbers.
-  return ranges.split(", ").length > 4
-    ? `pages ${Math.min(...pages)}–${Math.max(...pages)} (${new Set(pages).size} pages)`
-    : `pages ${ranges}`;
-}
-
 // Flagged groups come first; a long book can have hundreds of distinct running headers.
 const FURNITURE_PAGE = 20;
 
+/** Running headers, footers and page numbers, grouped by repeated text. Ones that read like
+ * content are flagged; promoting one makes its first occurrence a paragraph, read once. */
 export function Furniture() {
   const artifacts = useReview((s) => s.reviewed?.artifacts ?? []);
   const promote = useReview((s) => s.promote);

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import type { Artifact, DocumentInfo, Element, Reviewed, TableCell } from "../src/types";
+import type { Artifact, DocumentInfo, Element, FontReport, Reviewed, TableCell } from "../src/types";
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
@@ -37,7 +37,9 @@ function info(overrides: Partial<DocumentInfo> = {}): DocumentInfo {
 }
 
 /** A fake of the local API. Returns the bodies of saved reviews, newest last. */
-async function mockApi(page: Page, reviewed: Reviewed = REVIEWED): Promise<Reviewed[]> {
+const NO_FONT_PROBLEMS: FontReport = { available: true, problems: [], expected_rules: [], truncated: false };
+
+async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontReport = NO_FONT_PROBLEMS): Promise<Reviewed[]> {
   const saved: Reviewed[] = [];
   await page.route(
     (url) => url.pathname === "/" || url.pathname === "/index.html",
@@ -66,6 +68,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED): Promise<Revie
       saved.push(route.request().postDataJSON() as Reviewed);
       return route.fulfill({ json: { saved: true } });
     }
+    if (path === `documents/${ID}/fonts`) return route.fulfill({ json: fonts });
     if (path === `documents/${ID}/formula` && method === "POST") {
       formulaRequests.push(route.request().postDataJSON());
       return route.fulfill({ json: { latex: "E = m c^{3}", model: "TexTeller", image: PIXEL } });
@@ -189,6 +192,44 @@ test("a default language asks to be confirmed, and the confirmation is saved", a
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
   expect(saved[0]).toMatchObject({ lang: "en-US", lang_from: "set", edits: ["language en-US confirmed"] });
+});
+
+test("font problems in the original are explained and tied to the failed rule", async ({ page }) => {
+  const report = JSON.parse(readFileSync(fixture("fonts.report.json"), "utf-8")) as FontReport;
+  await mockApi(page, REVIEWED, report);
+  await page.route(`**/api/documents/${ID}/export`, (route) =>
+    route.fulfill({
+      status: 202,
+      json: info({
+        export_status: "exported",
+        export_result: {
+          machine_checks_passed: false,
+          ua1_failed: { "7.21.4.1-1": "The font programs for all fonts used for rendering shall be embedded" },
+          writer_warnings: [],
+          merged: [],
+        },
+      }),
+    }),
+  );
+  await openReview(page);
+  const fonts = page.getByRole("region", { name: /^Fonts/ });
+  await expect(fonts.getByRole("button", { name: "Fonts 1 problem" })).toHaveAttribute("aria-expanded", "true");
+  await expect(fonts.getByText("Font not embedded in the file")).toBeVisible();
+  await expect(fonts.getByText("Helvetica-BoldOblique")).toBeVisible();
+  await expect(fonts.getByText("pages 1–2 · page content · 3 uses")).toBeVisible();
+  await expect(fonts.getByText(/^What to do:/)).toBeVisible();
+  await expectNoAxeViolations(page);
+  await page.getByRole("button", { name: "Export tagged PDF" }).click();
+  await expect(page.getByText("A font problem in the original: see Fonts.")).toBeVisible();
+});
+
+test("a document without font problems says so, collapsed", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  const toggle = page.getByRole("button", { name: "Fonts", exact: true });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(page.getByText("No font problems found.")).toBeVisible();
 });
 
 test("reading order can be changed with the keyboard alone", async ({ page }) => {

@@ -510,6 +510,14 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 
 .furniture-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
 .furniture-item { border-radius: 16px; border: 1px solid var(--line); background: #fff; padding: 0.7rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.font-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.font-item { border-radius: 16px; border: 1px solid var(--line); background: #fff; padding: 0.7rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.font-item p { margin: 0; }
+.font-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
+.font-faces { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; overflow-wrap: anywhere; }
+.font-faces li { font-size: 0.78rem; line-height: 1.35; color: var(--ink-2); }
+.font-faces li .small { font-size: inherit; line-height: inherit; }
+.rule-note { display: block; margin-top: 0.2rem; font-weight: 600; color: var(--ink); }
 .furniture-item.flagged { border-color: rgb(217 119 6 / 0.45); background: var(--warn-tint); }
 .furniture-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
 .furniture-text { min-width: 0; flex: 1 1 12rem; }
