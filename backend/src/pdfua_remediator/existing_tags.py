@@ -26,8 +26,11 @@ from pathlib import Path
 import pikepdf
 
 # What the reviewer chose for an already-tagged original: tag it again from the reviewed
-# elements, or keep its own structure and only finalize. None (in the contract) = not decided.
-TAGS_CHOICES = ("retag", "keep")
+# elements (proposed by the layout model, "retag", or taken from its own tags, "repair"), or keep
+# its own structure and only finalize ("keep"). None (in the contract) = not decided.
+TAGS_CHOICES = ("retag", "repair", "keep")
+# Where the reviewed elements came from: the layout model, or the original's own tags.
+ELEMENT_SOURCES = ("detected", "tags")
 
 # Standard structure types worth counting separately; anything else is summed under its own name.
 HEADINGS = {"H", "H1", "H2", "H3", "H4", "H5", "H6"}

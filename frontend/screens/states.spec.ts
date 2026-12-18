@@ -55,6 +55,7 @@ interface Mock {
   edit?: (r: Reviewed) => Reviewed; // change the sample's reviewed JSON before serving it
   fonts?: unknown; // the font report (default: no problems)
   existingTags?: unknown; // the existing-tags report (default: none, 404)
+  tagsProposal?: (r: Reviewed) => unknown; // elements from the original's tags (default: none)
 }
 
 async function mockApi(page: Page, mock: Mock = {}) {
@@ -79,6 +80,11 @@ async function mockApi(page: Page, mock: Mock = {}) {
         ? route.fulfill({ status: 422, json: { detail: { problems: ["element 3: bbox outside the page"] } } })
         : route.fulfill({ json: { saved: true } });
     if (rest === "/existing-tags" && mock.existingTags) return route.fulfill({ json: mock.existingTags });
+    if (rest === "/proposal/tags" && mock.tagsProposal) return route.fulfill({ json: mock.tagsProposal(reviewed(sample)) });
+    if (rest === "/proposal/detected") {
+      const r = reviewed(sample);
+      return route.fulfill({ json: { elements: r.elements, artifacts: r.artifacts, notes: [] } });
+    }
     if (rest === "/fonts")
       return route.fulfill({ json: mock.fonts ?? { available: true, problems: [], expected_rules: [], truncated: false } });
     if (rest === "/formula" && method === "POST")
@@ -548,9 +554,34 @@ test("43 review, font problems in the original", async ({ page }) => {
   await shot(page, "43-review-font-problems");
 });
 
+/** The sample's elements as if they came from its own tags: one passage the tags leave out. */
+const fromTags = (r: Reviewed) => ({
+  elements: r.elements.map((e, i) =>
+    i === 3
+      ? {
+          ...e,
+          review: [
+            {
+              code: "not-in-original-tags",
+              level: "decide",
+              message:
+                "The original's tags leave this text out, so a screen reader skips it. Keep it (check its type and place in the reading order), or delete it to leave it as decoration.",
+            },
+          ],
+        }
+      : { ...e, review: undefined },
+  ),
+  artifacts: r.artifacts,
+  notes: [
+    "2 paragraph or heading tags held no text (empty lines or drawings) and were left out.",
+    "1 passage the tags leave out was added from the layout model, marked to decide.",
+  ],
+});
+
 test("44 review, an already-tagged original", async ({ page }) => {
   await mockApi(page, {
-    edit: (r) => ({ ...r, tags_choice: null }),
+    edit: (r) => ({ ...r, tags_choice: null, elements_from: "detected" }),
+    tagsProposal: fromTags,
     existingTags: {
       tagged: true,
       marked: true,
@@ -580,4 +611,8 @@ test("44 review, an already-tagged original", async ({ page }) => {
   await page.getByRole("radio", { name: /^Keep the existing tags/ }).check();
   await page.getByRole("region", { name: "Export and checks" }).scrollIntoViewIfNeeded();
   await shot(page, "45-review-existing-tags-kept");
+  await page.getByRole("radio", { name: /^Repair the existing tags/ }).click();
+  await page.getByRole("radio", { name: /^Repair the existing tags/ }).and(page.locator(":checked")).waitFor();
+  await box(page, 3).click();
+  await shot(page, "46-review-existing-tags-repaired");
 });

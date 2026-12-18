@@ -1,0 +1,257 @@
+"""Review elements from an already-tagged PDF's own tags ("repair the existing tags")."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pikepdf
+import pytest
+from test_existing_tags import tagged_pdf
+
+from pdfua_remediator.from_tags import (
+    artifacts_outside,
+    elements_from_tags,
+    fill_untagged,
+)
+
+N = pikepdf.Name
+
+
+def _font(pdf):
+    return pdf.make_indirect(
+        pikepdf.Dictionary(Type=N.Font, Subtype=N.Type1, BaseFont=N.Helvetica)
+    )
+
+
+def _pdf(path: Path, content: bytes, build, *, mediabox=None, rotate=None) -> Path:
+    """One page with `content`; `build(pdf, page, elem)` returns the Document's kids."""
+    pdf = pikepdf.new()
+    page = pdf.add_blank_page(page_size=(612, 792))
+    if mediabox:
+        page.obj.MediaBox = pikepdf.Array(mediabox)
+    if rotate:
+        page.obj.Rotate = rotate
+    page.obj.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=_font(pdf)))
+    page.obj.Contents = pdf.make_stream(content)
+    root = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructTreeRoot))
+    doc = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N.Document, P=root))
+
+    def elem(kind: str, parent, kids=None, **extra):
+        d = pdf.make_indirect(
+            pikepdf.Dictionary(
+                Type=N.StructElem, S=N("/" + kind), P=parent, Pg=page.obj, **extra
+            )
+        )
+        if kids is not None:
+            d.K = kids
+        return d
+
+    doc.K = pikepdf.Array(build(pdf, doc, elem))
+    root.K = doc
+    root.RoleMap = pikepdf.Dictionary(FE_Note=N.Note)
+    pdf.Root.StructTreeRoot = root
+    pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True)
+    pdf.save(path)
+    return path
+
+
+def _line(mcid: int, y: int, text: str, tag: str = "P", x: int = 72) -> bytes:
+    return f"/{tag} <</MCID {mcid}>> BDC BT /F1 11 Tf {x} {y} Td ({text}) Tj ET EMC\n".encode()
+
+
+def test_headings_and_paragraphs_come_from_the_tags(tmp_path):
+    r = elements_from_tags(tagged_pdf(tmp_path / "t.pdf"))
+    assert [(e["type"], e.get("level"), e["text"]) for e in r.elements] == [
+        ("H", 1, "Annual report"),  # RoleMap MyHeading -> H1
+        ("P", None, "Tagged text here"),
+    ]
+    h = r.elements[0]["bbox"]
+    assert h[0] == pytest.approx(72, abs=1) and h[1] < 720 < h[3]
+    assert (
+        len(r.untagged[1]) == 1
+    )  # "Loose words": in no tag; the page number is decoration
+    assert r.notes == [
+        "1 tag had no content on the pages and was left out."
+    ]  # the empty Figure
+
+
+def test_lists_tables_and_figures(tmp_path):
+    content = b"".join(
+        [
+            _line(0, 740, "Heading without a level", "H"),
+            _line(1, 710, "First item"),
+            _line(2, 695, "Nested item", x=90),
+            _line(3, 680, "Second item"),
+            _line(4, 640, "Name"),
+            _line(5, 640, "Year", x=200),
+            _line(6, 620, "Ada Lovelace and Babbage", x=72),
+            b"/Figure <</MCID 7>> BDC 0 0 1 rg 300 450 100 80 re f EMC\n",
+            _line(8, 400, "A note in a custom tag"),
+        ]
+    )
+
+    def build(pdf, doc, elem):
+        h = elem("H", doc, 0)
+        lst = elem("L", doc)
+        li1 = elem("LI", lst)
+        nested = elem("L", li1)
+        nested.K = pikepdf.Array([elem("LI", nested, 2)])
+        li1.K = pikepdf.Array([elem("LBody", li1, 1), nested])
+        li2 = elem("LI", lst, pikepdf.Array([elem("LBody", lst, 3)]))
+        lst.K = pikepdf.Array([li1, li2])
+        table = elem("Table", doc)
+        tr1 = elem("TR", table)
+        tr1.K = pikepdf.Array([elem("TH", tr1, 4), elem("TH", tr1, 5)])
+        tr2 = elem("TR", table)
+        span = pikepdf.Dictionary(O=N.Table, ColSpan=2)
+        tr2.K = pikepdf.Array([elem("TD", tr2, 6, A=span)])
+        table.K = pikepdf.Array([tr1, tr2])
+        fig = elem("Figure", doc, 7, Alt="A blue square")
+        note = elem("FE_Note", doc, 8)
+        return [h, lst, table, fig, note]
+
+    r = elements_from_tags(_pdf(tmp_path / "rich.pdf", content, build))
+    kinds = [e["type"] for e in r.elements]
+    assert kinds == ["H", "L", "Table", "Figure", "P"]
+    h, lst, table, fig, note = r.elements
+    assert h["level"] == 1 and h["review"][0]["code"] == "heading-level-unknown"
+    assert [i["text"] for i in lst["items"]] == [
+        "First item Nested item",
+        "Second item",
+    ]
+    assert (table["rows"], table["cols"]) == (2, 2)
+    cells = {(c["row"], c["col"]): c for c in table["cells"]}
+    assert cells[(0, 0)]["header"] == cells[(0, 1)]["header"] == "column"
+    assert cells[(1, 0)]["col_span"] == 2 and cells[(1, 0)]["header"] is None
+    assert fig["alt"] == "A blue square"
+    assert fig["bbox"] == pytest.approx([300, 450, 400, 530], abs=0.5)
+    assert note["text"] == "A note in a custom tag"
+    assert "1 list inside list items are read as part of their item." in r.notes
+    assert (
+        "Tags of other types became paragraphs: Note." not in r.notes
+    )  # Note is standard
+    assert any("no level" in n for n in r.notes)
+
+
+@pytest.mark.parametrize("rotate", [0, 90, 180, 270])
+def test_boxes_are_in_displayed_page_space(tmp_path, rotate):
+    """The box of the tagged text must cover the dark pixels pdfium renders for it, with the page
+    rotated and its media box offset: the contract's space is the page as shown."""
+    import pypdfium2 as pdfium
+
+    content = b"/P <</MCID 0>> BDC BT /F1 24 Tf 180 400 Td (Rotated words) Tj ET EMC\n"
+    path = _pdf(
+        tmp_path / f"r{rotate}.pdf",
+        content,
+        lambda pdf, doc, elem: [elem("P", doc, 0)],
+        mediabox=[100, 50, 600, 750],
+        rotate=rotate,
+    )
+    (e,) = elements_from_tags(path).elements
+    doc = pdfium.PdfDocument(str(path))
+    image = doc[0].render(scale=1).to_pil().convert("L")
+    doc.close()
+    w, h = image.size
+    dark = [(x, y) for x in range(w) for y in range(h) if image.getpixel((x, y)) < 128]
+    xs, ys = [p[0] for p in dark], [h - p[1] for p in dark]  # y up
+    ink = [min(xs), min(ys), max(xs) + 1, max(ys) + 1]
+    box = e["bbox"]
+    assert box[0] - 2 <= ink[0] and ink[2] <= box[2] + 2, (box, ink)
+    assert box[1] - 2 <= ink[1] and ink[3] <= box[3] + 2, (box, ink)
+    assert (box[2] - box[0]) * (box[3] - box[1]) < 2 * (ink[2] - ink[0]) * (
+        ink[3] - ink[1]
+    )
+
+
+def test_text_the_tags_leave_out_is_filled_in_from_the_layout_model(tmp_path):
+    tags = [
+        {
+            "type": "H",
+            "level": 1,
+            "page": 1,
+            "bbox": [72, 716, 180, 733],
+            "text": "Annual report",
+        },
+        {"type": "P", "page": 2, "bbox": [72, 600, 300, 620], "text": "Page two"},
+    ]
+    detected = [
+        {
+            "type": "H",
+            "level": 1,
+            "page": 1,
+            "bbox": [70, 714, 182, 735],
+            "text": "Annual report",
+        },
+        {
+            "type": "P",
+            "page": 1,
+            "bbox": [70, 655, 140, 670],
+            "text": "Loose words",
+            "confirmed": True,
+        },
+        {
+            "type": "P",
+            "page": 1,
+            "bbox": [70, 100, 140, 120],
+            "text": "Tagged elsewhere",
+        },
+    ]
+    untagged = {1: [[72.8, 659.9, 133.9, 667.9]]}
+    out, added = fill_untagged(tags, detected, untagged)
+    assert added == 1
+    assert [e["text"] for e in out] == ["Annual report", "Loose words", "Page two"]
+    assert out[1]["review"][-1]["code"] == "not-in-original-tags"
+    assert "confirmed" not in out[1]
+    artifacts = [
+        {
+            "kind": "page_header",
+            "page": 1,
+            "bbox": [72, 718, 178, 732],
+            "text": "Annual report",
+        },
+        {"kind": "page_footer", "page": 1, "bbox": [72, 30, 100, 45], "text": "1"},
+    ]
+    assert [a["kind"] for a in artifacts_outside(artifacts, out)] == ["page_footer"]
+
+
+def test_tags_without_content_say_so(tmp_path):
+    r = elements_from_tags(tagged_pdf(tmp_path / "t.pdf", connected=False))
+    assert r.elements == []
+    assert r.notes[0] == "None of the tags point at content on the pages."
+
+
+def _writer_available() -> bool:
+    from pdfua_remediator.writer import WriterNotFound, classpath
+
+    try:
+        classpath()
+    except WriterNotFound:
+        return False
+    return shutil.which("java") is not None
+
+
+@pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
+def test_repaired_tags_export_like_a_review(tmp_path):
+    from pdfua_remediator.checks import fidelity, structure_tree
+    from pdfua_remediator.export import export
+
+    src = tagged_pdf(tmp_path / "t.pdf")
+    elements = elements_from_tags(src).elements
+    reviewed = {
+        "source": str(src),
+        "title": "Annual report",
+        "lang": "en-US",
+        "tags_choice": "repair",
+        "elements_from": "tags",
+        "elements": elements,
+        "artifacts": [],
+    }
+    out = tmp_path / "out.pdf"
+    result = export(reviewed, out, workdir=tmp_path / "w")
+    tree = "\n".join(structure_tree(out))
+    assert "H1  | Annual report" in tree
+    assert "P  | Tagged text here" in tree
+    assert "MyHeading" not in tree  # the original's tree is replaced
+    assert fidelity(src, out).problems == []
+    assert result.review  # a reviewed export: the attestation is written

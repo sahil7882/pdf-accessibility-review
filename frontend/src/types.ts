@@ -74,13 +74,24 @@ export interface Reviewed {
   /** Only for an original that is already tagged: tag it again from the elements, keep its own
    * tags, or null while nobody has decided. Absent for an untagged original. */
   tags_choice?: TagsChoice | null;
+  /** Where the elements came from: the layout model, or the original's own tags (repair). */
+  elements_from?: ElementSource;
   edits: string[];
   dropped: { type: string; page: number; text: string }[];
   elements: Element[];
   artifacts: Artifact[];
 }
 
-export type TagsChoice = "retag" | "keep";
+export type TagsChoice = "retag" | "repair" | "keep";
+export type ElementSource = "detected" | "tags";
+
+/** What a review can start from (backend GET …/proposal/{source}). */
+export interface Proposal {
+  elements: Element[];
+  artifacts: Artifact[];
+  /** What could not be carried over from the original's tags, in plain words. */
+  notes: string[];
+}
 
 /** What the original's own tags look like (backend existing_tags.py), checked before review. */
 export interface ExistingTags {

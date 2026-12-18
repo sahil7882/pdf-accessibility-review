@@ -157,7 +157,7 @@ def test_keeping_the_tags_passes_the_fidelity_check(tmp_path):
     assert fidelity(src, tmp_path / "out.pdf").problems == []
 
 
-@pytest.mark.parametrize("choice", [None, "retag", "keep"])
+@pytest.mark.parametrize("choice", [None, "retag", "repair", "keep"])
 def test_tags_choice_is_validated_on_save(choice):
     from pdfua_remediator.server.app import validate_reviewed
 
@@ -170,7 +170,11 @@ def test_tags_choice_is_validated_on_save(choice):
     }
     assert validate_reviewed(ok, 1) == []
     assert validate_reviewed(dict(ok, tags_choice="repaint"), 1) == [
-        "'tags_choice' must be one of retag, keep, or null"
+        "'tags_choice' must be one of retag, repair, keep, or null"
+    ]
+    assert validate_reviewed(dict(ok, elements_from="tags"), 1) == []
+    assert validate_reviewed(dict(ok, elements_from="guess"), 1) == [
+        "'elements_from' must be one of detected, tags"
     ]
 
 
@@ -205,5 +209,19 @@ def test_an_already_tagged_upload_asks_the_reviewer_to_choose(tmp_path, monkeypa
         assert reviewed["tags_choice"] is None
         assert tags["tagged"] and tags["coverage"]["tagged_percent"] == 63.4
         assert tags["ua1_failed"] == {"7.1-3": "content is neither tagged nor artifact"}
+        assert reviewed["elements_from"] == "detected"
+        detected = client.get(f"{url}/proposal/detected").json()
+        assert detected["elements"] == reviewed["elements"]
+        # Repair: the tags' heading and paragraph, and the line they leave out, from the
+        # layout model's proposal and marked to decide.
+        repair = client.get(f"{url}/proposal/tags").json()
+        assert [(e["type"], e["text"]) for e in repair["elements"]] == [
+            ("H", "Annual report"),
+            ("P", "Tagged text here"),
+            ("P", "This paragraph explains the purpose of the report."),
+        ]
+        assert repair["elements"][2]["review"][-1]["code"] == "not-in-original-tags"
+        assert "1 passage the tags leave out was added" in " ".join(repair["notes"])
+        assert client.get(f"{url}/proposal/guess").status_code == 422
         reviewed["tags_choice"] = "keep"
         assert client.put(f"{url}/reviewed", json=reviewed).status_code == 200

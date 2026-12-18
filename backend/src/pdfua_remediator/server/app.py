@@ -18,6 +18,7 @@ Endpoints (all under /api, JSON unless noted):
   PUT    /documents/{id}/reviewed         save the reviewer's version
   GET    /documents/{id}/fonts            the font report
   GET    /documents/{id}/existing-tags    how much of an already-tagged original is tagged, by what
+  GET    /documents/{id}/proposal/{src}   proposed elements: from the layout model or its own tags
   POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox}); on this computer
   POST   /documents/{id}/export           tag + finalize + check, in the background
   GET    /documents/{id}/export.pdf       the exported PDF
@@ -38,6 +39,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi import Path as PathParam
@@ -52,7 +54,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 
 from pdfua_remediator import logs
-from pdfua_remediator.existing_tags import TAGS_CHOICES
+from pdfua_remediator.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
 from pdfua_remediator.formulas import Recognizer, TexTeller, suggest
 from pdfua_remediator.proposals import LANG_SOURCES, valid_lang
 from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
@@ -305,6 +307,21 @@ def create_app(
             raise HTTPException(404, "no existing-tags report for this document")
         return report
 
+    @app.get(
+        "/api/documents/{doc_id}/proposal/{source}",
+        summary="Proposed elements from the layout model or the original's tags",
+    )
+    def proposal(source: Literal["detected", "tags"], doc_id: str = DocId) -> dict:
+        """The elements and artifacts the review started from: `detected` (the layout model)
+        or, for an already-tagged original, `tags` (its own structure tree, with text it leaves
+        out added from the layout model and flagged), plus `notes` on what could not be carried
+        over. Swap them into the reviewed document with `elements_from` set to the source."""
+        ready(doc_id)
+        found = store.read_json(doc_id, f"proposal_{source}.json")
+        if found is None:
+            raise HTTPException(404, f"no {source} proposal for this document")
+        return found
+
     @app.post(
         "/api/documents/{doc_id}/formula",
         summary="Suggest LaTeX for a box",
@@ -448,6 +465,8 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
         problems.append(
             f"'tags_choice' must be one of {', '.join(TAGS_CHOICES)}, or null"
         )
+    if body.get("elements_from", "detected") not in ELEMENT_SOURCES:
+        problems.append(f"'elements_from' must be one of {', '.join(ELEMENT_SOURCES)}")
     if body.get("lang_from", "set") not in LANG_SOURCES:
         problems.append(f"'lang_from' must be one of {', '.join(LANG_SOURCES)}")
     for i, e in enumerate(body.get("elements") or []):
