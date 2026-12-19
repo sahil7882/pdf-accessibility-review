@@ -32,11 +32,16 @@ class Fidelity:
     notes: list[str] = field(default_factory=list)
 
 
-def fidelity(original: Path, tagged: Path, scale: float = 2) -> Fidelity:
+def fidelity(
+    original: Path, tagged: Path, scale: float = 2, text_reference: Path | None = None
+) -> Fidelity:
+    """Compare pixels with `original`, and text with `text_reference` (default: the original):
+    the original given the reviewer's character texts, when there are any."""
     from PIL import ImageChops
 
     result = Fidelity()
     a, b = pdfium.PdfDocument(str(original)), pdfium.PdfDocument(str(tagged))
+    t = pdfium.PdfDocument(str(text_reference)) if text_reference else a
     try:
         if len(a) != len(b):
             result.problems.append(f"page count {len(a)} -> {len(b)}")
@@ -47,7 +52,7 @@ def fidelity(original: Path, tagged: Path, scale: float = 2) -> Fidelity:
             max_px = max(hi for _, hi in ImageChops.difference(ia, ib).getextrema())
             if max_px:
                 result.problems.append(f"page {i + 1}: pixel diff {max_px}")
-            ta = a[i].get_textpage().get_text_range()
+            ta = t[i].get_textpage().get_text_range()
             tb = b[i].get_textpage().get_text_range()
             if ta == tb:
                 continue
@@ -68,6 +73,8 @@ def fidelity(original: Path, tagged: Path, scale: float = 2) -> Fidelity:
     finally:
         a.close()
         b.close()
+        if t is not a:
+            t.close()
     return result
 
 

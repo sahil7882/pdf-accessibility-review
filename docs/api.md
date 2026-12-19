@@ -134,16 +134,33 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 |---|---|
 | `machine_checks_passed` | `true` when veraPDF found no failed PDF/UA-1 rule and the page did not change |
 | `ua1_failed` | Failed rules: `{"7.21.4.1-1": "what the rule requires"}` |
-| `fidelity_problems` | Differences in pixels or text between the original and the export. This should always be empty; anything here is a bug, so please report it |
+| `fidelity_problems` | Differences in pixels or text between the original and the export. Text is compared with the original given the reviewer's character texts (below), since those change it on purpose. This should always be empty; anything here is a bug, so please report it |
 | `writer_warnings` | What the writer could not do, such as an element whose box covers no text |
 | `merged` | Tables and lists joined across pages |
-| `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers`, `formulas_model_unchecked` (alt text a model wrote that no person checked), `formulas_left_out` |
+| `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers`, `formulas_model_unchecked` (alt text a model wrote that no person checked), `formulas_left_out`, `characters_given_text` |
 | `attestation_embedded` | Whether that record was also written into the PDF's XMP metadata |
+| `characters_mapped`, `characters_skipped` | Characters given the reviewer's text in their font's Unicode map, and one line for each that could not be |
+| `actualtext_restored`, `actualtext_skipped` | Replacement texts (ActualText) of the original put back after re-tagging, and one line per page where some could not be |
 | `report` | The whole result as readable lines |
 | `error` | Why the export failed (`export_status: export_failed`) |
 
 A font problem in the original (see `GET …/fonts`, `expected_rules`) fails its rule in every export.
-Only exporting the source document again, with its fonts embedded, fixes it.
+Only exporting the source document again, with its fonts embedded, fixes it. The one exception is
+characters with no Unicode meaning (rule 7.21.7), which the reviewer can give a text.
+
+### Characters with no Unicode meaning
+
+The font report lists each such character drawn in page content under `characters`:
+`{font, code, pages, uses, image, fixable, reason}`. `image` is the character drawn on its own
+(a PNG data URL), so the reviewer can see what it is. `fixable` is `false` when the tool can't
+address the font's character codes, and `reason` says why.
+
+The reviewer's texts go into the reviewed document as `characters`:
+`[{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}]`. Each text has 1 to 32 characters and
+none of U+0000, U+FEFF or U+FFFE. At export each text is written into that font's ToUnicode
+map. Screen readers, copy and search then get the text, and the rule passes for that character.
+The page looks the same. The export records how many characters were given a text, as the
+reviewer's reading of them.
 
 ### Many unreadable formulas
 

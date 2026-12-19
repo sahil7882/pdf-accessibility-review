@@ -309,6 +309,29 @@ describe("unreadable formulas, all at once", () => {
   });
 });
 
+describe("characters with no Unicode meaning", () => {
+  it("each text is one undoable step; an empty text removes it", () => {
+    state().setCharacterText("ABCDEF+CMEX10", 20, "⎡");
+    state().setCharacterText("ABCDEF+CMEX10", 21, "⎣");
+    state().setCharacterText("ABCDEF+CMEX10", 20, "[");
+    state().setCharacterText("ABCDEF+CMEX10", 20, "["); // unchanged: no step
+    expect(state().reviewed!.characters).toEqual([
+      { font: "ABCDEF+CMEX10", code: 21, text: "⎣" },
+      { font: "ABCDEF+CMEX10", code: 20, text: "[" },
+    ]);
+    expect(state().reviewed!.edits).toEqual([
+      'character 20 of CMEX10 reads as "⎡"',
+      'character 21 of CMEX10 reads as "⎣"',
+      'character 20 of CMEX10 reads as "["',
+    ]);
+    state().setCharacterText("ABCDEF+CMEX10", 21, "");
+    expect(state().reviewed!.characters).toEqual([{ font: "ABCDEF+CMEX10", code: 20, text: "[" }]);
+    expect(state().reviewed!.edits.at(-1)).toBe("character 21 of CMEX10: text removed");
+    state().undo();
+    expect(state().reviewed!.characters).toHaveLength(2);
+  });
+});
+
 describe("undo and redo", () => {
   it("undo restores the document and the edit log; redo reapplies", () => {
     state().retag(1, "H", 2);

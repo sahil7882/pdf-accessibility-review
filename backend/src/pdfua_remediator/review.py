@@ -63,4 +63,9 @@ def attestation(reviewed: dict) -> dict[str, int]:
             and any(f.get("code") == MODEL_READ for f in e.get("review") or [])
         ),
         "formulas_left_out": int(reviewed.get("formulas_left_out") or 0),
+        # Characters with no Unicode meaning the reviewer gave a text (written into the fonts'
+        # Unicode maps at export): a person's reading, recorded as such.
+        "characters_given_text": sum(
+            1 for c in reviewed.get("characters") or [] if (c.get("text") or "")
+        ),
     }

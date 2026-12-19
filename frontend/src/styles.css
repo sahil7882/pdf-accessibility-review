@@ -517,6 +517,12 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .font-faces { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; overflow-wrap: anywhere; }
 .font-faces li { font-size: 0.78rem; line-height: 1.35; color: var(--ink-2); }
 .font-faces li .small { font-size: inherit; line-height: inherit; }
+.char-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; max-height: 22rem; overflow-y: auto; }
+.char-row { display: flex; gap: 0.6rem; align-items: center; }
+.char-glyph { flex: none; width: 3rem; height: 3rem; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; }
+.char-glyph img { max-width: 2.6rem; max-height: 2.6rem; }
+.char-field { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; flex: 1; }
+.char-input { width: 100%; max-width: 12rem; padding: 0.25rem 0.5rem; font-size: 0.85rem; }
 .rule-note { display: block; margin-top: 0.2rem; font-weight: 600; color: var(--ink); }
 .furniture-item.flagged { border-color: rgb(217 119 6 / 0.45); background: var(--warn-tint); }
 .furniture-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }

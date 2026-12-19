@@ -63,6 +63,7 @@ from pdfua_remediator.proposals import FORMULA_CHOICES, LANG_SOURCES, valid_lang
 from pdfua_remediator.server.formula_reads import Busy, FormulaReads, valid_boxes
 from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
 from pdfua_remediator.server.worker import Worker
+from pdfua_remediator.unicode_map import text_problem
 
 log = logs.get("server")
 
@@ -556,6 +557,30 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
         problems.append(f"'elements_from' must be one of {', '.join(ELEMENT_SOURCES)}")
     if body.get("lang_from", "set") not in LANG_SOURCES:
         problems.append(f"'lang_from' must be one of {', '.join(LANG_SOURCES)}")
+    characters = body.get("characters", [])
+    if not isinstance(characters, list):
+        problems.append("'characters' must be a list")
+        characters = []
+    seen: set[tuple[str, int]] = set()
+    for i, c in enumerate(characters):
+        code = c.get("code") if isinstance(c, dict) else None
+        if (
+            not isinstance(c, dict)
+            or not isinstance(c.get("font"), str)
+            or not isinstance(code, int)
+            or isinstance(code, bool)
+            or code < 0
+        ):
+            problems.append(
+                f"character #{i} must be an object with a font name and a code (0 or more)"
+            )
+            continue
+        why = text_problem(c.get("text"))
+        if why:
+            problems.append(f"character #{i}: {why}")
+        if (c["font"], code) in seen:
+            problems.append(f"character #{i}: {c['font']} code {code} is given twice")
+        seen.add((c["font"], code))
     for i, e in enumerate(body.get("elements") or []):
         if not isinstance(e, dict):
             problems.append(f"element #{i} is not an object")
@@ -618,6 +643,10 @@ def run_export(store: Store, doc_id: str) -> None:
                 or None,  # none when the existing tags were kept
                 "attestation_embedded": result.finalize.attestation_written,
                 "attestation_skipped": result.finalize.attestation_skipped,
+                "characters_mapped": result.finalize.characters_mapped,
+                "characters_skipped": result.finalize.characters_skipped,
+                "actualtext_restored": result.finalize.actualtext_restored,
+                "actualtext_skipped": result.finalize.actualtext_skipped,
                 "report": result.summary(),
             },
         )

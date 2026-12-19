@@ -60,6 +60,19 @@ class ExportResult:
                     f"review: {r['formulas_left_out']} unreadable formula(s) left out as "
                     "decoration"
                 )
+        fin = self.finalize
+        if fin.actualtext_restored:
+            lines.append(
+                f"kept {fin.actualtext_restored} replacement text(s) (ActualText) of the "
+                "original"
+            )
+        lines += [f"replacement text: {x}" for x in fin.actualtext_skipped]
+        if fin.characters_mapped:
+            lines.append(
+                f"characters: {fin.characters_mapped} character(s) given the reviewer's text "
+                "in their font's Unicode map"
+            )
+        lines += [f"characters: not written: {x}" for x in fin.characters_skipped]
         if self.finalize.attestation_written:
             lines.append("review: attestation written to the PDF's XMP metadata")
         elif self.finalize.attestation_skipped:
@@ -119,15 +132,38 @@ def export(
             doc.get("lang", "en-US"),
             review=review,
             edits=len(doc.get("edits") or []),
+            original=None if tagged == Path(doc["source"]) else Path(doc["source"]),
+            characters=doc.get("characters"),
         )
-    result = ExportResult(
-        output=Path(output), writer=report, finalize=fin, review=review
-    )
-    if check:
-        from pdfua_remediator.checks import fidelity
-        from pdfua_remediator.verapdf import failed_rules
+        if check and fin.characters_mapped:
+            # The reviewer's texts change the extracted text on purpose: compare the text with
+            # the original given the same texts (pixels are still compared with the original).
+            text_reference = work / "original-with-character-texts.pdf"
+            _with_character_texts(
+                Path(doc["source"]), text_reference, doc["characters"]
+            )
+        else:
+            text_reference = None
+        result = ExportResult(
+            output=Path(output), writer=report, finalize=fin, review=review
+        )
+        if check:
+            from pdfua_remediator.checks import fidelity
+            from pdfua_remediator.verapdf import failed_rules
 
-        result.ua1_failed = failed_rules(result.output)
-        fid = fidelity(Path(doc["source"]), result.output)
-        result.fidelity_problems, result.fidelity_notes = fid.problems, fid.notes
+            result.ua1_failed = failed_rules(result.output)
+            fid = fidelity(
+                Path(doc["source"]), result.output, text_reference=text_reference
+            )
+            result.fidelity_problems, result.fidelity_notes = fid.problems, fid.notes
     return result
+
+
+def _with_character_texts(src: Path, dst: Path, characters: list[dict]) -> None:
+    import pikepdf
+
+    from pdfua_remediator.unicode_map import add_unicode
+
+    with pikepdf.open(src) as pdf:
+        add_unicode(pdf, characters)
+        pdf.save(dst)
