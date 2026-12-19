@@ -50,7 +50,8 @@ model is off) and tables of contents (`document_index`). For text-like blocks wi
 `text_from_pdf: true`. `clean_text` shows characters a font maps to no Unicode (control,
 private-use, unassigned) as U+FFFD and drops invisible format characters (soft hyphen), so math in
 fonts without Unicode shows as visibly broken text instead of an empty element.
-List items carry `list_id` (Docling's group ref; items of one list share it) and `marker`
+List items carry `list_id` (the outermost Docling list group the item is in: a list nested in a
+list item shares its outer list's id) and `marker`
 (unreliable: Docling returned "\ufffd" for a real U+2022 bullet, so don't use it for labels).
 Tables carry `rows`, `cols` and `cells` (one per *distinct* cell: `row`, `col`, `row_span`,
 `col_span`, `bbox`, `header` = "column" | "row" | null, `text`, `bold` = share of the cell's
@@ -82,7 +83,8 @@ own.
     {"type": "H", "level": 1, "page": 1, "bbox": [x0, y0, x1, y1], "text": "…"},
     {"type": "P", "page": 1, "bbox": […]},
     {"type": "L", "page": 1, "bbox": […],
-     "items": [{"bbox": […], "text": "• first item"}]},
+     "items": [{"bbox": […], "text": "• first item"},
+               {"bbox": […], "text": "◦ nested item", "level": 1}]},
     {"type": "Table", "page": 1, "bbox": […], "rows": 5, "cols": 3,
      "cells": [{"row": 0, "col": 0, "row_span": 2, "col_span": 1, "bbox": […],
                 "header": "column", "text": "Program"},
@@ -134,11 +136,20 @@ Rules:
   fall inside their cell (a row reaches down to the next row's text; skipped if Docling's rows
   overlap > 2 pt), and headers are proposed from bold styling when Docling has none or puts them
   on the wrong axis (key/value layouts). Never trusted silently: see `review`.
+- **Nested lists:** a list item may carry `level` (0 when absent): 0 is the outer list, 1 a list
+  inside the item before it, and so on, at most 7. The first item of a list that does not continue
+  another is at level 0, and an item is at most one level deeper than the item before it (the
+  server refuses a save that breaks this). Docling reads a nested list as one flat group, so the
+  proposal takes levels from the items' left edges (`lists.infer_levels`: further right than the
+  item before is one level deeper, back at an earlier indent returns to that level) and flags the
+  list `list-nested` ("confirm"). A list read from existing tags keeps the depth of its L tags.
+  A list part that continues on the next page carries the indents over: its first item takes the
+  level whose indent it matches.
 - **Multi-page tables and lists:** a later part has `continues: true` (joins the nearest
   earlier element of the same type) and a table part may have `repeat_header_rows: n` (its first n
   rows repeat the header: left as pagination Artifact). `propose_continuations` sets these with
   strong evidence (tables: same column count and overlapping column bands, or an identical
-  repeated header row; lists: same indent) and
+  repeated header row; lists: the first item at the indent of one of the list's levels) and
   flags them "confirm"; weaker table evidence is only a "decide" flag. Docling gives each page's part
   of a list its own group id, so list ids can't be used.
   The same join works on one page, for small tables that share one header block (a header row
@@ -238,7 +249,8 @@ Rules:
      Avoid 1×1 tables: the engine treats them as text blocks; `proposals` proposes P instead.
      Legacy (no `cells`): reuse Accessure's own table, with a WARNING.
    - **L** is built from the reviewed items (`buildList`): one `ListItem(bbox)` per item with
-     its lines; `setLabelLength` from the label regex; `setContents(empty)`. Text inside the
+     its lines; `setLabelLength` from the label regex; `setContents(empty)`. The list is built
+     flat, whatever the items' levels: the nesting is done after tagging (step 5). Text inside the
      list bbox but in no item *or other element* is left as Artifact with a WARNING.
    - **Stray-text sweeps never run inside pass 1.** A list or table bbox can span columns and
      cover text of elements that come later in reading order; sweeping it early would steal that
@@ -259,7 +271,13 @@ on any WARNING, and on any real text left as Artifact.
 5. Continuations: each part is built on its own page (StreamInfo has no page, so one object
    can't span pages). The writer checks a table part has the same column count as the part it
    continues and writes `OUT.pdf.map.json` (every built Table/L: index, type, page, rows/items,
-   continues). `pdfua_remediator/continuations.py` merges after tagging (run by finalize when the
+   continues; for a list also `levels` and `labels`, the level and label of each item built).
+   After the merge, `pdfua_remediator/lists.py` (`nest_lists`) moves every deeper item into a new
+   L inside the LBody of the item before it, which is how PDF expresses a nested list, and gives
+   each list a ListNumbering from its own labels (Decimal, LowerAlpha, LowerRoman, Disc, …; the
+   engine derives one for the whole flat list). Only structure elements move, so the ParentTree
+   is unchanged. If the items in the tree don't match the recorded levels, the list stays flat
+   and the export says so. `pdfua_remediator/continuations.py` merges after tagging (run by finalize when the
    map exists): matched by type+page+order, sizes verified, TR/LI moved, parts removed, ParentTree
    refs fixed. Any mismatch → nothing merged, finalize raises `MergeError` and export writes nothing.
 6. `DocumentProcessor.setIDs` / `setIndexesForDocumentContents`, then
@@ -340,8 +358,8 @@ says what it meant). pdfium locates each MCID: page objects (recursing into form
 their matrices) give the box, converted to displayed page space (crop box origin removed,
 `/Rotate` applied, checked against pdfium's rendering at 0/90/180/270°); pdfium's text page gives
 the text, so words break as a reader sees them even when every glyph is its own object. Types
-follow the RoleMap: H1–H6 (`H` becomes level 1, flagged to confirm), L/LI (lists inside items
-stay in their item for now), Table/TR/TH/TD (RowSpan/ColSpan attributes; TH scope from `Scope`,
+follow the RoleMap: H1–H6 (`H` becomes level 1, flagged to confirm), L/LI (a list inside an item
+becomes the items after it, one level deeper), Table/TR/TH/TD (RowSpan/ColSpan attributes; TH scope from `Scope`,
 else the header pattern), Figure/Formula with `Alt`/`ActualText`, grouping types walked, other
 types become P. Elements on several pages become one element per page (tables and lists with
 `continues`). Tags without content, and paragraphs without text, are left out and counted.
@@ -415,7 +433,8 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   the text its box covers; either answers a formula note), Figure alt text, remove (content becomes an Artifact), promote furniture to content,
   title and language (committing the same language confirms a default). Lists: join an item with the next (one item the detector split in two: the
   boxes are unioned, the texts joined), add the paragraph right after a list on the same page as its
-  last item (the list box grows to hold it), or turn a list into one P per item. Boxes: see
+  last item (the list box grows to hold it), indent or outdent an item (with the items nested
+  in it; indent only to one level deeper than the item before), or turn a list into one P per item. Boxes: see
   below. Table grids: see below.
 - **Review aids:** each element gets notes, from the detector's flags plus UI checks (figure
   without alt text, table without header cells, skipped heading level, more than one H1). The

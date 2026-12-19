@@ -17,6 +17,8 @@ row). The functions below address exactly those.
 
 from __future__ import annotations
 
+from pdfua_remediator.lists import infer_levels, ladder_of, level_of, matching_level
+
 BOLD = 0.6  # a cell counts as bold if at least this share of its characters is bold
 BODY_BOLD_MAX = (
     0.2  # bold is only a header signal if at most this share of body cells is bold
@@ -245,9 +247,6 @@ def improve_table(el: dict) -> dict:
     return el
 
 
-EDGE_TOL = 3.0  # points: list indents this close are "the same"
-
-
 def _col_bands(el: dict) -> list[list[float]] | None:
     """Horizontal extent [x0, x1] of every column, from single-span cells; None if one has none."""
     bands: list[list[float] | None] = [None] * el["cols"]
@@ -338,15 +337,21 @@ def propose_continuations(elements: list[dict]) -> None:
                     f"This table may continue {where}, but its columns are laid out differently. "
                     "Join them, or confirm that they are separate tables.",
                 )
-        elif cur["type"] == "L" and cur.get("items") and prev.get("items"):
-            indent_cur = cur["items"][0]["bbox"][0]
-            indent_prev = prev["items"][-1]["bbox"][0]
-            if abs(indent_cur - indent_prev) <= EDGE_TOL:
-                cur["continues"] = True
-                _flag(
-                    cur,
-                    "list-continues",
-                    "confirm",
-                    f"Joined to the list on page {prev['page']} (element {i - 1}, same indent). "
-                    "Undo if this is a new list.",
-                )
+        elif (
+            cur["type"] == "L"
+            and cur.get("items")
+            and prev.get("items")
+            # the same indent as one of the list's levels: the list goes on, at that level
+            and matching_level(prev["items"], cur["items"][0]["bbox"][0]) is not None
+        ):
+            cur["continues"] = True
+            ladder = ladder_of(prev["items"])
+            last = level_of(prev["items"][-1])
+            infer_levels(cur["items"], ladder[: last + 1])
+            _flag(
+                cur,
+                "list-continues",
+                "confirm",
+                f"Joined to the list on page {prev['page']} (element {i - 1}, same indent). "
+                "Undo if this is a new list.",
+            )

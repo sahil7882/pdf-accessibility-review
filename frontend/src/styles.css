@@ -631,7 +631,9 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .list-items li { margin-bottom: 0.25rem; }
 .list-items li::after { content: ""; display: block; clear: both; }
 .list-item-text { display: inline; overflow-wrap: anywhere; }
-.list-join { float: right; padding: 0.15rem 0.5rem; font-size: 0.7rem; margin-left: 0.4rem; }
+.list-level { color: var(--ink-3); }
+.list-item-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.15rem; }
+.list-item-actions .btn { padding: 0.15rem 0.5rem; font-size: 0.7rem; }
 .mini-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .mini-table { border-collapse: collapse; width: 100%; font-size: 0.72rem; }
 .mini-table caption { caption-side: top; text-align: left; padding: 0.35rem 0.5rem; font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); }

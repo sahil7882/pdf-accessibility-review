@@ -5,6 +5,8 @@ that Accessure's free tier leaves out.
   `header_texts`
 - tables and lists broken across pages become one structure element each, when the writer
   left a continuation map (OUT.pdf.map.json); see `continuations`
+- list items the reviewer put at a deeper level move into a list inside the item before them;
+  see `lists`
 - /Lang on the catalog
 - /ViewerPreferences /DisplayDocTitle true
 - document title in Info and XMP dc:title
@@ -33,8 +35,9 @@ from pathlib import Path
 import pikepdf
 
 from pdfua_remediator.actualtext import restore_actual_text
-from pdfua_remediator.continuations import merge_continuations
+from pdfua_remediator.continuations import merge_continuations, pair_parts
 from pdfua_remediator.header_texts import apply_header_texts
+from pdfua_remediator.lists import nest_lists
 from pdfua_remediator.unicode_map import add_unicode
 
 PDFUAID_NS = "http://www.aiim.org/pdfua/ns/id/"
@@ -132,6 +135,9 @@ class FinalizeResult:
     # Header texts the reviewer gave empty header cells: written as /Alt, and not written.
     header_texts_written: int = 0
     header_texts_skipped: list[str] = field(default_factory=list)
+    # Lists given sub-lists (one line each), and lists left flat with the reason.
+    lists_nested: list[str] = field(default_factory=list)
+    lists_nested_skipped: list[str] = field(default_factory=list)
 
 
 def finalize(
@@ -160,11 +166,24 @@ def finalize(
         headers = apply_header_texts(pdf, continuation_map, elements)
         result.header_texts_written = headers.written
         result.header_texts_skipped = headers.skipped
+        # Also before the merge: each built list part is still its own L.
+        list_parts = [p for p in continuation_map or [] if p["type"] == "L"]
+        nesting = any(any(p.get("levels") or []) for p in list_parts)
+        lists_of, list_problems = pair_parts(pdf, list_parts) if nesting else ({}, [])
         if continuation_map is not None:
             merge = merge_continuations(pdf, continuation_map)
             if merge.problems:
                 raise MergeError(merge.problems)
             result.merged = list(merge.merged)
+        if list_problems:
+            result.lists_nested_skipped.append(
+                "nested lists left flat: the lists could not be identified "
+                f"({'; '.join(list_problems)})"
+            )
+        elif nesting:
+            nested = nest_lists(pdf, lists_of, list_parts)
+            result.lists_nested = nested.nested
+            result.lists_nested_skipped = nested.skipped
 
         if original is not None:
             restored = restore_actual_text(original, pdf)

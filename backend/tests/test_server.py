@@ -489,6 +489,17 @@ def test_validate_reviewed_shape():
     assert validate_reviewed(dict(ok, elements=[table]), 1) == [
         "element #0: a cell's header_text must be text of at most 200 characters"
     ]
+    lst = {"type": "L", "page": 1, "bbox": [0, 0, 10, 10],
+           "items": [{"bbox": [0, 0, 1, 1], "text": "a"},
+                     {"bbox": [0, 0, 1, 1], "text": "b", "level": 1}]}  # fmt: skip
+    assert validate_reviewed(dict(ok, elements=[lst]), 1) == []
+    lst["items"][1]["level"] = 2
+    assert validate_reviewed(dict(ok, elements=[lst]), 1) == [
+        (
+            "element #0: list levels: item 2 is more than one level deeper than the item "
+            "before it"
+        )
+    ]
     given = [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}]
     assert validate_reviewed(dict(ok, characters=given), 1) == []
     assert validate_reviewed(dict(ok, characters="x"), 1) == [

@@ -1,13 +1,19 @@
-import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, Layers, ListChecks, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, IndentDecrease, IndentIncrease, Layers, ListChecks, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { FormulaPanel, isFormulaCandidate } from "./FormulaPanel";
 import { Pager, pageSlice } from "./Pager";
-import { furnitureGroups, headerPattern, missingAlt, notesFor, pagesText, summary, tableJoin, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
+import {
+  canIndent,
+  canOutdent,
+  furnitureGroups,
+  headerPattern,
+  itemLevel,
+  missingAlt, notesFor, pagesText, summary, tableJoin, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText, pageRuns, textIn } from "../pageText";
 import { gridOf, type Axis, type TextFor } from "../tableGrid";
 import { BOXED, describe, useReview } from "../store";
-import type { BBox, TableCell } from "../types";
+import type { BBox, ListItem, TableCell } from "../types";
 import { toast } from "../toasts";
 
 function Notes({ notes }: { notes: Note[] }) {
@@ -409,14 +415,24 @@ function TableEditor({ index, pdf }: { index: number; pdf?: PDFDocumentProxy }) 
 
 const LIST_PAGE = 8;
 
+/** The item a nested item belongs to: the nearest item before it one level up (`shift`: as if
+ * the item were that much deeper). */
+function parentItem(items: ListItem[], i: number, shift = 0): number {
+  const level = itemLevel(items[i]) + shift;
+  for (let k = i - 1; k >= 0; k--) if (itemLevel(items[k]) < level) return k;
+  return -1;
+}
+
 /**
  * The items of a list, as the writer will tag them (one LI each). Detectors split a wrapped item
  * in two, or call text a list that isn't one: the reviewer joins items or turns the list back
- * into paragraphs.
+ * into paragraphs. An indented item is part of a list inside the item it belongs to (a nested
+ * list); the reviewer indents or outdents items to fix what the proposal read from the indents.
  */
 function ListItems({ index }: { index: number }) {
   const e = useReview((s) => s.reviewed!.elements[index]);
   const mergeListItems = useReview((s) => s.mergeListItems);
+  const setListItemLevel = useReview((s) => s.setListItemLevel);
   const listToParagraphs = useReview((s) => s.listToParagraphs);
   const [page, setPage] = useState(0);
   const items = e.items ?? [];
@@ -426,13 +442,42 @@ function ListItems({ index }: { index: number }) {
       <ol className="list-items" start={start + 1} aria-label="List items">
         {items.slice(start, end).map((item, k) => {
           const i = start + k;
+          const level = itemLevel(item);
           return (
-            <li key={i}>
+            <li key={i} className="list-item" style={level ? { marginLeft: `${level * 1.1}rem` } : undefined}>
+              {level > 0 && <span className="list-level">in item {parentItem(items, i) + 1}: </span>}
               <span className="list-item-text">{item.text.trim() || <span className="muted">(no text)</span>}</span>
+              <span className="list-item-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={!canIndent(items, i, e.continues)}
+                  onClick={() => {
+                    setListItemLevel(index, i, 1);
+                    toast(`Item ${i + 1} moved into a list inside item ${parentItem(items, i, 1) + 1}`);
+                  }}
+                  aria-label={`Indent item ${i + 1}`}
+                  title="Make it part of a list inside the item before it"
+                >
+                  <IndentIncrease size={13} aria-hidden="true" /> Indent
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={!canOutdent(items, i)}
+                  onClick={() => {
+                    setListItemLevel(index, i, -1);
+                    toast(`Item ${i + 1} moved out one level`);
+                  }}
+                  aria-label={`Outdent item ${i + 1}`}
+                  title="Move it out of the list it is nested in"
+                >
+                  <IndentDecrease size={13} aria-hidden="true" /> Outdent
+                </button>
               {i + 1 < items.length && (
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm list-join"
+                  className="btn btn-ghost btn-sm"
                   onClick={() => {
                     mergeListItems(index, i);
                     toast(`Items ${i + 1} and ${i + 2} joined`);
@@ -443,6 +488,7 @@ function ListItems({ index }: { index: number }) {
                   <Merge size={13} aria-hidden="true" /> Join with next
                 </button>
               )}
+              </span>
             </li>
           );
         })}

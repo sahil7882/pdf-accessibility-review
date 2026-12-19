@@ -171,7 +171,8 @@ def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
             pg = node.get("/Pg")
             return page_index.get(pg.objgen, page) if pg is not None else page
 
-        def text_of(node: pikepdf.Object, page: int) -> str:
+        def text_of(node: pikepdf.Object, page: int, lists: bool = True) -> str:
+            # lists=False: leave out nested lists, which are shown as their own lines
             page = page_of(node, page)
             s = ""
             for kid in _kids(node):
@@ -180,8 +181,8 @@ def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
                 elif isinstance(kid, pikepdf.Dictionary):
                     if "/MCID" in kid:
                         s += texts.get((page_of(kid, page), int(kid.MCID)), "")
-                    elif "/S" in kid:
-                        s += text_of(kid, page)
+                    elif "/S" in kid and (lists or kid.S != pikepdf.Name.L):
+                        s += text_of(kid, page, lists)
             return s
 
         def walk(node: pikepdf.Object, depth: int, page: int) -> None:
@@ -196,13 +197,17 @@ def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
             heading = name[:1] == "H" and name[1:].isdigit()
             leaf = heading or name in _LEAF_LIKE
             if leaf:
-                t = " ".join(text_of(node, page).split())
+                t = " ".join(text_of(node, page, name != "LBody").split())
                 line += f"  | {t[:width]}" if t else ""
             lines.append(line)
-            if leaf and name not in ("TH", "TD"):
+            if leaf and name not in ("TH", "TD", "LBody"):
                 return
             for kid in _kids(node):
-                if isinstance(kid, pikepdf.Dictionary) and "/S" in kid:
+                if (
+                    isinstance(kid, pikepdf.Dictionary)
+                    and "/S" in kid
+                    and (name != "LBody" or kid.S == pikepdf.Name.L)  # a nested list
+                ):
                     walk(kid, depth + 1, page)
 
         root = pdf.Root.get("/StructTreeRoot")
