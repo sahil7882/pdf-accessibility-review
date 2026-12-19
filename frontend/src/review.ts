@@ -162,6 +162,7 @@ const refs = (indexes: number[]) =>
 export const NEEDS_EDIT = new Set([
   "figure-no-alt",
   "table-no-headers",
+  "table-empty-header",
   "overlaps-table",
   "overlaps-text",
   "overlaps-element",
@@ -190,6 +191,14 @@ function computeNotes(elements: Element[]): Note[][] {
         code: "table-no-headers",
         level: "decide",
         message: "No header cells. Screen reader users hear the cells without their row or column names.",
+      });
+    }
+    const empty = emptyHeaderCells(e).length;
+    if (empty) {
+      add({
+        code: "table-empty-header",
+        level: "decide",
+        message: `${empty === 1 ? "A header cell is" : `${empty} header cells are`} empty. A screen reader announces ${empty === 1 ? "it" : "them"} as blank with every cell ${empty === 1 ? "it heads" : "they head"}. Give each the header it stands for, or make it a data cell.`,
       });
     }
     if (e.type === "H") {
@@ -331,6 +340,7 @@ export function openDecisions(elements: Element[], artifacts: Artifact[], contex
   const notes = notesFor(elements);
   let figures = 0;
   let tables = 0;
+  let emptyHeaders = 0;
   let flagged = 0;
   let first: number | null = null;
   let overlapping = 0;
@@ -342,6 +352,7 @@ export function openDecisions(elements: Element[], artifacts: Artifact[], contex
     const codes = new Set(decide.map((n) => n.code));
     if (codes.delete("figure-no-alt")) figures++;
     if (codes.delete("table-no-headers")) tables++;
+    if (codes.delete("table-empty-header")) emptyHeaders++;
     if (codes.delete("overlaps-text")) overlapping++;
     codes.delete("overlaps-table");
     if (codes.size) flagged++;
@@ -351,15 +362,25 @@ export function openDecisions(elements: Element[], artifacts: Artifact[], contex
     ...documentLines,
     figures && plural(figures, "figure without alt text", "figures without alt text"),
     tables && plural(tables, "table without header cells", "tables without header cells"),
+    emptyHeaders && plural(emptyHeaders, "table with empty header cells", "tables with empty header cells"),
     overlapping &&
       plural(overlapping, "table whose text is also tagged as text", "tables whose text is also tagged as text"),
     flagged && plural(flagged, "element the detector asks you to decide on", "elements the detector asks you to decide on"),
     furniture &&
       plural(furniture, "header or footer that may be real content", "headers or footers that may be real content"),
   ].filter((l): l is string => Boolean(l));
-  const total = figures + tables + overlapping + flagged + furniture + documentTotal;
+  const total = figures + tables + emptyHeaders + overlapping + flagged + furniture + documentTotal;
   return { total, first, lines, language: langGuessed, tags: tagsOpen };
 }
+
+/** Header cells with nothing in them and no header text: a screen reader reads them as blank. */
+export function emptyHeaderCells(e: Element): TableCell[] {
+  if (e.type !== "Table") return [];
+  return (e.cells ?? []).filter((c) => c.header && !c.text.trim() && !c.header_text?.trim());
+}
+
+/** An empty cell the reviewer made a data cell: it fits a header slot of the pattern too. */
+const blankData = (c: TableCell) => c.header === null && !c.text.trim();
 
 /** Header kind a cell gets from "n header rows at the top, m header columns at the left". */
 export function headerFor(row: number, col: number, rows: number, cols: number): TableCell["header"] {
@@ -378,11 +399,22 @@ export function headerPattern(e: Element): { rows: number; cols: number } | null
   const maxRow = Math.max(...cells.map((c) => c.row));
   const maxCol = Math.max(...cells.map((c) => c.col));
   let rows = 0;
-  while (rows <= maxRow && cells.filter((c) => c.row === rows).every((c) => c.header === "column")) rows++;
+  const rowIsHeader = (r: number) => {
+    const row = cells.filter((c) => c.row === r);
+    return row.some((c) => c.header === "column") && row.every((c) => c.header === "column" || blankData(c));
+  };
+  while (rows <= maxRow && rowIsHeader(rows)) rows++;
   let cols = 0;
-  while (cols <= maxCol && cells.filter((c) => c.col === cols && c.row >= rows).every((c) => c.header === "row")) cols++;
+  const colIsHeader = (k: number) => {
+    const col = cells.filter((c) => c.col === k && c.row >= rows);
+    return col.some((c) => c.header === "row") && col.every((c) => c.header === "row" || blankData(c));
+  };
+  while (cols <= maxCol && colIsHeader(cols)) cols++;
   if (rows > maxRow) rows = maxRow + 1;
-  const fits = cells.every((c) => c.header === headerFor(c.row, c.col, rows, cols));
+  const fits = cells.every((c) => {
+    const expected = headerFor(c.row, c.col, rows, cols);
+    return c.header === expected || (expected !== null && blankData(c));
+  });
   return fits ? { rows, cols } : null;
 }
 

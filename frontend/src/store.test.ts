@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { promoteIndex, useReview } from "./store";
+import { notesFor } from "./review";
 import type { Reviewed } from "./types";
 
 function doc(): Reviewed {
@@ -166,6 +167,36 @@ describe("commands", () => {
     state().undo();
     expect(state().reviewed!.elements[0].cells!.every((c) => c.header === null)).toBe(true);
     expect(state().reviewed!.elements[0].review).toHaveLength(2);
+  });
+
+  it("an empty header cell gets a header text, or becomes a data cell that patterns keep", () => {
+    const cells = [0, 1].flatMap((row) =>
+      [0, 1].map((col) => ({
+        row, col, row_span: 1, col_span: 1, bbox: null,
+        header: row === 0 ? ("column" as const) : col === 0 ? ("row" as const) : null,
+        text: row === 0 && col === 0 ? "" : `${row}${col}`,
+      })),
+    );
+    state().load({ ...doc(), elements: [{ type: "Table", page: 1, bbox: [72, 100, 500, 300], rows: 2, cols: 2, cells }] });
+    expect(notesFor(state().reviewed!.elements)[0].map((n) => n.code)).toContain("table-empty-header");
+
+    state().setHeaderText(0, 0, 0, "Program");
+    expect(state().reviewed!.elements[0].cells![0].header_text).toBe("Program");
+    expect(notesFor(state().reviewed!.elements)[0].map((n) => n.code)).not.toContain("table-empty-header");
+    state().setHeaderText(0, 1, 1, "x"); // a data cell: no header text
+    expect(state().reviewed!.elements[0].cells![3].header_text).toBeUndefined();
+
+    state().makeDataCell(0, 0, 0);
+    expect(state().reviewed!.elements[0].cells![0]).toMatchObject({ header: null });
+    expect(state().reviewed!.elements[0].cells![0].header_text).toBeUndefined();
+    state().setTableHeaders(0, 1, 1); // the blank cell stays a data cell
+    expect(state().reviewed!.elements[0].cells!.map((c) => c.header)).toEqual([null, "column", "row", null]);
+    expect(state().reviewed!.edits).toEqual([
+      '#1 Table row 1, column 1: header text "Program"',
+      "#1 Table row 1, column 1: data cell, not a header",
+    ]); // re-applying the same pattern changed nothing, so no step
+    state().undo();
+    expect(state().reviewed!.elements[0].cells![0]).toMatchObject({ header: "column", header_text: "Program" });
   });
 
   it("setChecked records the attestation, skips no-ops and undoes", () => {

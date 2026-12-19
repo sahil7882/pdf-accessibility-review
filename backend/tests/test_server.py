@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import time
 from pathlib import Path
@@ -481,6 +482,13 @@ def test_validate_reviewed_shape():
     assert validate_reviewed(dict(ok, formulas_left_out=-1), 1) == [
         "'formulas_left_out' must be a count (0 or more)"
     ]
+    table = {"type": "Table", "page": 1, "bbox": [0, 0, 10, 10],
+             "cells": [{"row": 0, "col": 0, "header": "column", "header_text": "Program"}]}  # fmt: skip
+    assert validate_reviewed(dict(ok, elements=[table]), 1) == []
+    table["cells"][0]["header_text"] = "x" * 201
+    assert validate_reviewed(dict(ok, elements=[table]), 1) == [
+        "element #0: a cell's header_text must be text of at most 200 characters"
+    ]
     given = [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}]
     assert validate_reviewed(dict(ok, characters=given), 1) == []
     assert validate_reviewed(dict(ok, characters="x"), 1) == [
@@ -618,7 +626,7 @@ if __name__ == "__main__":
     ):
         time.sleep(0.2)
     print(f"worker alive={child.is_alive()} exitcode={child.exitcode}", flush=True)
-    print(child.pid, flush=True)
+    print(f"worker pid={child.pid}", flush=True)
     os._exit(1)  # killed outright: no stop message, no exit handlers
 """
 
@@ -640,8 +648,10 @@ def test_the_model_worker_exits_when_the_server_is_killed(tmp_path):
             stderr=subprocess.STDOUT,
             timeout=180,
         )
-    pid = out.read_text().strip().splitlines()[-1]
-    assert pid.isdigit(), out.read_text()
+    # Found by its tag: the multiprocessing resource tracker can print warnings after it.
+    found = re.search(r"^worker pid=(\d+)$", out.read_text(), re.MULTILINE)
+    assert found, out.read_text()
+    pid = found.group(1)
     log = data / "logs" / "worker.log"
 
     def logged() -> str:

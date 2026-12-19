@@ -223,13 +223,23 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                 read{r.characters_mapped === 1 ? "s" : ""} as the text you gave.
               </p>
             )}
-            {!!(r.characters_skipped?.length || r.actualtext_skipped?.length) && (
+            {Boolean(r.header_texts_written) && (
+              <p className="small">
+                {r.header_texts_written} empty header cell{r.header_texts_written === 1 ? "" : "s"} now read
+                {r.header_texts_written === 1 ? "s" : ""} as the header you gave.
+              </p>
+            )}
+            {!!(r.characters_skipped?.length || r.actualtext_skipped?.length || r.header_texts_skipped?.length) && (
               <details className="small">
                 <summary>
-                  Texts not written ({(r.characters_skipped?.length ?? 0) + (r.actualtext_skipped?.length ?? 0)})
+                  Texts not written (
+                  {(r.characters_skipped?.length ?? 0) +
+                    (r.actualtext_skipped?.length ?? 0) +
+                    (r.header_texts_skipped?.length ?? 0)}
+                  )
                 </summary>
                 <ul className="rule-list">
-                  {[...(r.characters_skipped ?? []), ...(r.actualtext_skipped ?? [])].map((w, i) => (
+                  {[...(r.characters_skipped ?? []), ...(r.actualtext_skipped ?? []), ...(r.header_texts_skipped ?? [])].map((w, i) => (
                     <li key={i}>{w}</li>
                   ))}
                 </ul>
@@ -243,6 +253,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                 </p>
                 {(r.review.figures_without_alt > 0 ||
                   r.review.tables_without_headers > 0 ||
+                  Boolean(r.review.empty_header_cells) ||
                   Boolean(r.review.formulas_model_unchecked) ||
                   Boolean(r.review.formulas_left_out)) && (
                   <ul className="rule-list">
@@ -256,6 +267,12 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                       <li>
                         {r.review.tables_without_headers} table{r.review.tables_without_headers === 1 ? "" : "s"} went
                         out without header cells.
+                      </li>
+                    )}
+                    {Boolean(r.review.empty_header_cells) && (
+                      <li>
+                        {r.review.empty_header_cells} header cell{r.review.empty_header_cells === 1 ? "" : "s"} went out
+                        empty, read as blank.
                       </li>
                     )}
                     {Boolean(r.review.formulas_model_unchecked) && (

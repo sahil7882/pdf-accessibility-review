@@ -59,6 +59,7 @@ from fastapi.staticfiles import StaticFiles
 from pdfua_remediator import logs
 from pdfua_remediator.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
 from pdfua_remediator.formulas import Recognizer, TexTeller, suggest
+from pdfua_remediator.header_texts import MAX_HEADER_TEXT
 from pdfua_remediator.proposals import FORMULA_CHOICES, LANG_SOURCES, valid_lang
 from pdfua_remediator.server.formula_reads import Busy, FormulaReads, valid_boxes
 from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
@@ -609,6 +610,16 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
             problems.append(
                 f"element #{i}: latex must be text of at most {MAX_LATEX} characters"
             )
+        for cell in e.get("cells") or [] if isinstance(e.get("cells"), list) else []:
+            text = cell.get("header_text") if isinstance(cell, dict) else None
+            if text is not None and not (
+                isinstance(text, str) and len(text) <= MAX_HEADER_TEXT
+            ):
+                problems.append(
+                    f"element #{i}: a cell's header_text must be text of at most "
+                    f"{MAX_HEADER_TEXT} characters"
+                )
+                break
     return problems[:50]
 
 
@@ -647,6 +658,8 @@ def run_export(store: Store, doc_id: str) -> None:
                 "characters_skipped": result.finalize.characters_skipped,
                 "actualtext_restored": result.finalize.actualtext_restored,
                 "actualtext_skipped": result.finalize.actualtext_skipped,
+                "header_texts_written": result.finalize.header_texts_written,
+                "header_texts_skipped": result.finalize.header_texts_skipped,
                 "report": result.summary(),
             },
         )

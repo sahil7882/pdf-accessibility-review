@@ -4,6 +4,8 @@ element's fields. The review UI calls these; spikes/make_reviewed.py uses them t
 
 from __future__ import annotations
 
+from pdfua_remediator.header_texts import empty_header_cells
+
 
 def promote(reviewed: dict, artifact: dict) -> int:
     """This furniture is content: it becomes a P at its place in reading order (before the first
@@ -67,5 +69,9 @@ def attestation(reviewed: dict) -> dict[str, int]:
         # Unicode maps at export): a person's reading, recorded as such.
         "characters_given_text": sum(
             1 for c in reviewed.get("characters") or [] if (c.get("text") or "")
+        ),
+        # Header cells with nothing in them and no header text: announced as blank.
+        "empty_header_cells": sum(
+            empty_header_cells(e) for e in elements if e.get("type") == "Table"
         ),
     }

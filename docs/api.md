@@ -137,9 +137,10 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `fidelity_problems` | Differences in pixels or text between the original and the export. Text is compared with the original given the reviewer's character texts (below), since those change it on purpose. This should always be empty; anything here is a bug, so please report it |
 | `writer_warnings` | What the writer could not do, such as an element whose box covers no text |
 | `merged` | Tables and lists joined across pages |
-| `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers`, `formulas_model_unchecked` (alt text a model wrote that no person checked), `formulas_left_out`, `characters_given_text` |
+| `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers`, `formulas_model_unchecked` (alt text a model wrote that no person checked), `formulas_left_out`, `characters_given_text`, `empty_header_cells` (header cells with no text and no header text, read as blank) |
 | `attestation_embedded` | Whether that record was also written into the PDF's XMP metadata |
 | `characters_mapped`, `characters_skipped` | Characters given the reviewer's text in their font's Unicode map, and one line for each that could not be |
+| `header_texts_written`, `header_texts_skipped` | Empty header cells given the reviewer's header text (as alt text on the header cell), and one line for each that could not be |
 | `actualtext_restored`, `actualtext_skipped` | Replacement texts (ActualText) of the original put back after re-tagging, and one line per page where some could not be |
 | `report` | The whole result as readable lines |
 | `error` | Why the export failed (`export_status: export_failed`) |

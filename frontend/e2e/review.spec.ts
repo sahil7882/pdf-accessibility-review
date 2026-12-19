@@ -979,3 +979,42 @@ test("a formula suggestion is checked against the page, corrected, accepted and 
     "#2 Figure alt text set",
   ]);
 });
+
+test("an empty header cell gets the header it stands for, or becomes a data cell", async ({ page }) => {
+  const cell = (row: number, col: number, header: TableCell["header"], text: string): TableCell => ({
+    row, col, row_span: 1, col_span: 1, bbox: [72 + col * 155, 667 - row * 25, 227 + col * 155, 692 - row * 25], header, text,
+  });
+  const table: Element = {
+    type: "Table", page: 1, bbox: [72, 617, 538, 692], rows: 3, cols: 3,
+    cells: [
+      cell(0, 0, "column", ""), cell(0, 1, "column", "2025"), cell(0, 2, "column", ""),
+      cell(1, 0, "row", "Parks"), cell(1, 1, null, "12"), cell(1, 2, null, "note"),
+      cell(2, 0, "row", "Pools"), cell(2, 1, null, "3"), cell(2, 2, null, "-"),
+    ],
+  };
+  const saved = await mockApi(page, { ...REVIEWED, elements: [REVIEWED.elements[0], table], artifacts: [] });
+  await openReview(page);
+  await page.getByRole("button", { name: /^#2 Table, reading order 2/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await expect(inspector.getByText(/2 header cells are empty/)).toBeVisible();
+  const empty = inspector.getByRole("list", { name: "Empty header cells" });
+  await expect(empty.getByText("Heads: Parks, Pools")).toBeVisible();
+
+  const corner = empty.getByRole("textbox", { name: "Row 1, column 1 (column header)" });
+  await corner.fill("Program");
+  await corner.press("Enter");
+  await empty.getByRole("button", { name: "Make it a data cell: row 1, column 3" }).click();
+  await expect(inspector.getByText(/header cells? (is|are) empty/)).toHaveCount(0);
+  await expect(inspector.getByRole("table", { name: "Preview" }).getByRole("columnheader").first()).toContainText("(Program)");
+  await expectNoAxeViolations(page);
+
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  const cells = saved[0].elements[1].cells!;
+  expect(cells[0]).toMatchObject({ header: "column", header_text: "Program" });
+  expect(cells[2]).toMatchObject({ header: null });
+  expect(saved[0].edits).toEqual([
+    '#2 Table row 1, column 1: header text "Program"',
+    "#2 Table row 1, column 3: data cell, not a header",
+  ]);
+});
