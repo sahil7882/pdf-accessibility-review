@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import time
 from pathlib import Path
@@ -625,7 +626,7 @@ if __name__ == "__main__":
     ):
         time.sleep(0.2)
     print(f"worker alive={child.is_alive()} exitcode={child.exitcode}", flush=True)
-    print(child.pid, flush=True)
+    print(f"worker pid={child.pid}", flush=True)
     os._exit(1)  # killed outright: no stop message, no exit handlers
 """
 
@@ -647,8 +648,10 @@ def test_the_model_worker_exits_when_the_server_is_killed(tmp_path):
             stderr=subprocess.STDOUT,
             timeout=180,
         )
-    pid = out.read_text().strip().splitlines()[-1]
-    assert pid.isdigit(), out.read_text()
+    # Found by its tag: the multiprocessing resource tracker can print warnings after it.
+    found = re.search(r"^worker pid=(\d+)$", out.read_text(), re.MULTILINE)
+    assert found, out.read_text()
+    pid = found.group(1)
     log = data / "logs" / "worker.log"
 
     def logged() -> str:
