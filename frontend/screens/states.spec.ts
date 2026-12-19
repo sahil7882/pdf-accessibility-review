@@ -696,3 +696,33 @@ test("49 review, an empty header cell", async ({ page }) => {
   await page.getByRole("list", { name: "Empty header cells" }).scrollIntoViewIfNeeded();
   await shot(page, "49-review-empty-header-cell");
 });
+
+test("50 review, a nested list", async ({ page }) => {
+  await mockApi(page, {
+    edit: (r) => ({
+      ...r,
+      elements: r.elements.map((e) =>
+        e.type === "L"
+          ? {
+              ...e,
+              items: e.items?.map((it, k) => (k === 1 ? { ...it, level: 1 } : it)),
+              review: [
+                {
+                  code: "list-nested",
+                  level: "confirm" as const,
+                  message:
+                    "1 of 3 items is indented further than an item before and read as a list inside that item. " +
+                    "Check the levels: indent or outdent an item to fix one.",
+                },
+              ],
+            }
+          : e,
+      ),
+    }),
+  });
+  await page.goto(`/#/doc/${"b".repeat(32)}`); // syllabus: the course outcomes list
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: /^#6 L, reading order 6/ }).click();
+  await page.getByRole("list", { name: "List items" }).scrollIntoViewIfNeeded();
+  await shot(page, "50-review-nested-list");
+});

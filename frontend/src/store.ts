@@ -4,7 +4,19 @@
 
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from "immer";
 import { create } from "zustand";
-import { boxKey, headerFor, MODEL_READ, tableJoin, unionBox, unreadableFormulas } from "./review";
+import {
+  boxKey,
+  canIndent,
+  canOutdent,
+  fixLevels,
+  headerFor,
+  itemLevel,
+  MODEL_READ,
+  subtreeEnd,
+  tableJoin,
+  unionBox,
+  unreadableFormulas,
+} from "./review";
 import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, type TextFor } from "./tableGrid";
 import type {
   Artifact,
@@ -57,6 +69,8 @@ export interface ReviewState {
   setTableHeaders: (index: number, rows: number, cols: number) => void;
   /** Join list item `item` with the one after it (one item the detector split in two). */
   mergeListItems: (index: number, item: number) => void;
+  /** Move list item `item` (with the items nested in it) one level deeper (+1) or back (-1). */
+  setListItemLevel: (index: number, item: number, delta: 1 | -1) => void;
   /** Add the paragraph at `index` to the list just before it, as its last item. */
   appendToList: (index: number) => void;
   /** Replace a list with one paragraph per item (text that only looked like a list). */
@@ -361,7 +375,30 @@ export const useReview = create<ReviewState>()((set, get) => {
         a.bbox = unionBox(a.bbox, b.bbox);
         a.text = [a.text.trim(), b.text.trim()].filter(Boolean).join(" ");
         list.splice(item + 1, 1);
+        fixLevels(list, d.elements[index].continues); // items nested in the second one move up
       });
+    },
+
+    setListItemLevel: (index, item, delta) => {
+      const e = get().reviewed?.elements[index];
+      const items = e?.type === "L" ? e.items : undefined;
+      if (!e || !items?.[item]) return;
+      if (delta > 0 ? !canIndent(items, item, e.continues) : !canOutdent(items, item)) return;
+      const level = itemLevel(items[item]) + delta;
+      const end = subtreeEnd(items, item);
+      const nested = end - item - 1;
+      command(
+        `${describe(e, index)} item ${item + 1}${nested ? ` and the ${nested} item${nested === 1 ? "" : "s"} in it` : ""} ` +
+          (delta > 0 ? `indented to level ${level + 1}` : `outdented to level ${level + 1}`),
+        (d) => {
+          const list = d.elements[index].items!;
+          for (let k = item; k < end; k++) {
+            const v = itemLevel(list[k]) + delta;
+            if (v) list[k].level = v;
+            else delete list[k].level;
+          }
+        },
+      );
     },
 
     appendToList: (index) => {
@@ -511,8 +548,10 @@ export const useReview = create<ReviewState>()((set, get) => {
       const e = get().reviewed?.elements[index];
       if (!e?.continues) return;
       command(`${describe(e, index)} separated from the table before it`, (d) => {
-        delete d.elements[index].continues;
-        delete d.elements[index].repeat_header_rows;
+        const t = d.elements[index];
+        delete t.continues;
+        delete t.repeat_header_rows;
+        if (t.items) fixLevels(t.items); // a list of its own starts at its outer level
       });
     },
     setHeaderText: (index, row, col, text) => {

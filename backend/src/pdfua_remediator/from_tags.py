@@ -7,7 +7,8 @@ in displayed page space. The result is reviewed like a detected proposal and exp
 way: the writer tags the untouched original again from these boxes.
 
 What cannot be carried over is reported, never dropped silently: tags without content on the
-pages, headings without a level, lists inside list items (read as part of their item for now).
+pages, headings without a level, lists nested deeper than the contract's levels (read as one
+item). Lists nested in list items keep their depth as item levels.
 Text that the original's tags leave out entirely is filled in from the layout model's proposal
 by `fill_untagged`, each marked for the reviewer to decide.
 """
@@ -28,6 +29,7 @@ from pdfua_remediator.existing_tags import (
     _standard,
     _text,
 )
+from pdfua_remediator.lists import MAX_LEVEL, level_of, normalized
 
 BBox = list[float]
 
@@ -168,6 +170,20 @@ def _mcids(n: Node, skip: set[str] = frozenset()) -> list[tuple[int, int]]:
     return out
 
 
+def _segments(n: Node):
+    """An item's content in reading order, with the lists nested anywhere in it as one
+    ("list", node) segment each and everything else as ("content", (page, mcid))."""
+    for page, ref in n.content:
+        if page >= 0:
+            yield "content", (page, ref)
+            continue
+        child = n.children[ref]
+        if child.kind == "L":
+            yield "list", child
+        else:
+            yield from _segments(child)
+
+
 def _descendants(n: Node, kinds: set[str]) -> list[Node]:
     """The nearest descendants of the given kinds, in order."""
     out = []
@@ -187,7 +203,7 @@ class _Builder:
         self.blank = 0  # paragraph or heading tags whose content has no text
         self.split = 0  # paragraphs and headings that continue on the next page
         self.no_level = 0
-        self.nested_lists = 0
+        self.too_deep = 0
         self.unknown: Counter[str] = Counter()
 
     def notes(self) -> list[str]:
@@ -215,10 +231,11 @@ class _Builder:
                 f"{'s' if self.split != 1 else ''} continue on the next page and are one "
                 "element per page."
             )
-        if self.nested_lists:
+        if self.too_deep:
             out.append(
-                f"{self.nested_lists} list{'s' if self.nested_lists != 1 else ''} inside list "
-                "items are read as part of their item."
+                f"{self.too_deep} list{'s' if self.too_deep != 1 else ''} nested more than "
+                f"{MAX_LEVEL + 1} levels deep {'are' if self.too_deep != 1 else 'is'} read as "
+                "one item."
             )
         if self.unknown:
             names = ", ".join(sorted(self.unknown))
@@ -309,26 +326,58 @@ class _Builder:
                 }
             )
 
-    def _list(self, n: Node) -> None:
+    def _list_items(self, n: Node, level: int, parts: dict[int, list[dict]]) -> None:
+        """The items of list `n` and of the lists nested in them, each at its depth."""
+
+        def add(content: list[tuple[int, int]], lv: int) -> None:
+            for page, hits in self._by_page(content).items():
+                item = {
+                    "bbox": _union(h.bbox for h in hits),
+                    "text": _join(h.text for h in hits),
+                }
+                if lv:
+                    item["level"] = lv
+                parts[page].append(item)
+
         items = [c for c in n.children if c.kind == "LI"] or n.children
-        self.nested_lists += sum(len(_descendants(i, {"L"})) for i in items)
-        parts: dict[int, list[dict]] = defaultdict(list)
         for item in items:
-            for page, hits in self._by_page(_mcids(item)).items():
-                parts[page].append(
-                    {
-                        "bbox": _union(h.bbox for h in hits),
-                        "text": _join(h.text for h in hits),
-                    }
-                )
+            # The item's own content up to a nested list, then that list one level deeper;
+            # content after it (rare) becomes an item of its own, so its box can't cover the
+            # nested items.
+            run: list[tuple[int, int]] = []
+            for kind, x in _segments(item):
+                if kind == "content":
+                    run.append(x)
+                    continue
+                add(run, level)
+                run = []
+                if level < MAX_LEVEL:
+                    self._list_items(x, level + 1, parts)
+                else:  # deeper than the contract keeps: read as part of the item
+                    self.too_deep += 1
+                    add(_mcids(x), level)
+            add(run, level)
         own = self._by_page([(p, m) for p, m in n.content if p >= 0])
         for page, hits in own.items():  # content directly in L: one item each
-            parts[page].extend({"bbox": h.bbox, "text": h.text} for h in hits)
+            parts[page].extend(
+                {"bbox": h.bbox, "text": h.text} | ({"level": level} if level else {})
+                for h in hits
+            )
+
+    def _list(self, n: Node) -> None:
+        parts: dict[int, list[dict]] = defaultdict(list)
+        self._list_items(n, 0, parts)
         if not parts:
             self.empty += 1
             return
         for i, page in enumerate(sorted(parts)):
             items_here = parts[page]
+            if not i:  # a list starts at its outer level
+                levels = normalized([level_of(it) for it in items_here])
+                for it, lv in zip(items_here, levels, strict=True):
+                    it.pop("level", None)
+                    if lv:
+                        it["level"] = lv
             e = {
                 "type": "L",
                 "page": page + 1,

@@ -72,6 +72,9 @@ public final class ReviewedTagWriter {
     private int building = -1;
     /** (reviewed index, page, bbox) of each built list, for the stray-text check after building. */
     private final List<Object[]> listChecks = new ArrayList<>();
+    /** Per built list (by element index): the level and label of each item built, for nest_lists. */
+    private final Map<Integer, List<Integer>> listLevels = new HashMap<>();
+    private final Map<Integer, List<String>> listLabels = new HashMap<>();
     /** Work that must wait until every text element has claimed its own chunks. */
     private final List<Runnable> postPass1 = new ArrayList<>();
     /** Chunks drawn as part of a figure: they live in the tree as the figure's content operators. */
@@ -270,7 +273,8 @@ public final class ReviewedTagWriter {
 
     /**
      * Writes OUT.pdf.map.json for the merge step (pdfua_remediator.continuations): every built Table and L
-     * in reading order with its page, size and whether it continues the previous one of its type. The
+     * in reading order with its page, size and whether it continues the previous one of its type (and, for a
+     * list, the level and label of each item built, for the nesting step). The
      * engine tags each page separately (StreamInfo has no page), so a table or list broken across pages
      * is built as one part per page and merged in the structure tree afterwards.
      */
@@ -304,6 +308,10 @@ public final class ReviewedTagWriter {
                 : ((PDFList) o).getNumberOfListItems());
             n.put("cols", cols);
             n.put("continues", continues);
+            if (o instanceof PDFList && listLevels.containsKey(i)) {
+                listLevels.get(i).forEach(n.putArray("levels")::add);
+                listLabels.get(i).forEach(n.putArray("labels")::add);
+            }
             if (continues) {
                 report.add("#" + i + " " + type + ": continues the previous " + type + " (merged after tagging)");
             }
@@ -564,6 +572,8 @@ public final class ReviewedTagWriter {
         PDFList list = new PDFList(nextId++);
         list.setBoundingBox(new BoundingBox(box));
         int labelled = 0;
+        List<Integer> levels = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
         for (JsonNode it : items) {
             BoundingBox itemBox = bbox(it, page);
             List<TextChunk> chunks = take(pool.texts, itemBox);
@@ -576,13 +586,18 @@ public final class ReviewedTagWriter {
                 item.add(line);
             }
             item.setContents(new ArrayList<>());
-            int labelLength = labelLength(item.getFirstLine().getValue());
+            String firstLine = item.getFirstLine().getValue();
+            int labelLength = labelLength(firstLine);
             if (labelLength > 0) {
                 item.setLabelLength(labelLength);
                 labelled++;
             }
             list.add(item);
+            levels.add(Math.max(0, it.path("level").asInt(0)));
+            labels.add(labelLength > 0 ? firstLine.substring(0, labelLength).trim() : "");
         }
+        listLevels.put(index, levels);
+        listLabels.put(index, labels);
         // Stray text in the list bbox is checked after all elements are built: a list's bbox can span
         // columns and cover text that belongs to later elements, so it must not claim anything here.
         listChecks.add(new Object[] {index, page, box});

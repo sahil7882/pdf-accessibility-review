@@ -15,6 +15,8 @@ export interface ReviewFlag {
 export interface ListItem {
   bbox: BBox;
   text: string;
+  /** Depth in a nested list: 0 (or absent) is the outer list, 1 a list inside the item before. */
+  level?: number;
 }
 
 export interface TableCell {

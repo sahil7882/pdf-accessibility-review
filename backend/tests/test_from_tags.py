@@ -116,9 +116,10 @@ def test_lists_tables_and_figures(tmp_path):
     assert kinds == ["H", "L", "Table", "Figure", "P"]
     h, lst, table, fig, note = r.elements
     assert h["level"] == 1 and h["review"][0]["code"] == "heading-level-unknown"
-    assert [i["text"] for i in lst["items"]] == [
-        "First item Nested item",
-        "Second item",
+    assert [(i["text"], i.get("level", 0)) for i in lst["items"]] == [
+        ("First item", 0),
+        ("Nested item", 1),  # the list inside the first item keeps its depth
+        ("Second item", 0),
     ]
     assert (table["rows"], table["cols"]) == (2, 2)
     cells = {(c["row"], c["col"]): c for c in table["cells"]}
@@ -127,7 +128,7 @@ def test_lists_tables_and_figures(tmp_path):
     assert fig["alt"] == "A blue square"
     assert fig["bbox"] == pytest.approx([300, 450, 400, 530], abs=0.5)
     assert note["text"] == "A note in a custom tag"
-    assert "1 list inside list items are read as part of their item." in r.notes
+    assert not any("list" in n for n in r.notes)
     assert (
         "Tags of other types became paragraphs: Note." not in r.notes
     )  # Note is standard

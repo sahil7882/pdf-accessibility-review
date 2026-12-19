@@ -315,7 +315,11 @@ test("reading order can be changed with the keyboard alone", async ({ page }) =>
   const row = page.getByRole("button", { name: /^1 H1 An ordinary page/ });
   await row.focus();
   await page.keyboard.press("Space");
+  // Each key waits for the announcement of the step before it: a key pressed before the drag has
+  // started (or moved) is lost on a slow machine.
+  await expect(page.getByRole("status").filter({ hasText: "#1 H1 is now at position 1." })).toBeAttached();
   await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("status").filter({ hasText: "is now at position 2" })).toBeAttached();
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: /^2 H1 An ordinary page/ })).toBeVisible();
   await page.keyboard.press("Control+s");
@@ -748,6 +752,45 @@ test("list items are joined, a missed item is added, and a false list becomes pa
     "#3 P added to #2 L as item 4",
     "#2 L items 1 and 2 merged",
     "#2 L turned into 3 paragraphs",
+  ]);
+});
+
+test("list items are indented into a nested list and back, by keyboard", async ({ page }) => {
+  const list: Element = {
+    type: "L", page: 1, bbox: [100, 400, 450, 560],
+    items: [
+      { bbox: [100, 530, 450, 560], text: "1. Two essays" },
+      { bbox: [100, 505, 450, 528], text: "a. A short analysis" },
+      { bbox: [100, 480, 450, 503], text: "b. A research essay" },
+      { bbox: [100, 400, 450, 478], text: "2. A final exam" },
+    ],
+  };
+  const saved = await mockApi(page, { ...REVIEWED, elements: [REVIEWED.elements[0], list], artifacts: [] });
+  await openReview(page);
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await page.getByRole("button", { name: /^#2 L, reading order 2/ }).click();
+  const items = inspector.getByRole("list", { name: "List items" }).getByRole("listitem");
+
+  await expect(inspector.getByRole("button", { name: "Indent item 1" })).toBeDisabled();
+  await inspector.getByRole("button", { name: "Indent item 2" }).focus();
+  await page.keyboard.press("Enter");
+  await inspector.getByRole("button", { name: "Indent item 3" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(items.nth(1)).toContainText("in item 1: a. A short analysis");
+  await expect(items.nth(2)).toContainText("in item 1: b. A research essay");
+  await expect(inspector.getByRole("button", { name: "Indent item 2" })).toBeDisabled(); // already one deeper than item 1
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
+
+  await inspector.getByRole("button", { name: "Outdent item 3" }).click();
+  await expect(items.nth(2)).not.toContainText("in item");
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0].elements[1].items!.map((it) => it.level ?? 0)).toEqual([0, 1, 0, 0]);
+  expect(saved[0].edits).toEqual([
+    "#2 L item 2 indented to level 2",
+    "#2 L item 3 indented to level 2",
+    "#2 L item 3 outdented to level 1",
   ]);
 });
 

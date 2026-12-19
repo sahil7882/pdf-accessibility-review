@@ -3,7 +3,7 @@
 // edit state, so they update as the reviewer works. None of them is a PDF/UA verdict: they
 // point at what a person should look at.
 
-import type { Artifact, BBox, Element, ReviewFlag, TableCell, TagsChoice } from "./types";
+import type { Artifact, BBox, Element, ListItem, ReviewFlag, TableCell, TagsChoice } from "./types";
 
 export type NoteLevel = ReviewFlag["level"];
 
@@ -468,3 +468,41 @@ export function unreadableFormulas(elements: Element[]): number[] {
 
 /** The key that ties a model result back to its element: page and box, as they were sent. */
 export const boxKey = (page: number, bbox: BBox) => `${page}:${bbox.join(",")}`;
+
+/** Nested lists: an item's `level` (0 when absent) is its depth; see the contract. */
+export const MAX_LIST_LEVEL = 7;
+
+export const itemLevel = (it: ListItem): number => it.level ?? 0;
+
+/** The items right after item `i` that are deeper than it: the lists nested in it. */
+export function subtreeEnd(items: ListItem[], i: number): number {
+  let end = i + 1;
+  while (end < items.length && itemLevel(items[end]) > itemLevel(items[i])) end++;
+  return end;
+}
+
+/** Item `i` can go one level deeper: there is an item before it at its level or deeper
+ * (a continuation part's first item may, since the list goes on from the page before). */
+export function canIndent(items: ListItem[], i: number, continues = false): boolean {
+  const level = itemLevel(items[i]);
+  const deepest = Math.max(...items.slice(i, subtreeEnd(items, i)).map(itemLevel));
+  if (deepest >= MAX_LIST_LEVEL) return false;
+  if (i === 0) return continues;
+  return level <= itemLevel(items[i - 1]);
+}
+
+export function canOutdent(items: ListItem[], i: number): boolean {
+  return itemLevel(items[i]) > 0;
+}
+
+/** Levels every list can express: the first at 0 (unless the list continues one), each at
+ * most one deeper than the one before. */
+export function fixLevels(items: ListItem[], continues = false): void {
+  let prev = continues ? MAX_LIST_LEVEL : -1;
+  for (const it of items) {
+    const level = Math.max(0, Math.min(itemLevel(it), prev + 1, MAX_LIST_LEVEL));
+    if (level) it.level = level;
+    else delete it.level;
+    prev = level;
+  }
+}

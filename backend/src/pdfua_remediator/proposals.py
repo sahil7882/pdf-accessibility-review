@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 from pdfua_remediator.furniture import propose_artifacts
+from pdfua_remediator.lists import infer_levels
 from pdfua_remediator.tables import improve_table, propose_continuations
 
 TYPE_MAP = {
@@ -82,7 +83,8 @@ def union(a, b):
 def proposals_to_elements(
     blocks: list[dict], dropped: list[dict] | None = None
 ) -> list[dict]:
-    """Docling blocks -> contract elements. List items of one Docling list become one L."""
+    """Docling blocks -> contract elements. List items of one Docling list become one L, each
+    item at the level its indent shows."""
     elements = []
     for b in blocks:
         if b["artifact"]:
@@ -146,7 +148,22 @@ def proposals_to_elements(
         elements.append(el)
     for e in elements:
         e.pop("_list_id", None)
+        if e["type"] == "L":
+            infer_levels(e["items"])  # Docling reads a nested list as one flat group
     propose_continuations(elements)
+    for e in elements:
+        nested = sum(1 for it in e.get("items") or [] if it.get("level"))
+        if e["type"] == "L" and nested:
+            e.setdefault("review", []).append(
+                {
+                    "code": "list-nested",
+                    "level": "confirm",
+                    "message": f"{nested} of {len(e['items'])} items "
+                    f"{'is' if nested == 1 else 'are'} indented further than an item "
+                    "before and read as a list inside that item. Check the levels: indent "
+                    "or outdent an item to fix one.",
+                }
+            )
     return elements
 
 

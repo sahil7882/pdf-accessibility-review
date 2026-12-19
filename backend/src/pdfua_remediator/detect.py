@@ -37,11 +37,31 @@ from docling_core.types.doc import (
     ContentLayer,
     CoordOrigin,
     DocItem,
+    ListGroup,
     ListItem,
     TableItem,
 )
 
 from pdfua_remediator.hub import cache_first, offline
+
+
+def _outer_list(item: ListItem, doc) -> str | None:
+    """The outermost list group the item is in: a list nested in a list item is part of the
+    outer list (its items' indents give their levels)."""
+    ref = item.parent
+    try:
+        node = ref.resolve(doc) if ref else None
+        while node is not None and node.parent is not None:
+            up = node.parent.resolve(doc)
+            if isinstance(up, ListItem) and up.parent is not None:
+                ref, node = up.parent, up.parent.resolve(doc)
+            elif isinstance(up, ListGroup):
+                ref, node = node.parent, up
+            else:
+                break
+    except AttributeError, IndexError, ValueError:
+        pass
+    return ref.cref if ref else None
 
 
 @dataclass
@@ -266,7 +286,7 @@ def detect(
             height = heights[prov.page_no]
             extra: dict = {}
             if isinstance(item, ListItem):
-                extra["list_id"] = item.parent.cref if item.parent else None
+                extra["list_id"] = _outer_list(item, doc)
                 extra["marker"] = item.marker or None
             if isinstance(item, TableItem) and len(item.prov) == 1:
                 extra["rows"] = item.data.num_rows

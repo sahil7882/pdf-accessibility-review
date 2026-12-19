@@ -525,6 +525,37 @@ describe("list commands", () => {
     state().undo();
     expect(types()).toEqual(["H1", "L", "P", "P"]);
   });
+
+  const levels = () => list().items!.map((it) => it.level ?? 0);
+
+  it("setListItemLevel indents an item into a list inside the item before it, and back", () => {
+    state().setListItemLevel(1, 0, 1); // the first item has no item before it
+    expect(state().undoStack).toHaveLength(0);
+    state().setListItemLevel(1, 1, 1);
+    expect(levels()).toEqual([0, 1, 0]);
+    expect(list().items![0]).not.toHaveProperty("level"); // level 0 is not written
+    state().setListItemLevel(1, 1, 1); // already one deeper than the item before it
+    expect(levels()).toEqual([0, 1, 0]);
+    state().setListItemLevel(1, 2, 1);
+    state().setListItemLevel(1, 2, 1);
+    expect(levels()).toEqual([0, 1, 2]);
+    expect(state().reviewed!.edits.at(-1)).toBe("#2 L item 3 indented to level 3");
+    state().setListItemLevel(1, 1, -1); // the item nested in it moves out with it
+    expect(levels()).toEqual([0, 0, 1]);
+    expect(state().reviewed!.edits.at(-1)).toBe("#2 L item 2 and the 1 item in it outdented to level 1");
+    state().setListItemLevel(1, 0, -1); // already at the outer level
+    expect(state().undoStack).toHaveLength(4);
+    state().undo();
+    expect(levels()).toEqual([0, 1, 2]);
+  });
+
+  it("joining items keeps the levels a list can express", () => {
+    state().setListItemLevel(1, 1, 1);
+    state().setListItemLevel(1, 2, 1);
+    state().setListItemLevel(1, 2, 1); // [0, 1, 2]
+    state().mergeListItems(1, 0); // item 3 now follows an outer item: one level deeper at most
+    expect(levels()).toEqual([0, 1]);
+  });
 });
 
 describe("box commands", () => {
