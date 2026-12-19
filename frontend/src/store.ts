@@ -86,6 +86,10 @@ export interface ReviewState {
   /** Apply a model pass's readings to the unreadable formulas they were read from: each becomes
    * a Figure with the LaTeX as alt text, flagged as not checked by a person. */
   applyFormulaReads: (results: FormulaRead[], model: string) => number;
+  /** For an empty header cell: the header it stands for (empty text removes it). */
+  setHeaderText: (index: number, row: number, col: number, text: string) => void;
+  /** Turn an empty header cell into a data cell. */
+  makeDataCell: (index: number, row: number, col: number) => void;
   /** The text a character with no Unicode meaning stands for; empty text removes it. */
   setCharacterText: (font: string, code: number, text: string) => void;
 }
@@ -329,7 +333,11 @@ export const useReview = create<ReviewState>()((set, get) => {
       const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
       command(`${describe(e, index)} headers: ${n(rows, "header row")}, ${n(cols, "header column")}`, (d) => {
         const t = d.elements[index];
-        for (const c of t.cells ?? []) c.header = headerFor(c.row, c.col, rows, cols);
+        for (const c of t.cells ?? []) {
+          // An empty cell already made a data cell stays one: a blank header reads as nothing.
+          if (!(c.header === null && !c.text.trim())) c.header = headerFor(c.row, c.col, rows, cols);
+          if (!c.header) delete c.header_text;
+        }
         // The reviewer has now decided the headers: the proposal's header to-dos are done.
         if (t.review) {
           t.review = t.review.filter((f) => !HEADER_FLAGS.has(f.code));
@@ -461,6 +469,27 @@ export const useReview = create<ReviewState>()((set, get) => {
       if (!current || current.tags_choice === undefined || current.tags_choice === choice) return;
       command(TAGS_CHOICE_LOG[choice], (d) => {
         d.tags_choice = choice;
+      });
+    },
+    setHeaderText: (index, row, col, text) => {
+      const e = get().reviewed?.elements[index];
+      const c = e?.cells?.find((x) => x.row === row && x.col === col);
+      if (!e || !c?.header || (c.header_text ?? "") === text) return;
+      const where = `${describe(e, index)} row ${row + 1}, column ${col + 1}`;
+      command(text ? `${where}: header text "${text}"` : `${where}: header text removed`, (d) => {
+        const cell = d.elements[index].cells!.find((x) => x.row === row && x.col === col)!;
+        if (text) cell.header_text = text;
+        else delete cell.header_text;
+      });
+    },
+    makeDataCell: (index, row, col) => {
+      const e = get().reviewed?.elements[index];
+      const c = e?.cells?.find((x) => x.row === row && x.col === col);
+      if (!e || !c?.header) return;
+      command(`${describe(e, index)} row ${row + 1}, column ${col + 1}: data cell, not a header`, (d) => {
+        const cell = d.elements[index].cells!.find((x) => x.row === row && x.col === col)!;
+        cell.header = null;
+        delete cell.header_text;
       });
     },
     setCharacterText: (font, code, text) => {

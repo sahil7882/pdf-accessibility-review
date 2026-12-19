@@ -7,7 +7,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText, pageRuns, textIn } from "../pageText";
 import { gridOf, type Axis, type TextFor } from "../tableGrid";
 import { BOXED, describe, useReview } from "../store";
-import type { BBox } from "../types";
+import type { BBox, TableCell } from "../types";
 import { toast } from "../toasts";
 
 function Notes({ notes }: { notes: Note[] }) {
@@ -123,7 +123,9 @@ function TablePreview({ index, focus }: { index: number; focus: Focus }) {
                     colSpan={c.col_span > 1 ? c.col_span : undefined}
                     scope={c.header === "column" ? "col" : c.header === "row" ? "row" : undefined}
                   >
-                    {c.text.length > 24 ? `${c.text.slice(0, 24)}…` : c.text || <span className="muted">(empty)</span>}
+                    {c.text.length > 24
+                      ? `${c.text.slice(0, 24)}…`
+                      : c.text || <span className="muted">{c.header_text ? `(${c.header_text})` : "(empty)"}</span>}
                   </Cell>
                 );
               })}
@@ -256,6 +258,89 @@ function GridEditor({
   );
 }
 
+/** What an empty header cell heads: the cells below it (column header) or to its right (row header). */
+function headed(cells: TableCell[], c: TableCell): string[] {
+  const inCol = (x: TableCell) => x.col >= c.col && x.col < c.col + c.col_span;
+  const inRow = (x: TableCell) => x.row >= c.row && x.row < c.row + c.row_span;
+  const under =
+    c.header === "column"
+      ? cells.filter((x) => inCol(x) && x.row >= c.row + c.row_span).sort((a, b) => a.row - b.row)
+      : cells.filter((x) => inRow(x) && x.col >= c.col + c.col_span).sort((a, b) => a.col - b.col);
+  return under.map((x) => x.text.trim()).filter(Boolean);
+}
+
+/**
+ * Header cells with nothing in them (often the corner above the row headers). A screen reader
+ * reads each as a blank header with every cell it heads: the reviewer says what it stands for, or
+ * makes it a data cell.
+ */
+function EmptyHeaders({ index }: { index: number }) {
+  const e = useReview((s) => s.reviewed!.elements[index]);
+  const cells = e.cells ?? [];
+  const empty = cells.filter((c) => c.header && !c.text.trim());
+  if (!empty.length) return null;
+  const labelId = `empty-headers-${index}`;
+  return (
+    <div className="stack-sm">
+      <p className="field-label" id={labelId}>
+        Empty header cells
+      </p>
+      <p className="hint small" id={`${labelId}-hint`}>
+        A screen reader reads an empty header cell as blank with every cell it heads. Type what it stands for (read
+        in its place), or make it a data cell, as the corner above row headers usually is.
+      </p>
+      <ul className="empty-headers" aria-labelledby={labelId}>
+        {empty.map((c) => (
+          <EmptyHeaderRow key={`${c.row}-${c.col}`} index={index} cell={c} heads={headed(cells, c)} hintId={`${labelId}-hint`} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function EmptyHeaderRow(props: { index: number; cell: TableCell; heads: string[]; hintId: string }) {
+  const { index, cell: c, heads, hintId } = props;
+  const setHeaderText = useReview((s) => s.setHeaderText);
+  const makeDataCell = useReview((s) => s.makeDataCell);
+  const [draft, setDraft] = useState(c.header_text ?? "");
+  useEffect(() => setDraft(c.header_text ?? ""), [c.header_text]);
+  const id = `header-text-${index}-${c.row}-${c.col}`;
+  const where = `Row ${c.row + 1}, column ${c.col + 1}`;
+  const commit = () => setHeaderText(index, c.row, c.col, draft.trim());
+  const shown = heads.slice(0, 3).map((t) => (t.length > 20 ? `${t.slice(0, 20)}…` : t));
+  return (
+    <li className="empty-header">
+      <label htmlFor={id} className="mono-small">
+        {where} ({c.header === "column" ? "column header" : "row header"})
+      </label>
+      <span className="empty-header-controls">
+        <input
+          id={id}
+          className="header-text-input"
+          value={draft}
+          maxLength={200}
+          placeholder="What it stands for"
+          aria-describedby={`${id}-heads ${hintId}`}
+          onChange={(ev) => setDraft(ev.target.value)}
+          onBlur={commit}
+          onKeyDown={(ev) => ev.key === "Enter" && commit()}
+        />
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          aria-label={`Make it a data cell: ${where.toLowerCase()}`}
+          onClick={() => makeDataCell(index, c.row, c.col)}
+        >
+          Make it a data cell
+        </button>
+      </span>
+      <span className="small muted" id={`${id}-heads`}>
+        {shown.length ? `Heads: ${shown.join(", ")}${heads.length > 3 ? `, and ${heads.length - 3} more` : ""}` : "Heads no cells with text"}
+      </span>
+    </li>
+  );
+}
+
 /** The table section: headers, preview, grid. */
 function TableEditor({ index, pdf }: { index: number; pdf?: PDFDocumentProxy }) {
   const e = useReview((s) => s.reviewed!.elements[index]);
@@ -264,6 +349,7 @@ function TableEditor({ index, pdf }: { index: number; pdf?: PDFDocumentProxy }) 
   return (
     <div className="stack-sm">
       <TableHeaders index={index} />
+      <EmptyHeaders index={index} />
       <TablePreview index={index} focus={focus} />
       <p className="hint small">
         A screen reader reads the header with each data cell, so the listener knows which column or row a value

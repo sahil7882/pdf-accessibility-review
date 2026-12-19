@@ -1,6 +1,8 @@
 """Finalize a tagged PDF: merge multi-page parts, then add the document-level PDF/UA-1 entries
 that Accessure's free tier leaves out.
 
+- empty header cells the reviewer gave a header text get it as /Alt on their TH; see
+  `header_texts`
 - tables and lists broken across pages become one structure element each, when the writer
   left a continuation map (OUT.pdf.map.json); see `continuations`
 - /Lang on the catalog
@@ -32,6 +34,7 @@ import pikepdf
 
 from pdfua_remediator.actualtext import restore_actual_text
 from pdfua_remediator.continuations import merge_continuations
+from pdfua_remediator.header_texts import apply_header_texts
 from pdfua_remediator.unicode_map import add_unicode
 
 PDFUAID_NS = "http://www.aiim.org/pdfua/ns/id/"
@@ -44,6 +47,7 @@ REVIEW_FIELDS = {  # attestation key -> XMP property
     "formulas_model_unchecked": "FormulasReadByModelUnchecked",
     "formulas_left_out": "FormulasLeftOut",
     "characters_given_text": "CharactersGivenText",
+    "empty_header_cells": "EmptyHeaderCells",
 }
 
 
@@ -79,6 +83,10 @@ def attestation_statement(review: dict) -> str:
         parts.append(f"{review['figures_without_alt']} figure(s) had no alt text")
     if review.get("tables_without_headers"):
         parts.append(f"{review['tables_without_headers']} table(s) had no header cells")
+    if review.get("empty_header_cells"):
+        parts.append(
+            f"{review['empty_header_cells']} header cell(s) were left empty, with no header text"
+        )
     if review.get("formulas_model_unchecked"):
         parts.append(
             f"{review['formulas_model_unchecked']} formula(s) had alt text read by a model "
@@ -121,6 +129,9 @@ class FinalizeResult:
     # The reviewer's texts for characters with no Unicode meaning: written, and not written.
     characters_mapped: int = 0
     characters_skipped: list[str] = field(default_factory=list)
+    # Header texts the reviewer gave empty header cells: written as /Alt, and not written.
+    header_texts_written: int = 0
+    header_texts_skipped: list[str] = field(default_factory=list)
 
 
 def finalize(
@@ -133,16 +144,22 @@ def finalize(
     edits: int | None = None,
     original: Path | None = None,
     characters: list[dict] | None = None,
+    elements: list[dict] | None = None,
 ) -> FinalizeResult:
     """Write `dst` from the tagged `src`. `continuation_map` defaults to the writer's
     `src.map.json` when that file exists. `original` is the untouched file the writer tagged
     (its ActualText spans are put back); `characters` the reviewer's texts for characters with
-    no Unicode meaning. Raises MergeError (writing nothing) if the merge can't be done safely."""
+    no Unicode meaning; `elements` the reviewed elements (for the header texts of empty header
+    cells). Raises MergeError (writing nothing) if the merge can't be done safely."""
     result = FinalizeResult()
     map_path = Path(f"{src}.map.json")
     if continuation_map is None and map_path.exists():
         continuation_map = json.loads(map_path.read_text(encoding="utf-8"))
     with pikepdf.open(src) as pdf:
+        # Before the merge: each built table part is still its own Table.
+        headers = apply_header_texts(pdf, continuation_map, elements)
+        result.header_texts_written = headers.written
+        result.header_texts_skipped = headers.skipped
         if continuation_map is not None:
             merge = merge_continuations(pdf, continuation_map)
             if merge.problems:

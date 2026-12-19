@@ -85,7 +85,9 @@ own.
      "items": [{"bbox": […], "text": "• first item"}]},
     {"type": "Table", "page": 1, "bbox": […], "rows": 5, "cols": 3,
      "cells": [{"row": 0, "col": 0, "row_span": 2, "col_span": 1, "bbox": […],
-                "header": "column", "text": "Program"}]},
+                "header": "column", "text": "Program"},
+               {"row": 0, "col": 1, "row_span": 1, "col_span": 1, "bbox": […],
+                "header": "column", "text": "", "header_text": "Notes"}]},
     {"type": "Figure", "page": 1, "bbox": […], "alt": "…"}
   ],
   "artifacts": [
@@ -117,7 +119,14 @@ Rules:
   the review started from the original's own tags (`elements_from: "tags"`, below); `keep` exports the original's own
   tags unchanged: finalize still writes title, language, `MarkInfo` and the PDF/UA
   identification, but `elements` are not used and there is no review attestation.
-- **Table cells:** `header` "column" or "row" → `TH`; null → `TD`. The engine derives `Scope` from the
+- **Table cells:** `header` "column" or "row" → `TH`; null → `TD`. An empty header cell is read as a
+  blank header with every cell it heads, so the review asks the reviewer to make it a data cell
+  (`header: null`) or give it `header_text`, the header it stands for. `header_texts.py` writes that
+  as `/Alt` on the empty TH after tagging (the engine writes alt text only for figures): before
+  multi-page parts are merged, each part is paired with its Table the same way as for the merge,
+  and the TH is found by grid position (TRs in order, row and column spans). A TH with content of
+  its own is never given /Alt. Header cells left empty are counted at export (`empty_header_cells`,
+  XMP `EmptyHeaderCells`). The engine derives `Scope` from the
   pattern (a fully-header row → Column; a header in column 0 among data → Row; the top-left cell of a
   header row → Both). Spans become `RowSpan`/`ColSpan`. Uncovered grid slots become empty `TD`s.
 - **Table proposals** (`pdfua_remediator/tables.py`, run by `proposals.propose`): overlapping cells are

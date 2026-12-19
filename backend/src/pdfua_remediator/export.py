@@ -50,6 +50,10 @@ class ExportResult:
                 lines.append(
                     f"review: {r['tables_without_headers']} table(s) without header cells"
                 )
+            if r.get("empty_header_cells"):
+                lines.append(
+                    f"review: {r['empty_header_cells']} empty header cell(s) without header text"
+                )
             if r.get("formulas_model_unchecked"):
                 lines.append(
                     f"review: {r['formulas_model_unchecked']} formula(s) with alt text read "
@@ -73,6 +77,14 @@ class ExportResult:
                 "in their font's Unicode map"
             )
         lines += [f"characters: not written: {x}" for x in fin.characters_skipped]
+        if fin.header_texts_written:
+            lines.append(
+                f"tables: {fin.header_texts_written} empty header cell(s) given the "
+                "reviewer's header text"
+            )
+        lines += [
+            f"tables: header text not written: {x}" for x in fin.header_texts_skipped
+        ]
         if self.finalize.attestation_written:
             lines.append("review: attestation written to the PDF's XMP metadata")
         elif self.finalize.attestation_skipped:
@@ -134,6 +146,7 @@ def export(
             edits=len(doc.get("edits") or []),
             original=None if tagged == Path(doc["source"]) else Path(doc["source"]),
             characters=doc.get("characters"),
+            elements=None if tagged == Path(doc["source"]) else doc.get("elements"),
         )
         if check and fin.characters_mapped:
             # The reviewer's texts change the extracted text on purpose: compare the text with

@@ -481,6 +481,13 @@ def test_validate_reviewed_shape():
     assert validate_reviewed(dict(ok, formulas_left_out=-1), 1) == [
         "'formulas_left_out' must be a count (0 or more)"
     ]
+    table = {"type": "Table", "page": 1, "bbox": [0, 0, 10, 10],
+             "cells": [{"row": 0, "col": 0, "header": "column", "header_text": "Program"}]}  # fmt: skip
+    assert validate_reviewed(dict(ok, elements=[table]), 1) == []
+    table["cells"][0]["header_text"] = "x" * 201
+    assert validate_reviewed(dict(ok, elements=[table]), 1) == [
+        "element #0: a cell's header_text must be text of at most 200 characters"
+    ]
     given = [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}]
     assert validate_reviewed(dict(ok, characters=given), 1) == []
     assert validate_reviewed(dict(ok, characters="x"), 1) == [

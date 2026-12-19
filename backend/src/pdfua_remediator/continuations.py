@@ -70,15 +70,15 @@ def _page_of(elem: pikepdf.Dictionary, page_numbers: dict) -> int | None:
     return page_numbers.get(pg.objgen) if pg is not None else None
 
 
-def merge_continuations(pdf: pikepdf.Pdf, parts: list[dict]) -> MergeResult:
-    """Merge the parts marked `continues` into the part before them. Mutates pdf."""
-    result = MergeResult()
-    if not any(p["continues"] for p in parts):
-        return result
+def pair_parts(
+    pdf: pikepdf.Pdf, parts: list[dict]
+) -> tuple[dict[int, pikepdf.Dictionary], list[str]]:
+    """Each built Table/L part (by reviewed-element index) with its structure element, and the
+    problems that make the pairing uncertain (then nothing should be changed)."""
     root = pdf.Root.get("/StructTreeRoot")
     if root is None:
-        result.problems.append("no structure tree")
-        return result
+        return {}, ["no structure tree"]
+    problems: list[str] = []
     page_numbers = {page.obj.objgen: i + 1 for i, page in enumerate(pdf.pages)}
     elems: list = []
     _walk(root, elems)
@@ -96,19 +96,29 @@ def merge_continuations(pdf: pikepdf.Pdf, parts: list[dict]) -> MergeResult:
     for key, ps in expected.items():
         es = found.get(key, [])
         if len(es) != len(ps):
-            result.problems.append(
+            problems.append(
                 f"page {key[1]}: writer built {len(ps)} {key[0]}, structure tree has {len(es)}"
             )
             continue
         for p, e in zip(ps, es, strict=True):
             if _size(e, p["type"]) != p["size"]:
-                result.problems.append(
+                problems.append(
                     f"#{p['index']} {p['type']}: writer built {p['size']} rows/items, "
                     f"structure element has {_size(e, p['type'])}"
                 )
             struct_of[p["index"]] = e
+    return struct_of, problems
+
+
+def merge_continuations(pdf: pikepdf.Pdf, parts: list[dict]) -> MergeResult:
+    """Merge the parts marked `continues` into the part before them. Mutates pdf."""
+    result = MergeResult()
+    if not any(p["continues"] for p in parts):
+        return result
+    struct_of, result.problems = pair_parts(pdf, parts)
     if result.problems:
         return result  # never move structure we could not identify with certainty
+    root = pdf.Root.StructTreeRoot
 
     parent_tree_fixes: dict[tuple[int, int], pikepdf.Dictionary] = {}
     root_of: dict[int, int] = {}  # part index -> index of the first part of its chain

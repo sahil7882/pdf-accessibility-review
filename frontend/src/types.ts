@@ -25,6 +25,8 @@ export interface TableCell {
   bbox: BBox | null;
   header: "column" | "row" | null;
   text: string;
+  /** For a header cell with nothing in it: the header it stands for (written as alt text). */
+  header_text?: string;
 }
 
 export interface Element {
@@ -221,7 +223,11 @@ export interface ExportResult {
     formulas_model_unchecked?: number;
     formulas_left_out?: number;
     characters_given_text?: number;
+    empty_header_cells?: number;
   };
+  /** Header texts written for empty header cells, and those that could not be. */
+  header_texts_written?: number;
+  header_texts_skipped?: string[];
   /** The reviewer's character texts written into fonts' Unicode maps, and those that weren't. */
   characters_mapped?: number;
   characters_skipped?: string[];

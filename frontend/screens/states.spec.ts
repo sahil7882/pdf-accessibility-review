@@ -669,3 +669,30 @@ test("48 review, characters with no Unicode meaning given their text", async ({ 
   await page.getByRole("heading", { name: "Give each character its text" }).scrollIntoViewIfNeeded();
   await shot(page, "48-review-character-texts");
 });
+
+test("49 review, an empty header cell", async ({ page }) => {
+  await mockApi(page, {
+    edit: (r) => ({
+      ...r,
+      elements: r.elements.map((e) =>
+        e.type === "Table"
+          ? {
+              ...e,
+              cells: e.cells?.map((c) =>
+                c.row === 0 && c.col === 0
+                  ? { ...c, text: "" }
+                  : c.row > 0 && c.col === 0
+                    ? { ...c, header: "row" as const }
+                    : c,
+              ),
+            }
+          : e,
+      ),
+    }),
+  });
+  await page.goto(`/#/doc/${"b".repeat(32)}`); // syllabus: the Grading table
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: /^#8 Table, reading order 8/ }).click();
+  await page.getByRole("list", { name: "Empty header cells" }).scrollIntoViewIfNeeded();
+  await shot(page, "49-review-empty-header-cell");
+});

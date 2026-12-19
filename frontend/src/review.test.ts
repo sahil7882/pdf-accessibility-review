@@ -202,6 +202,11 @@ describe("headerPattern", () => {
     expect(headerPattern(grid([[null, "column"], [null, null]]))).toBeNull();
     expect(headerPattern(grid([["column", null], [null, null]]))).toBeNull();
   });
+  it("an empty corner made a data cell still fits the pattern", () => {
+    const t = grid([[null, "column"], ["row", null]]);
+    t.cells![0].text = "";
+    expect(headerPattern(t)).toEqual({ rows: 1, cols: 1 });
+  });
 });
 
 describe("checked elements", () => {
