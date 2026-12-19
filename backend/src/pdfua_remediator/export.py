@@ -50,6 +50,16 @@ class ExportResult:
                 lines.append(
                     f"review: {r['tables_without_headers']} table(s) without header cells"
                 )
+            if r.get("formulas_model_unchecked"):
+                lines.append(
+                    f"review: {r['formulas_model_unchecked']} formula(s) with alt text read "
+                    "by a model, not checked by a person"
+                )
+            if r.get("formulas_left_out"):
+                lines.append(
+                    f"review: {r['formulas_left_out']} unreadable formula(s) left out as "
+                    "decoration"
+                )
         if self.finalize.attestation_written:
             lines.append("review: attestation written to the PDF's XMP metadata")
         elif self.finalize.attestation_skipped:

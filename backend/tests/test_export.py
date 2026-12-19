@@ -64,16 +64,25 @@ def test_attestation_counts_checks_and_unresolved_items():
             {"type": "Table", "cells": [dict(cell, header=None)]},
             {"type": "Table", "cells": [dict(cell, header="column")]},
             {"type": "H", "confirmed": "yes"},  # not a real check: only true counts
-        ]
-    }
+            {"type": "Figure", "alt": "x^2", "review": [{"code": "formula-model-read"}]},
+            {  # read by the model, then checked by the reviewer: not counted
+                "type": "Figure", "alt": "y", "confirmed": True,
+                "review": [{"code": "formula-model-read"}],
+            },
+        ],
+        "formulas_left_out": 3,
+    }  # fmt: skip
     assert attestation(reviewed) == {
-        "elements": 6,
-        "checked": 2,
+        "elements": 8,
+        "checked": 3,
         "figures_without_alt": 1,
         "tables_without_headers": 1,
+        "formulas_model_unchecked": 1,
+        "formulas_left_out": 3,
     }
     assert attestation({}) == {
-        "elements": 0, "checked": 0, "figures_without_alt": 0, "tables_without_headers": 0
+        "elements": 0, "checked": 0, "figures_without_alt": 0, "tables_without_headers": 0,
+        "formulas_model_unchecked": 0, "formulas_left_out": 0,
     }  # fmt: skip
 
 

@@ -217,7 +217,10 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                   At export you had checked {r.review.checked} of {r.review.elements} element
                   {r.review.elements === 1 ? "" : "s"}.
                 </p>
-                {(r.review.figures_without_alt > 0 || r.review.tables_without_headers > 0) && (
+                {(r.review.figures_without_alt > 0 ||
+                  r.review.tables_without_headers > 0 ||
+                  Boolean(r.review.formulas_model_unchecked) ||
+                  Boolean(r.review.formulas_left_out)) && (
                   <ul className="rule-list">
                     {r.review.figures_without_alt > 0 && (
                       <li>
@@ -229,6 +232,18 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                       <li>
                         {r.review.tables_without_headers} table{r.review.tables_without_headers === 1 ? "" : "s"} went
                         out without header cells.
+                      </li>
+                    )}
+                    {Boolean(r.review.formulas_model_unchecked) && (
+                      <li>
+                        {r.review.formulas_model_unchecked} formula{r.review.formulas_model_unchecked === 1 ? "" : "s"}{" "}
+                        went out with alt text read by the model that nobody checked.
+                      </li>
+                    )}
+                    {Boolean(r.review.formulas_left_out) && (
+                      <li>
+                        {r.review.formulas_left_out} unreadable formula{r.review.formulas_left_out === 1 ? " was" : "s were"}{" "}
+                        left out as decoration.
                       </li>
                     )}
                   </ul>

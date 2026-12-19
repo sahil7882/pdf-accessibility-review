@@ -20,6 +20,9 @@ Endpoints (all under /api, JSON unless noted):
   GET    /documents/{id}/existing-tags    how much of an already-tagged original is tagged, by what
   GET    /documents/{id}/proposal/{src}   proposed elements: from the layout model or its own tags
   POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox}); on this computer
+  POST   /documents/{id}/formulas         read many formulas with the model in the background
+  GET    /documents/{id}/formulas         that pass: progress and results (?since=n)
+  DELETE /documents/{id}/formulas         stop that pass
   POST   /documents/{id}/export           tag + finalize + check, in the background
   GET    /documents/{id}/export.pdf       the exported PDF
   DELETE /documents/{id}                  remove the document and all its files
@@ -56,7 +59,8 @@ from fastapi.staticfiles import StaticFiles
 from pdfua_remediator import logs
 from pdfua_remediator.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
 from pdfua_remediator.formulas import Recognizer, TexTeller, suggest
-from pdfua_remediator.proposals import LANG_SOURCES, valid_lang
+from pdfua_remediator.proposals import FORMULA_CHOICES, LANG_SOURCES, valid_lang
+from pdfua_remediator.server.formula_reads import Busy, FormulaReads, valid_boxes
 from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
 from pdfua_remediator.server.worker import Worker
 
@@ -126,6 +130,7 @@ def create_app(
         openapi_url="/api/openapi.json",
     )
     app.state.recognizer = recognizer
+    reads = FormulaReads(store, recognizer)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -188,6 +193,7 @@ def create_app(
         doc = doc_or_404(doc_id)
         if doc.status not in PROCESSING_DONE or doc.export_status not in EXPORT_DONE:
             raise HTTPException(409, "still being processed")
+        reads.forget(doc_id)
         store.delete(doc_id)
         log.info("%s: deleted", doc_id)
         return Response(status_code=204)
@@ -398,6 +404,80 @@ def create_app(
         }
 
     @app.post(
+        "/api/documents/{doc_id}/formulas",
+        status_code=202,
+        summary="Read many formulas with the model",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["boxes"],
+                            "properties": {
+                                "boxes": {
+                                    "type": "array",
+                                    "maxItems": 20000,
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["page", "bbox"],
+                                        "properties": {
+                                            "page": {"type": "integer", "minimum": 1},
+                                            "bbox": {
+                                                "type": "array",
+                                                "items": {"type": "number"},
+                                                "minItems": 4,
+                                                "maxItems": 4,
+                                            },
+                                        },
+                                    },
+                                }
+                            },
+                        }
+                    }
+                },
+            }
+        },
+    )
+    async def read_formulas(request: Request, doc_id: str = DocId) -> dict:
+        """Start one background pass of the formula model over the boxes, in order. Results
+        are model readings, not checked by anyone: whoever applies them must say so. 409 while
+        a pass is running for this document."""
+        doc = ready(doc_id)
+        try:
+            body = await request.json()
+        except ValueError as e:
+            raise HTTPException(400, "body is not JSON") from e
+        boxes, problem = valid_boxes(body, doc.pages or 0)
+        if problem:
+            raise HTTPException(422, problem)
+        try:
+            return reads.start(doc_id, boxes)
+        except Busy as e:
+            raise HTTPException(409, str(e)) from e
+
+    @app.get("/api/documents/{doc_id}/formulas", summary="Progress of the formula pass")
+    def formula_pass(doc_id: str = DocId, since: int = 0) -> dict:
+        """State (`running`, `done`, `cancelled`, `failed`, or `stopped` when the server
+        stopped during the pass), counts, and the results from position `since` on:
+        `{page, bbox, latex}` or `{page, bbox, error}`, in the order the boxes were sent."""
+        ready(doc_id)
+        found = reads.status(doc_id, max(since, 0))
+        if found is None:
+            raise HTTPException(404, "no formulas have been read for this document")
+        return found
+
+    @app.delete("/api/documents/{doc_id}/formulas", summary="Stop the formula pass")
+    def stop_formula_pass(doc_id: str = DocId) -> dict:
+        """Stop after the formula being read; what was read is kept."""
+        ready(doc_id)
+        found = reads.cancel(doc_id)
+        if found is None:
+            raise HTTPException(404, "no formulas have been read for this document")
+        return found
+
+    @app.post(
         "/api/documents/{doc_id}/export", status_code=202, summary="Start an export"
     )
     def start_export(doc_id: str = DocId) -> dict:
@@ -465,6 +545,13 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
         problems.append(
             f"'tags_choice' must be one of {', '.join(TAGS_CHOICES)}, or null"
         )
+    if body.get("formulas_choice") not in (None, *FORMULA_CHOICES):
+        problems.append(
+            f"'formulas_choice' must be one of {', '.join(FORMULA_CHOICES)}, or null"
+        )
+    left_out = body.get("formulas_left_out", 0)
+    if not isinstance(left_out, int) or isinstance(left_out, bool) or left_out < 0:
+        problems.append("'formulas_left_out' must be a count (0 or more)")
     if body.get("elements_from", "detected") not in ELEMENT_SOURCES:
         problems.append(f"'elements_from' must be one of {', '.join(ELEMENT_SOURCES)}")
     if body.get("lang_from", "set") not in LANG_SOURCES:

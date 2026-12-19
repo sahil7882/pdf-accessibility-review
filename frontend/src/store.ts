@@ -4,9 +4,20 @@
 
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from "immer";
 import { create } from "zustand";
-import { headerFor, unionBox } from "./review";
+import { boxKey, headerFor, MODEL_READ, unionBox, unreadableFormulas } from "./review";
 import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, type TextFor } from "./tableGrid";
-import type { Artifact, BBox, Element, ElementSource, ElementType, Proposal, Reviewed, TagsChoice } from "./types";
+import type {
+  Artifact,
+  BBox,
+  Element,
+  ElementSource,
+  ElementType,
+  FormulaRead,
+  FormulasChoice,
+  Proposal,
+  Reviewed,
+  TagsChoice,
+} from "./types";
 
 enablePatches();
 
@@ -68,7 +79,20 @@ export interface ReviewState {
   /** Start the review over from a proposal: the layout model's, or the original's own tags.
    * One step, so Undo brings back the elements as they were. */
   startFrom: (source: ElementSource, proposal: Proposal, choice: TagsChoice) => void;
+  /** How the unreadable formulas are handled, decided for all at once. */
+  setFormulasChoice: (choice: FormulasChoice) => void;
+  /** Remove every unreadable formula: its content is exported as decoration. */
+  leaveOutFormulas: () => void;
+  /** Apply a model pass's readings to the unreadable formulas they were read from: each becomes
+   * a Figure with the LaTeX as alt text, flagged as not checked by a person. */
+  applyFormulaReads: (results: FormulaRead[], model: string) => number;
 }
+
+const FORMULAS_CHOICE_LOG: Record<FormulasChoice, string> = {
+  manual: "one by one",
+  model: "read all with the formula model",
+  leave_out: "left out as decoration",
+};
 
 const TAGS_CHOICE_LOG: Record<TagsChoice, string> = {
   retag: "existing tags replaced by new tags",
@@ -436,6 +460,58 @@ export const useReview = create<ReviewState>()((set, get) => {
       command(TAGS_CHOICE_LOG[choice], (d) => {
         d.tags_choice = choice;
       });
+    },
+    setFormulasChoice: (choice) => {
+      if (!get().reviewed || get().reviewed?.formulas_choice === choice) return;
+      command(`unreadable formulas: ${FORMULAS_CHOICE_LOG[choice]}`, (d) => {
+        d.formulas_choice = choice;
+      });
+    },
+    leaveOutFormulas: () => {
+      const current = get().reviewed;
+      if (!current) return;
+      const drop = new Set(unreadableFormulas(current.elements));
+      if (!drop.size) return;
+      command(
+        `${drop.size} unreadable formula${drop.size === 1 ? "" : "s"} left out as decoration`,
+        (d) => {
+          d.elements = d.elements.filter((_, i) => !drop.has(i));
+          d.formulas_left_out = (d.formulas_left_out ?? 0) + drop.size;
+          d.formulas_choice = "leave_out";
+        },
+        null,
+      );
+    },
+    applyFormulaReads: (results, model) => {
+      const current = get().reviewed;
+      if (!current) return 0;
+      const read = new Map(results.filter((r) => r.latex).map((r) => [boxKey(r.page, r.bbox), r.latex!]));
+      const targets = unreadableFormulas(current.elements).filter((i) =>
+        read.has(boxKey(current.elements[i].page, current.elements[i].bbox)),
+      );
+      if (!targets.length) return 0;
+      const flag = {
+        code: MODEL_READ,
+        level: "confirm" as const,
+        message: `Read by ${model}; nobody has checked it. Compare it with the page and fix the alt text: until you check this element, the export reports it as unchecked.`,
+      };
+      command(
+        `${targets.length} unreadable formula${targets.length === 1 ? "" : "s"} read by ${model} (not checked)`,
+        (d) => {
+          for (const i of targets) {
+            const el = d.elements[i];
+            const latex = read.get(boxKey(el.page, el.bbox))!;
+            el.type = "Figure";
+            delete el.level;
+            el.latex = latex;
+            el.alt = latex;
+            el.review = [...(el.review ?? []).filter((f) => !FORMULA_FLAGS.has(f.code)), flag];
+            delete el.confirmed;
+          }
+          d.formulas_choice = "model";
+        },
+      );
+      return targets.length;
     },
     startFrom: (source, proposal, choice) => {
       const label = source === "tags" ? "review started from the existing tags" : "review started from the detected layout";

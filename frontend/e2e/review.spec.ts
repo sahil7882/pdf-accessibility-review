@@ -70,6 +70,22 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
     }
     if (path === `documents/${ID}/fonts`) return route.fulfill({ json: fonts });
     if (path === `documents/${ID}/existing-tags` && existingTags) return route.fulfill({ json: existingTags });
+    if (path === `documents/${ID}/formulas` && method === "POST") {
+      const boxes = (route.request().postDataJSON() as { boxes: { page: number; bbox: number[] }[] }).boxes;
+      formulaBoxes.push(...boxes);
+      return route.fulfill({
+        status: 202,
+        json: { state: "running", total: boxes.length, done: 0, failed: 0, model: "TexTeller", error: null, seconds_per_formula: null, since: 0, results: [] },
+      });
+    }
+    if (path === `documents/${ID}/formulas` && method === "GET") {
+      if (!formulaBoxes.length) return route.fulfill({ status: 404, json: { detail: "none" } });
+      const since = Number(url.searchParams.get("since") ?? 0);
+      const results = formulaBoxes.map((b, i) => ({ ...b, latex: `x_{${i + 1}}^{2}` }));
+      return route.fulfill({
+        json: { state: "done", total: results.length, done: results.length, failed: 0, model: "TexTeller", error: null, seconds_per_formula: 3.5, since, results: results.slice(since) },
+      });
+    }
     if (path === `documents/${ID}/proposal/tags` && tagsProposal) return route.fulfill({ json: tagsProposal });
     if (path === `documents/${ID}/proposal/detected`)
       return route.fulfill({ json: { elements: reviewed.elements, artifacts: reviewed.artifacts, notes: [] } });
@@ -100,7 +116,8 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
 const cspErrors: string[] = [];
 const formulaRequests: unknown[] = [];
 let existingTags: ExistingTags | null = null; // the report for an already-tagged original
-let tagsProposal: Proposal | null = null; // elements from an already-tagged original's own tags
+let tagsProposal: Proposal | null = null;
+const formulaBoxes: { page: number; bbox: number[] }[] = []; // sent to the mocked formula pass // elements from an already-tagged original's own tags
 /** A 1x1 white PNG: the crop the fake model "read". */
 const PIXEL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
@@ -109,6 +126,7 @@ test.beforeEach(() => {
   formulaRequests.length = 0;
   existingTags = null;
   tagsProposal = null;
+  formulaBoxes.length = 0;
 });
 test.afterEach(() => {
   expect(cspErrors, "the page broke the server's CSP").toEqual([]);
@@ -416,6 +434,52 @@ test("repairing starts the review from the original's own tags; tagging again sw
   await card.getByRole("radio", { name: /^Tag it again/ }).click();
   await expect(order.getByText("Loose words")).toHaveCount(0);
   await expect(card.getByRole("radio", { name: /^Tag it again/ })).toBeChecked();
+});
+
+const unreadableFormula = (y: number): Element => ({
+  type: "P", page: 1, bbox: [100, y, 300, y + 30], text: "\ufffd\ufffd\ufffd",
+  review: [{ code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text." }],
+});
+
+test("unreadable formulas can all be read by the model at once, marked as not checked", async ({ page }) => {
+  const elements = [...REVIEWED.elements.slice(0, 2), unreadableFormula(300), unreadableFormula(250)];
+  const saved = await mockApi(page, { ...REVIEWED, elements });
+  await openReview(page);
+  const card = page.getByRole("region", { name: /^Unreadable formulas/ });
+  await expect(card.getByText("2 formulas (page 1) have characters that don't read as text")).toBeVisible();
+  const panel = page.getByRole("region", { name: "Export and checks" });
+  await expect(panel.getByText("2 elements the detector asks you to decide on")).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await card.getByRole("radio", { name: /^Read them all with the model/ }).check();
+  await expect(card.getByText("Read 2 of 2")).toBeVisible();
+  await expect(card.getByRole("status")).toHaveText("2 formulas updated. Undo takes them back.");
+  await expect(card.getByText("2 read by the model and not checked yet.", { exact: false })).toBeVisible();
+  await expect(panel.getByText("No open decisions")).toBeVisible();
+  expect(formulaBoxes.map((b) => b.bbox)).toEqual([[100, 300, 300, 330], [100, 250, 300, 280]]);
+  await expectNoAxeViolations(page);
+
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  const last = saved.at(-1)!;
+  expect(last.formulas_choice).toBe("model");
+  expect(last.elements.slice(2).map((e) => [e.type, e.alt, e.review?.map((f) => f.code)])).toEqual([
+    ["Figure", "x_{1}^{2}", ["formula-model-read"]],
+    ["Figure", "x_{2}^{2}", ["formula-model-read"]],
+  ]);
+});
+
+test("unreadable formulas can all be left out as decoration, and undo brings them back", async ({ page }) => {
+  const elements = [...REVIEWED.elements.slice(0, 2), unreadableFormula(300), unreadableFormula(250)];
+  await mockApi(page, { ...REVIEWED, elements });
+  await openReview(page);
+  const card = page.getByRole("region", { name: /^Unreadable formulas/ });
+  await card.getByRole("radio", { name: /^Leave them out/ }).check();
+  await expect(card.getByText("2 left out as decoration.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Reading order elements" }).getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("list", { name: "Reading order elements" }).getByRole("listitem")).toHaveCount(4);
+  await expect(card.getByRole("radio", { name: /^Leave them out/ })).not.toBeChecked();
 });
 
 test("an untagged original has no existing-tags card", async ({ page }) => {

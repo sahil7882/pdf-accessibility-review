@@ -1,7 +1,17 @@
 // The local server's API (backend/src/pdfua_remediator/server/app.py). Same origin: the access
 // cookie the server set when the launch link was opened goes with every request.
 
-import type { BBox, DocumentInfo, ElementSource, ExistingTags, FontReport, FormulaSuggestion, Proposal, Reviewed } from "./types";
+import type {
+  BBox,
+  DocumentInfo,
+  ElementSource,
+  ExistingTags,
+  FontReport,
+  FormulaPass,
+  FormulaSuggestion,
+  Proposal,
+  Reviewed,
+} from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -56,6 +66,16 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ page, bbox }),
     }),
+  /** Read many formulas with the model in the background (minutes to hours: about 4 s each). */
+  readFormulas: (id: string, boxes: { page: number; bbox: BBox }[]) =>
+    call<FormulaPass>(`documents/${id}/formulas`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ boxes }),
+    }),
+  /** The pass's progress and the results from position `since` on. 404: no pass yet. */
+  formulaPass: (id: string, since = 0) => call<FormulaPass>(`documents/${id}/formulas?since=${since}`),
+  stopFormulaPass: (id: string) => call<FormulaPass>(`documents/${id}/formulas`, { method: "DELETE" }),
   startExport: (id: string) => call<DocumentInfo>(`documents/${id}/export`, { method: "POST" }),
   originalUrl: (id: string) => `api/documents/${id}/original.pdf`,
   exportUrl: (id: string) => `api/documents/${id}/export.pdf`,

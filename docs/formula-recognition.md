@@ -2,7 +2,9 @@
 
 Status, December 2026: steps 1 and 2 of the plan below are built. The review UI suggests LaTeX with
 TexTeller on this computer and shows it next to the page for the reviewer to accept, edit or discard
-(`pdfua_remediator/formulas.py`, the "Formula" panel in the inspector). The rest is analysis: what
+(`pdfua_remediator/formulas.py`, the "Formula" panel in the inspector). For documents with many
+unreadable formulas the reviewer can also have the model read all of them in the background, or
+leave them out (the "Unreadable formulas" card; see the rule below). The rest is analysis: what
 we measured, which models and services we could use, what each would need on the user's computer,
 and the design we propose.
 
@@ -18,10 +20,16 @@ A formula-recognition model can read the formula image and suggest LaTeX. From L
 the reviewer a rendered preview next to the original, and derive the alternative text a screen
 reader speaks (or MathML for PDF/UA-2 later).
 
-**Rule that does not change:** the model only *suggests*. A person compares the suggestion with
-the page and accepts, edits or rejects it. Nothing a model produces is written into the PDF
-without that confirmation. Wrong math read aloud is worse than no math, and "machine checks
-passed" never means "accessible".
+**Rule:** the model only *suggests*. A person compares the suggestion with the page and accepts,
+edits or rejects it. Wrong math read aloud is worse than no math, and "machine checks passed"
+never means "accessible".
+
+A book can have thousands of formulas, and checking each one is not always possible. So the
+reviewer may choose, for all unreadable formulas at once, to use the model's readings without
+checking each. That is a decision a person makes and the tool records: the edits log says so,
+every such formula carries a "read by the model, not checked" note until someone checks it, and
+the export (its report and the PDF's metadata) counts how many went out unchecked. The other bulk
+choice is to leave them out as decoration, also counted. Nothing is ever applied silently.
 
 ## What we measured
 

@@ -95,6 +95,9 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `GET /api/documents/{id}/existing-tags` | Whether the original was already tagged: share of text in tags, element counts, the programs that made it, the PDF/UA-1 rules it fails | existing-tags report |
 | `GET /api/documents/{id}/proposal/{source}` | The elements and artifacts to review, `source` = `detected` (the layout model) or `tags` (an already-tagged original's own tags), with `notes` on what could not be carried over | `{elements, artifacts, notes}`; 404 when there is none |
 | `POST /api/documents/{id}/formula` | Suggest LaTeX for a box: `{"page": 1, "bbox": [x0, y0, x1, y1]}` | `{"latex", "model", "image"}` |
+| `POST /api/documents/{id}/formulas` | Read many formulas with the model in the background: `{"boxes": [{"page", "bbox"}, …]}` (at most 20,000) | `202` with the pass's progress; `409` while one is running |
+| `GET /api/documents/{id}/formulas` | Progress of that pass and its results from position `since` on (`?since=120`) | `{"state", "total", "done", "failed", "seconds_per_formula", "results"}` |
+| `DELETE /api/documents/{id}/formulas` | Stop the pass after the formula being read; what was read is kept | the progress |
 | `POST /api/documents/{id}/export` | Start an export in the background | `202`, the document |
 | `GET /api/documents/{id}/export.pdf` | The tagged PDF | PDF |
 | `DELETE /api/documents/{id}` | Delete the document and every file kept for it | `204` |
@@ -134,13 +137,28 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `fidelity_problems` | Differences in pixels or text between the original and the export. This should always be empty; anything here is a bug, so please report it |
 | `writer_warnings` | What the writer could not do, such as an element whose box covers no text |
 | `merged` | Tables and lists joined across pages |
-| `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers` |
+| `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers`, `formulas_model_unchecked` (alt text a model wrote that no person checked), `formulas_left_out` |
 | `attestation_embedded` | Whether that record was also written into the PDF's XMP metadata |
 | `report` | The whole result as readable lines |
 | `error` | Why the export failed (`export_status: export_failed`) |
 
 A font problem in the original (see `GET …/fonts`, `expected_rules`) fails its rule in every export.
 Only exporting the source document again, with its fonts embedded, fixes it.
+
+### Many unreadable formulas
+
+A formula whose characters don't read as text gets the review flag `formula-unreadable`. For a
+document with hundreds of them, decide for all at once and record it in `formulas_choice`:
+
+| `formulas_choice` | What you do |
+|---|---|
+| `"manual"` (or absent) | Handle each one: make it a Figure, suggest LaTeX with `POST …/formula`, check it against the page |
+| `"model"` | Send every box to `POST …/formulas`, poll `GET …/formulas?since=n` (state `running`, then `done`, `cancelled`, `failed`, or `stopped` if the server stopped), and apply each `latex` result: type `Figure`, `latex` and `alt` set to it, the `formula-unreadable` flag replaced by `formula-model-read` |
+| `"leave_out"` | Remove those elements (their content is exported as decoration, which screen readers skip) and add their number to `formulas_left_out` |
+
+Model results are readings nobody has checked. The export counts them in `review` and in the
+PDF's metadata until a person sets `confirmed` on the element. A result with `error` instead of
+`latex` is a box the model could not be shown.
 
 ### Already-tagged PDFs
 

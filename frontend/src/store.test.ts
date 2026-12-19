@@ -265,6 +265,50 @@ describe("commands", () => {
   });
 });
 
+describe("unreadable formulas, all at once", () => {
+  const unreadable = { code: "formula-unreadable", level: "decide" as const, message: "m" };
+  const withFormulas = (): Reviewed => ({
+    ...doc(),
+    elements: [
+      ...doc().elements,
+      { type: "P", page: 2, bbox: [72, 400, 300, 430], text: "\ufffd\ufffd", review: [unreadable] },
+      { type: "P", page: 2, bbox: [72, 300, 300, 330], text: "\ufffd", review: [unreadable] },
+    ],
+  });
+
+  it("leaving them out removes them in one undoable step and counts them", () => {
+    state().load(withFormulas());
+    state().leaveOutFormulas();
+    expect(state().reviewed!.elements).toHaveLength(4);
+    expect(state().reviewed).toMatchObject({ formulas_choice: "leave_out", formulas_left_out: 2 });
+    expect(state().reviewed!.edits).toEqual(["2 unreadable formulas left out as decoration"]);
+    state().undo();
+    expect(state().reviewed!.elements).toHaveLength(6);
+    expect(state().reviewed!.formulas_left_out).toBeUndefined();
+  });
+
+  it("model readings become figures with alt text, flagged as not checked", () => {
+    state().load(withFormulas());
+    const n = state().applyFormulaReads(
+      [
+        { page: 2, bbox: [72, 400, 300, 430], latex: "E = mc^{2}" },
+        { page: 2, bbox: [72, 300, 300, 330], error: "the box is empty" },
+        { page: 1, bbox: [1, 2, 3, 4], latex: "x" }, // no formula there (anymore)
+      ],
+      "TexTeller",
+    );
+    expect(n).toBe(1);
+    const read = state().reviewed!.elements[4];
+    expect(read).toMatchObject({ type: "Figure", latex: "E = mc^{2}", alt: "E = mc^{2}" });
+    expect(read.review!.map((f) => f.code)).toEqual(["formula-model-read"]);
+    expect(state().reviewed!.elements[5].review![0].code).toBe("formula-unreadable");
+    expect(state().reviewed!.formulas_choice).toBe("model");
+    expect(state().reviewed!.edits).toEqual(["1 unreadable formula read by TexTeller (not checked)"]);
+    // Applying the same results again changes nothing: that formula is no longer unreadable.
+    expect(state().applyFormulaReads([{ page: 2, bbox: [72, 400, 300, 430], latex: "y" }], "TexTeller")).toBe(0);
+  });
+});
+
 describe("undo and redo", () => {
   it("undo restores the document and the edit log; redo reapplies", () => {
     state().retag(1, "H", 2);

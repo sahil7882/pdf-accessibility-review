@@ -75,10 +75,12 @@ class FakeRecognizer:
     def __init__(self) -> None:
         self.images = []
         self.fail = False
+        self.delay = 0.0  # seconds per formula, to catch a pass while it runs
 
     def __call__(self, image):
         if self.fail:
             raise RuntimeError("model download failed")
+        time.sleep(self.delay)
         self.images.append(image)
         return r"\[a^{2}+b^{2}=c^{2}\qquad\qquad(1.2)\]"
 
@@ -387,12 +389,98 @@ def test_formula_suggestion_reads_the_box_on_this_computer(setup):
     assert r.status_code == 503 and "model download failed" in r.json()["detail"]
 
 
+def _formula_pass(client, url, timeout=30) -> dict:
+    end = time.time() + timeout
+    while time.time() < end:
+        status = client.get(url).json()
+        if status["state"] != "running":
+            return status
+        time.sleep(0.05)
+    raise AssertionError(f"timed out: {status}")
+
+
+def test_many_formulas_are_read_in_the_background(setup):
+    client, store, _, tmp_path = setup
+    doc = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )
+    url = f"/api/documents/{doc['id']}/formulas"
+    assert client.get(url).status_code == 404  # nothing read yet
+    boxes = [
+        {"page": 1, "bbox": [70, 695, 260, 718]},
+        {"page": 1, "bbox": [700, 900, 800, 950]},  # off the page: an error, not a stop
+        {"page": 1, "bbox": [70, 655, 400, 672]},
+    ]
+    r = client.post(url, json={"boxes": boxes})
+    assert r.status_code == 202, r.text
+    status = _formula_pass(client, url)
+    assert (status["state"], status["total"], status["done"], status["failed"]) == (
+        "done", 3, 3, 1,
+    )  # fmt: skip
+    first, bad, third = status["results"]
+    assert first == {**boxes[0], "latex": "a^{2}+b^{2}=c^{2}"}
+    assert "error" in bad and "latex" not in bad
+    assert third["bbox"] == boxes[2]["bbox"]
+    # only what came after a position, for polling
+    assert [r["bbox"] for r in client.get(f"{url}?since=2").json()["results"]] == [
+        boxes[2]["bbox"]
+    ]
+    saved = store.read_json(doc["id"], "formula_reads.json")
+    assert saved["state"] == "done" and len(saved["results"]) == 3
+
+    for bad_body in (
+        {},
+        {"boxes": []},
+        {"boxes": [{"page": 2, "bbox": [0, 0, 1, 1]}]},
+        {"boxes": [{"page": 1, "bbox": [0, 0, 1]}]},
+    ):
+        assert client.post(url, json=bad_body).status_code == 422, bad_body
+
+
+def test_a_formula_pass_can_be_stopped_and_refuses_a_second_one(setup):
+    client, _, _, tmp_path = setup
+    doc = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )
+    url = f"/api/documents/{doc['id']}/formulas"
+    client.app.state.recognizer.delay = 0.2
+    boxes = [{"page": 1, "bbox": [70, 695, 260, 718]}] * 50
+    assert client.post(url, json={"boxes": boxes}).status_code == 202
+    assert client.post(url, json={"boxes": boxes}).status_code == 409
+    assert client.delete(url).status_code == 200
+    status = _formula_pass(client, url)
+    assert status["state"] == "cancelled" and 0 < status["done"] < 50
+    assert client.post(url, json={"boxes": boxes[:1]}).status_code == 202  # a new pass
+
+
+def test_a_formula_pass_reports_a_model_that_cannot_run(setup):
+    client, _, _, tmp_path = setup
+    doc = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )
+    url = f"/api/documents/{doc['id']}/formulas"
+    client.app.state.recognizer.fail = True
+    client.post(url, json={"boxes": [{"page": 1, "bbox": [70, 695, 260, 718]}]})
+    status = _formula_pass(client, url)
+    assert status["state"] == "failed" and "model download failed" in status["error"]
+
+
 def test_validate_reviewed_shape():
     ok = {"title": "t", "lang": "en-US", "artifacts": [],
           "elements": [{"type": "P", "page": 1, "bbox": [0, 0, 10, 10]}]}  # fmt: skip
     assert validate_reviewed(ok, 1) == []
     assert validate_reviewed([], 1) == ["the reviewed document must be a JSON object"]
     assert "'title' must be a str" in validate_reviewed(dict(ok, title=None), 1)
+    assert (
+        validate_reviewed(dict(ok, formulas_choice="model", formulas_left_out=3), 1)
+        == []
+    )
+    assert validate_reviewed(dict(ok, formulas_choice="all"), 1) == [
+        "'formulas_choice' must be one of manual, model, leave_out, or null"
+    ]
+    assert validate_reviewed(dict(ok, formulas_left_out=-1), 1) == [
+        "'formulas_left_out' must be a count (0 or more)"
+    ]
     assert validate_reviewed(dict(ok, lang="de-DE", lang_from="set"), 1) == []
     assert validate_reviewed(dict(ok, lang="English"), 1) == [
         "'lang' must be a language tag such as en-US or de-DE, not 'English'"
@@ -490,7 +578,7 @@ def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
             line = f"`{method.upper()} {path.replace('{doc_id}', '{id}')}`"
             assert line in guide, f"docs/api.md does not describe {line}"
             documented += 1
-    assert documented == 15
+    assert documented == 18
     assert "`GET /api/openapi.json`" in guide
 
 
