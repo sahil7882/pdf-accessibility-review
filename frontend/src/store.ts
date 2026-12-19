@@ -4,7 +4,7 @@
 
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from "immer";
 import { create } from "zustand";
-import { boxKey, headerFor, MODEL_READ, unionBox, unreadableFormulas } from "./review";
+import { boxKey, headerFor, MODEL_READ, tableJoin, unionBox, unreadableFormulas } from "./review";
 import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, type TextFor } from "./tableGrid";
 import type {
   Artifact,
@@ -88,6 +88,11 @@ export interface ReviewState {
   applyFormulaReads: (results: FormulaRead[], model: string) => number;
   /** For an empty header cell: the header it stands for (empty text removes it). */
   setHeaderText: (index: number, row: number, col: number, text: string) => void;
+  /** Join table `index` to the table before it: one table, read with that table's header row.
+   * Text between them becomes full-width rows at the top of this part. */
+  joinTable: (index: number) => void;
+  /** Undo a join: this part is its own table again (rows that were text stay rows). */
+  separateTable: (index: number) => void;
   /** Turn an empty header cell into a data cell. */
   makeDataCell: (index: number, row: number, col: number) => void;
   /** The text a character with no Unicode meaning stands for; empty text removes it. */
@@ -469,6 +474,45 @@ export const useReview = create<ReviewState>()((set, get) => {
       if (!current || current.tags_choice === undefined || current.tags_choice === choice) return;
       command(TAGS_CHOICE_LOG[choice], (d) => {
         d.tags_choice = choice;
+      });
+    },
+    joinTable: (index) => {
+      const elements = get().reviewed?.elements;
+      if (!elements) return;
+      const join = tableJoin(elements, index);
+      if (join.problem || join.target === null || elements[index].continues) return;
+      const e = elements[index];
+      const labels = join.between.length;
+      const what = labels ? ` (${labels} line${labels === 1 ? "" : "s"} of text between became rows)` : "";
+      command(
+        `${describe(e, index)} joined to #${join.target + 1}, read with its header row${what}`,
+        (d) => {
+          const t = d.elements[index];
+          const cols = t.cols ?? 1;
+          const rows = join.between.map((k, i) => {
+            const label = d.elements[k];
+            return { row: i, col: 0, row_span: 1, col_span: cols, bbox: label.bbox, header: null, text: label.text ?? "" };
+          });
+          for (const c of t.cells ?? []) c.row += labels;
+          t.cells = [...rows, ...(t.cells ?? [])];
+          t.rows = (t.rows ?? 0) + labels;
+          for (const r of rows) t.bbox = unionBox(t.bbox, r.bbox);
+          t.continues = true;
+          if (t.review) {
+            t.review = t.review.filter((f) => !HEADER_FLAGS.has(f.code));
+            if (!t.review.length) delete t.review;
+          }
+          d.elements.splice(join.target! + 1, labels);
+        },
+        index - labels,
+      );
+    },
+    separateTable: (index) => {
+      const e = get().reviewed?.elements[index];
+      if (!e?.continues) return;
+      command(`${describe(e, index)} separated from the table before it`, (d) => {
+        delete d.elements[index].continues;
+        delete d.elements[index].repeat_header_rows;
       });
     },
     setHeaderText: (index, row, col, text) => {

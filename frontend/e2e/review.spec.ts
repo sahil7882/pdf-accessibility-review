@@ -1018,3 +1018,35 @@ test("an empty header cell gets the header it stands for, or becomes a data cell
     "#2 Table row 1, column 3: data cell, not a header",
   ]);
 });
+
+test("a small table without headers joins the table above it and reads with its header row", async ({ page }) => {
+  const cell = (row: number, col: number, y: number, text: string, header: TableCell["header"] = null): TableCell => ({
+    row, col, row_span: 1, col_span: 1, bbox: [72 + col * 233, y - 20, 305 + col * 233, y], header, text,
+  });
+  const first: Element = {
+    type: "Table", page: 1, bbox: [72, 652, 538, 692], rows: 2, cols: 2,
+    cells: [cell(0, 0, 692, "Week", "column"), cell(0, 1, 692, "Topic", "column"), cell(1, 0, 672, "1"), cell(1, 1, 672, "Sources")],
+  };
+  const label: Element = { type: "P", page: 1, bbox: [72, 625, 300, 645], text: "Unit 2" };
+  const second: Element = {
+    type: "Table", page: 1, bbox: [72, 580, 538, 620], rows: 2, cols: 2,
+    cells: [cell(0, 0, 620, "3"), cell(0, 1, 620, "Empire"), cell(1, 0, 600, "4"), cell(1, 1, 600, "Revolution")],
+  };
+  const saved = await mockApi(page, { ...REVIEWED, elements: [first, label, second], artifacts: [] });
+  await openReview(page);
+  await page.getByRole("button", { name: /^#3 Table, reading order 3/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await expect(inspector.getByText("Shares the header row of table #1?")).toBeVisible();
+  await expect(inspector.getByText(/The text between them \("Unit 2"\) becomes a row of the table/)).toBeVisible();
+  await expectNoAxeViolations(page);
+  await inspector.getByRole("button", { name: "Join to #1" }).click();
+
+  await expect(inspector.getByText("Joined to table #1: read as one table, with its header row.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Reading order elements" }).getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  const joined = saved[0].elements[1];
+  expect(joined).toMatchObject({ type: "Table", continues: true, rows: 3 });
+  expect(joined.cells![0]).toMatchObject({ row: 0, col_span: 2, text: "Unit 2" });
+  expect(saved[0].edits).toEqual(["#3 Table joined to #1, read with its header row (1 line of text between became rows)"]);
+});

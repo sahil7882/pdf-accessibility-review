@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { promoteIndex, useReview } from "./store";
-import { notesFor } from "./review";
+import { notesFor, tableJoin } from "./review";
 import type { Reviewed } from "./types";
 
 function doc(): Reviewed {
@@ -337,6 +337,53 @@ describe("unreadable formulas, all at once", () => {
     expect(state().reviewed!.edits).toEqual(["1 unreadable formula read by TexTeller (not checked)"]);
     // Applying the same results again changes nothing: that formula is no longer unreadable.
     expect(state().applyFormulaReads([{ page: 2, bbox: [72, 400, 300, 430], latex: "y" }], "TexTeller")).toBe(0);
+  });
+});
+
+describe("small tables that share one header block", () => {
+  const cell = (row: number, col: number, text: string, header: "column" | null = null) => ({
+    row, col, row_span: 1, col_span: 1, bbox: [72 + col * 200, 600 - row * 20, 272 + col * 200, 616 - row * 20] as [number, number, number, number], header, text,
+  });
+  const tables = (between: Reviewed["elements"]): Reviewed => ({
+    ...doc(),
+    elements: [
+      { type: "Table", page: 1, bbox: [72, 560, 472, 616], rows: 2, cols: 2, cells: [cell(0, 0, "Week", "column"), cell(0, 1, "Topic", "column"), cell(1, 0, "1"), cell(1, 1, "Sources")] },
+      ...between,
+      { type: "Table", page: 1, bbox: [72, 400, 472, 456], rows: 1, cols: 2, cells: [cell(0, 0, "3"), cell(0, 1, "Empire")] },
+    ],
+  });
+
+  it("joins a table to the one above; text between becomes a full-width row", () => {
+    state().load(tables([{ type: "P", page: 1, bbox: [72, 470, 200, 486], text: "Unit 2" }]));
+    expect(notesFor(state().reviewed!.elements)[2].find((n) => n.code === "table-no-headers")!.message).toContain(
+      "join it to that table",
+    );
+    state().joinTable(2);
+    const els = state().reviewed!.elements;
+    expect(els).toHaveLength(2);
+    expect(els[1]).toMatchObject({ continues: true, rows: 2, bbox: [72, 400, 472, 486] });
+    expect(els[1].cells![0]).toMatchObject({ row: 0, col: 0, col_span: 2, text: "Unit 2", header: null });
+    expect(els[1].cells![1]).toMatchObject({ row: 1, text: "3" });
+    expect(notesFor(els)[1].map((n) => n.code)).not.toContain("table-no-headers");
+    expect(state().selected).toBe(1);
+    expect(state().reviewed!.edits).toEqual([
+      "#3 Table joined to #1, read with its header row (1 line of text between became rows)",
+    ]);
+    state().separateTable(1);
+    expect(state().reviewed!.elements[1].continues).toBeUndefined();
+    state().undo();
+    state().undo();
+    expect(state().reviewed!.elements).toHaveLength(3);
+  });
+
+  it("refuses a join across other elements or different columns", () => {
+    state().load(tables([{ type: "Figure", page: 1, bbox: [72, 470, 200, 520] }]));
+    expect(tableJoin(state().reviewed!.elements, 2).problem).toBe("#2 (Figure) is between them: move it first.");
+    state().joinTable(2);
+    expect(state().reviewed!.elements[2].continues).toBeUndefined();
+    const wide = tables([]);
+    wide.elements[1] = { ...wide.elements[1], cols: 3 };
+    expect(tableJoin(wide.elements, 1).problem).toBe("Table #1 has 2 columns, this one 3.");
   });
 });
 

@@ -140,3 +140,64 @@ def test_chains_join_the_first_part():
     assert result.problems == []
     assert len(doc.K) == 1 and len(parts_struct[0].K) == 3
     assert "into #0" in result.merged[1]
+
+
+def _writer_available() -> bool:
+    from pdfua_remediator.writer import WriterNotFound, classpath
+
+    try:
+        classpath()
+    except WriterNotFound:
+        return False
+    return True
+
+
+def test_small_tables_on_one_page_join_under_one_header_row(tmp_path):
+    """Several small tables sharing one header block: the second part continues the first on
+    the same page, and the label between them ("Unit 2") is a full-width row of that part."""
+    import pytest
+    from reportlab.pdfgen import canvas
+
+    from pdfua_remediator.checks import fidelity
+    from pdfua_remediator.export import export
+
+    if not _writer_available():
+        pytest.skip("Java writer not built (see gate)")
+    src = tmp_path / "schedule.pdf"
+    c = canvas.Canvas(str(src), pagesize=(612, 792))
+    c.setFont("Helvetica", 11)
+    lines = {700: ("Week", "Topic"), 680: ("1", "Sources"), 630: ("Unit 2", None),
+             600: ("3", "Empire")}  # fmt: skip
+    for y, (a, b) in lines.items():
+        c.drawString(72, y, a)
+        if b:
+            c.drawString(272, y, b)
+    c.showPage()
+    c.save()
+
+    def cell(r, col, y, text, header=None, span=1):
+        return {"row": r, "col": col, "row_span": 1, "col_span": span, "header": header,
+                "bbox": [70 + 200 * col, y - 4, 70 + 200 * (col + span), y + 12],
+                "text": text}  # fmt: skip
+
+    first = {"type": "Table", "page": 1, "bbox": [70, 676, 470, 715], "rows": 2, "cols": 2,
+             "cells": [cell(0, 0, 700, "Week", "column"), cell(0, 1, 700, "Topic", "column"),
+                       cell(1, 0, 680, "1"), cell(1, 1, 680, "Sources")]}  # fmt: skip
+    joined = {"type": "Table", "page": 1, "bbox": [70, 596, 470, 645], "rows": 2, "cols": 2,
+              "continues": True,
+              "cells": [cell(0, 0, 630, "Unit 2", span=2), cell(1, 0, 600, "3"),
+                        cell(1, 1, 600, "Empire")]}  # fmt: skip
+    reviewed = {"source": str(src), "title": "Schedule", "lang": "en-US", "artifacts": [],
+                "elements": [first, joined]}  # fmt: skip
+
+    result = export(reviewed, tmp_path / "out.pdf")
+
+    assert result.finalize.merged == ["#1 Table (page 1): 2 rows merged into #0"]
+    with pikepdf.open(tmp_path / "out.pdf") as pdf:
+        doc = pdf.Root.StructTreeRoot.K
+        doc = doc[0] if isinstance(doc, pikepdf.Array) else doc
+        kids = [k for k in doc.K] if isinstance(doc.K, pikepdf.Array) else [doc.K]
+        tables = [k for k in kids if k.S == "/Table"]
+        assert len(tables) == 1 and len(kids) == 1  # one table, nothing left outside it
+        assert len(list(tables[0].K)) == 4  # header row, row 1, "Unit 2", row 3
+    assert fidelity(src, tmp_path / "out.pdf").problems == []

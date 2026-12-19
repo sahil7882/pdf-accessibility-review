@@ -141,6 +141,15 @@ Rules:
   repeated header row; lists: same indent) and
   flags them "confirm"; weaker table evidence is only a "decide" flag. Docling gives each page's part
   of a list its own group id, so list ids can't be used.
+  The same join works on one page, for small tables that share one header block (a header row
+  printed once, then blocks of rows the detector reads as separate tables). The review UI offers it
+  on a table without header cells whose previous table has the same column count
+  (`review.tableJoin`). Joining sets `continues: true`, and each text element between the two
+  tables (P or H, e.g. "Unit 2") becomes a full-width row (`col_span` = all columns) at the top of
+  the joined part. Without that, the merge would move the label after the whole table. A join is
+  refused when anything else lies between them, or text on another page. "Separate" clears
+  `continues`. A joined part gets no "no header cells" note, because it is read with the first
+  part's header row.
 - **`review`** (optional, any element): to-dos for the reviewer from the proposal stage,
   `[{"code", "level", "message"}]`. `level` "confirm" = we guessed, check it; "decide" = we couldn't.
   Codes so far: `table-no-headers` (decide), `table-headers-from-style` (confirm),

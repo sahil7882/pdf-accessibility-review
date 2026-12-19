@@ -186,11 +186,17 @@ function computeNotes(elements: Element[]): Note[][] {
           "No alternative text. Describe what the figure shows, or remove it from the structure if it is decoration.",
       });
     }
-    if (e.type === "Table" && !(e.cells ?? []).some((c) => c.header)) {
+    // A joined part reads with the header row of the table it continues.
+    if (e.type === "Table" && !e.continues && !(e.cells ?? []).some((c) => c.header)) {
+      const join = tableJoin(elements, index);
       add({
         code: "table-no-headers",
         level: "decide",
-        message: "No header cells. Screen reader users hear the cells without their row or column names.",
+        message:
+          "No header cells. Screen reader users hear the cells without their row or column names." +
+          (join.target !== null && !join.problem
+            ? ` If it shares the header row of table #${join.target + 1} above, join it to that table.`
+            : ""),
       });
     }
     const empty = emptyHeaderCells(e).length;
@@ -371,6 +377,40 @@ export function openDecisions(elements: Element[], artifacts: Artifact[], contex
   ].filter((l): l is string => Boolean(l));
   const total = figures + tables + emptyHeaders + overlapping + flagged + furniture + documentTotal;
   return { total, first, lines, language: langGuessed, tags: tagsOpen };
+}
+
+/** Text elements that can sit between two parts of one table: they become full-width rows. */
+const LABEL_TYPES = new Set(["P", "H"]);
+
+/**
+ * Whether table `index` can be joined to the table before it (one table, read with that table's
+ * header row): `target` is that table, `between` the text elements between them (they become
+ * full-width rows of the joined table), `problem` why it can't be joined, if it can't.
+ */
+export function tableJoin(
+  elements: Element[],
+  index: number,
+): { target: number | null; between: number[]; problem: string | null } {
+  const e = elements[index];
+  let target: number | null = null;
+  for (let k = index - 1; k >= 0; k--) {
+    if (elements[k].type === "Table") {
+      target = k;
+      break;
+    }
+  }
+  const between = target === null ? [] : Array.from({ length: index - target - 1 }, (_, i) => target! + 1 + i);
+  if (e?.type !== "Table" || target === null) return { target: null, between: [], problem: "There is no table before it." };
+  const t = elements[target];
+  if ((t.cols ?? 0) !== (e.cols ?? 0))
+    return { target, between, problem: `Table #${target + 1} has ${t.cols} columns, this one ${e.cols}.` };
+  const other = between.find((k) => !LABEL_TYPES.has(elements[k].type));
+  if (other !== undefined)
+    return { target, between, problem: `#${other + 1} (${TYPE_NAME[elements[other].type]}) is between them: move it first.` };
+  const elsewhere = between.find((k) => elements[k].page !== e.page);
+  if (elsewhere !== undefined)
+    return { target, between, problem: `#${elsewhere + 1} is between them on another page: move it first.` };
+  return { target, between, problem: null };
 }
 
 /** Header cells with nothing in them and no header text: a screen reader reads them as blank. */

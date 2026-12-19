@@ -13,7 +13,8 @@ What you can do with it:
 - Auto-tag an untagged PDF: headings, paragraphs, lists, tables with header cells, figures and
   reading order, proposed for you to check.
 - Review and fix the tags in your browser: reorder, retag, redraw boxes, add alt text, set table
-  headers (and say what an empty header cell stands for), mark headers and footers as decoration.
+  headers (and say what an empty header cell stands for), join small tables that share one header
+  row, mark headers and footers as decoration.
 - Repair a PDF that is already tagged, or see how much of it its tags cover.
 - Turn formulas into LaTeX with a model that runs on your computer: one at a time, checked
   against the page, or a whole book's worth at once.
