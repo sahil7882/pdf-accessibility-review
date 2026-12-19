@@ -71,6 +71,7 @@ def test_attestation_counts_checks_and_unresolved_items():
             },
         ],
         "formulas_left_out": 3,
+        "characters": [{"font": "F", "code": 1, "text": "x"}, {"font": "F", "code": 2}],
     }  # fmt: skip
     assert attestation(reviewed) == {
         "elements": 8,
@@ -79,10 +80,11 @@ def test_attestation_counts_checks_and_unresolved_items():
         "tables_without_headers": 1,
         "formulas_model_unchecked": 1,
         "formulas_left_out": 3,
+        "characters_given_text": 1,
     }
     assert attestation({}) == {
         "elements": 0, "checked": 0, "figures_without_alt": 0, "tables_without_headers": 0,
-        "formulas_model_unchecked": 0, "formulas_left_out": 0,
+        "formulas_model_unchecked": 0, "formulas_left_out": 0, "characters_given_text": 0,
     }  # fmt: skip
 
 

@@ -17,7 +17,8 @@ reviewed.json          THE CONTRACT (below)
    │  writer: java pdfua.writer.ReviewedTagWriter      (writer.py runs it; Accessure extraction + tagAsIs)
    ▼
 tagged.pdf (+ .map.json)  StructTreeRoot, MCIDs, ParentTree, Artifacts, Figure /Alt, TH/Scope
-   │  finalize.py: merge multi-page parts, then /Lang, DisplayDocTitle, Title, XMP pdfuaid:part=1, Tabs, CIDSet
+   │  finalize.py: merge multi-page parts, put back the original's ActualText, write the reviewer's
+   │  character texts into ToUnicode, then /Lang, DisplayDocTitle, Title, XMP pdfuaid:part=1, Tabs, CIDSet
    ▼
 final.pdf  ──► veraPDF ua1 (verapdf.py) + pixel/text fidelity (checks.py) + human attestation checklist
                (`export --check` runs both machine checks; `inspect` prints the tree with its text)
@@ -74,6 +75,7 @@ own.
   "elements_from": "detected | tags",
   "formulas_choice": "manual | model | leave_out | null",
   "formulas_left_out": 0,
+  "characters": [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}],
   "edits": ["human-readable log of reviewer edits (audit trail)"],
   "dropped": [{"type": "…", "page": 1, "text": "…"}],
   "elements": [
@@ -164,7 +166,8 @@ Rules:
   tool never calls a document compliant on the strength of automated checks.
   The export reports it back (`review.attestation`): how many elements were checked, and how many
   figures without alt text, tables without header cells, formulas read by the model and not
-  checked, and formulas left out went out. The CLI summary prints the
+  checked, and formulas left out went out, and how many characters the reviewer gave a text
+  (`characters_given_text`, XMP `CharactersGivenText`). The CLI summary prints the
   same counts, and the server returns them as `export_result.review`. `finalize` also writes them
   into the PDF's XMP (`pdfuarev:` namespace; `finalize.read_attestation`, shown by
   `inspect`), except in files that claim PDF/A (`export_result.attestation_skipped` says why).
@@ -250,6 +253,28 @@ title, XMP `pdfuaid:part`. This is `finalize.py`.
 It also sets `/Tabs /S` on pages with annotations and removes `/CIDSet` from font descriptors
 (optional in PDF/UA, often incomplete; kept if the file claims PDF/A-1).
 
+tagAsIs rewrites each page's marked content and drops the original's replacement texts
+(`/Span <</ActualText …>> BDC … EMC`). Word, for example, puts one over each non-breaking
+hyphen. Without them the extracted text changes. `actualtext.py` puts them back. The writer
+keeps every text-showing operator (Tj, TJ, ', ") with the same operands and in the same order.
+So each span is located by the text operators it encloses and wrapped again around the same
+operators, inside the writer's tags. A span is put back only when it nests properly; otherwise
+it is skipped and reported. If a page's text operators differ, nothing is put back on that page
+and that is reported too. Form XObjects are not handled; the fidelity check would report text
+they lose.
+
+`unicode_map.py` writes the reviewer's `characters` into each font's ToUnicode CMap:
+- A font that has a map gets a `bfchar` block before `endcmap`. A later entry wins, in both
+  pdfium and veraPDF, so a wrong mapping is replaced as well.
+- A font without a map gets a new one; other codes keep coming from the font's encoding.
+- A map shared by several fonts is copied, so fonts the reviewer did not touch keep theirs.
+- Fonts are found by the name veraPDF uses: a Type0 font under its descendant's name, a font
+  without a name under `null`.
+- Only simple fonts and Type0 fonts with an Identity encoding are handled; other encodings use
+  codes of varying width.
+
+ActualText does not help here: veraPDF's 7.21.7 checks only the ToUnicode value.
+
 ## Font report (before review)
 
 Fonts that aren't embedded, or that have no Unicode mapping, can't be fixed by tagging without
@@ -267,6 +292,14 @@ drawn, so never derive problems from it. The server keeps the report (`GET …/f
 it in a Fonts card (open when there are problems): each kind with its typefaces (subsets of one face
 on one line), pages, explanation and what the author can do. After export, a failed rule that is in
 `expected_rules` is marked as a font problem in the original.
+
+For `unicode` problems, `characters` lists each (font, code) found in page content. Form-field
+drawings are left out: fields are read by their name and value. Each entry has its pages, its
+use count, a picture of the glyph drawn on its own (`glyph_image`: the font copied into a
+one-page PDF, rendered by pdfium) and whether its font can be addressed. The Fonts card shows
+them with one text field each. veraPDF lists up to 1000 failed checks per rule, so in a
+truncated report the list can be incomplete; the export's veraPDF run reports any characters
+that are still left.
 
 ## Existing tags (before review)
 

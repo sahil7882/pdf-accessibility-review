@@ -639,3 +639,33 @@ test("47 review, unreadable formulas read in the background", async ({ page }) =
   await page.getByRole("region", { name: /^Unreadable formulas/ }).scrollIntoViewIfNeeded();
   await shot(page, "47-review-formulas-in-background");
 });
+
+test("48 review, characters with no Unicode meaning given their text", async ({ page }) => {
+  const square = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEIAAABDCAAAAAANY4yRAAAAVElEQVR4nO3XoQ7AIAwA0Zbs/3+5iCbc7AYCcU9AECAODFmxa2yfEB6Bp6eKP7LHei2+6r3eCGwBW8AWsAVsAVvAFrAFbAFbwBawxdEW6bd/ueNpTctaBYMeVs0yAAAAAElFTkSuQmCC";
+  const triangle = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEIAAABCCAAAAADGP180AAABIElEQVR4nO3XW27EIBBE0TvZWGfl7exsojxs83JwFfmc/kZXR2As8XiyOm/LBV4JYS+2j9mKx+xQ35k2nn9PwjZZMksExFoiv7djKRFfiVhJ5O+pLCTiJxF+Io+Pw07Engg3kcU3aibiTISXyOqqWIkoE+Eksr5Lm5GIOhF6ItsrvcmJaBOhJrL/s2xiIvpEaInsC5cMbiO4YnAfwQWD+wguGAgIxgwEBGMGCoIhAwXBkIGEYMRAQjBioCEYMNAQDBiICHoGIoKegYqgY6Ai6BjICFoGMoKWgY6gYaAjaBgYCGoGBoKagYOgYuAgqBhYCEoGFoKSgYegYOAhKBiYCE4GJoKTgYvgYOAiOBjYCHYGNoKdMX3ezef14D7nH/biE5EetfnBQydTAAAAAElFTkSuQmCC";
+  await mockApi(page, {
+    edit: (r) => ({ ...r, characters: [{ font: "Symbols", code: 65, text: "\u25a0" }] }),
+    fonts: {
+      available: true,
+      expected_rules: ["7.21.7-1"],
+      truncated: false,
+      problems: [
+        {
+          kind: "unicode", severity: "blocks reading", title: "Characters a screen reader cannot read",
+          fonts: ["Symbols"], font_info: { Symbols: "Type3, embedded" }, rules: ["7.21.7-1"], pages: [1, 2],
+          where: "page content", occurrences: 9, glyphs: 3,
+          explanation: "Some characters drawn with these fonts have no Unicode meaning in the file. A screen reader will skip them or read them wrongly, and copy, search and reflow fail on them too. Tags cannot repair this.",
+          action: "Best: re-export the PDF from the source document with current software (fonts that come with a full Unicode map). Otherwise, give each character the text it stands for: the export adds it to the font's Unicode map, so screen readers, copy and search get that text and this PDF/UA rule passes. The page does not change.",
+        },
+      ],
+      characters: [
+        { font: "Symbols", code: 65, pages: [1, 2], uses: 6, image: square, fixable: true, reason: null },
+        { font: "Symbols", code: 66, pages: [2], uses: 2, image: triangle, fixable: true, reason: null },
+        { font: "Symbols", code: 67, pages: [2], uses: 1, image: null, fixable: true, reason: null },
+      ],
+    },
+  });
+  await openReview(page);
+  await page.getByRole("heading", { name: "Give each character its text" }).scrollIntoViewIfNeeded();
+  await shot(page, "48-review-character-texts");
+});

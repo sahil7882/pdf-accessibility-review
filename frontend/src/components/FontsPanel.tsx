@@ -2,7 +2,8 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { pagesText } from "../review";
-import type { FontProblem, FontReport } from "../types";
+import { useReview } from "../store";
+import type { CharacterText, FontCharacter, FontProblem, FontReport } from "../types";
 
 /** Font problems in the original that tagging cannot fix, found by veraPDF before the review.
  * They are the author's to fix (re-export the source); the export will fail these rules. */
@@ -45,12 +46,12 @@ function FontsBody(props: { report: FontReport | null | "missing"; problems: Fon
     <>
       <p className="hint small">
         {blocking
-          ? `${blocking === 1 ? "A problem" : `${blocking} problems`} in the original's fonts. Tags cannot fix ${blocking === 1 ? "it" : "them"}: the exported file will fail ${blocking === 1 ? "this PDF/UA rule" : "these PDF/UA rules"} until the source is exported again.`
+          ? `${blocking === 1 ? "A problem" : `${blocking} problems`} in the original's fonts. Tags cannot fix ${blocking === 1 ? "it" : "them"}: the exported file will fail ${blocking === 1 ? "this PDF/UA rule" : "these PDF/UA rules"} until the source is exported again.${report.characters?.some((c) => c.fixable) ? " The exception: characters you give a text below." : ""}`
           : "Only font problems that the export fixes automatically."}
       </p>
       <ul className="font-list">
         {problems.map((p) => (
-          <FontItem key={p.kind} problem={p} />
+          <FontItem key={p.kind} problem={p} characters={p.kind === "unicode" ? (report.characters ?? []) : []} />
         ))}
       </ul>
       {report.truncated && <p className="small">veraPDF listed only part of the failures; counts are lower bounds.</p>}
@@ -75,7 +76,7 @@ function faces(p: FontProblem): { face: string; subsets: number; info: string }[
   return [...byFace].map(([face, names]) => ({ face, subsets: names.length, info: p.font_info[names[0]] ?? "" }));
 }
 
-function FontItem({ problem: p }: { problem: FontProblem }) {
+function FontItem({ problem: p, characters }: { problem: FontProblem; characters: FontCharacter[] }) {
   const count =
     p.kind === "unicode"
       ? `${p.glyphs} character${p.glyphs === 1 ? "" : "s"}`
@@ -103,6 +104,100 @@ function FontItem({ problem: p }: { problem: FontProblem }) {
           <strong>What to do:</strong> {p.action}
         </p>
       )}
+      {characters.length > 0 && <CharacterTexts characters={characters} />}
+    </li>
+  );
+}
+
+const SHOWN = 40; // characters listed before "Show all"
+const NONE: CharacterText[] = []; // stable, so the store selector does not re-render forever
+
+/** One row per character with no Unicode meaning: how it is drawn, and the text the reviewer
+ * says it stands for. Written into the font's Unicode map at export; empty means not given. */
+function CharacterTexts({ characters }: { characters: FontCharacter[] }) {
+  const given = useReview((s) => s.reviewed?.characters ?? NONE);
+  const setText = useReview((s) => s.setCharacterText);
+  const [all, setAll] = useState(false);
+  const textOf = (c: FontCharacter) => given.find((g) => g.font === c.font && g.code === c.code)?.text ?? "";
+  const fixable = characters.filter((c) => c.fixable);
+  const done = fixable.filter((c) => textOf(c)).length;
+  const shown = all ? characters : characters.slice(0, SHOWN);
+  return (
+    <div className="stack-sm">
+      <h3 className="small strong" id="characters-heading">
+        Give each character its text
+      </h3>
+      <p className="hint small" id="characters-hint">
+        Type what each character stands for, as a reader should hear it: for example "fi" for a
+        ligature, "⎡" for part of a tall bracket, "→" for an arrow, a space for a blank one. Leave it
+        empty when you are not sure: the export then still fails this rule for that character.
+      </p>
+      <p className="mono-small" role="status">
+        {done} of {fixable.length} character{fixable.length === 1 ? "" : "s"} given a text
+      </p>
+      <ul className="char-list" aria-labelledby="characters-heading">
+        {shown.map((c, i) => (
+          <CharacterRow key={`${c.font}|${c.code}`} index={i} character={c} text={textOf(c)} onCommit={setText} />
+        ))}
+      </ul>
+      {characters.length > SHOWN && (
+        <button type="button" className="btn btn-light btn-sm" onClick={() => setAll(!all)}>
+          {all ? `Show the first ${SHOWN}` : `Show all ${characters.length} characters`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function CharacterRow(props: {
+  index: number;
+  character: FontCharacter;
+  text: string;
+  onCommit: (font: string, code: number, text: string) => void;
+}) {
+  const { character: c, text, onCommit } = props;
+  const [draft, setDraft] = useState(text);
+  useEffect(() => setDraft(text), [text]);
+  const face = c.font.replace(/^[A-Z]{6}\+/, "");
+  const id = `character-${props.index}`;
+  // Trimmed, except that only spaces mean a space (for a character that draws nothing).
+  const commit = () => onCommit(c.font, c.code, draft.trim() || (draft ? " " : ""));
+  const where = `${c.pages.length ? pagesText(c.pages) : "pages unknown"} · ${c.uses} use${c.uses === 1 ? "" : "s"}`;
+  return (
+    <li className="char-row">
+      <span className="char-glyph">
+        {c.image ? (
+          <img src={c.image} alt={`How character ${c.code} of ${face} is drawn`} />
+        ) : (
+          <span className="mono-small" title="This character draws nothing visible">
+            blank
+          </span>
+        )}
+      </span>
+      <span className="char-field">
+        <label htmlFor={id} className="mono-small">
+          Character {c.code} of {face}
+        </label>
+        {c.fixable ? (
+          <input
+            id={id}
+            className="char-input"
+            value={draft}
+            maxLength={32}
+            aria-describedby={`${id}-where characters-hint`}
+            onChange={(e) => setDraft(e.target.value.replace(/[\u0000\ufeff\ufffe]/g, ""))}
+            onBlur={commit}
+            onKeyDown={(e) => e.key === "Enter" && commit()}
+          />
+        ) : (
+          <span className="small" id={id}>
+            Can't be given a text here: {c.reason}.
+          </span>
+        )}
+        <span className="mono-small" id={`${id}-where`}>
+          {where}
+        </span>
+      </span>
     </li>
   );
 }

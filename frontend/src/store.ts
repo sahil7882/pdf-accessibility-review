@@ -86,6 +86,8 @@ export interface ReviewState {
   /** Apply a model pass's readings to the unreadable formulas they were read from: each becomes
    * a Figure with the LaTeX as alt text, flagged as not checked by a person. */
   applyFormulaReads: (results: FormulaRead[], model: string) => number;
+  /** The text a character with no Unicode meaning stands for; empty text removes it. */
+  setCharacterText: (font: string, code: number, text: string) => void;
 }
 
 const FORMULAS_CHOICE_LOG: Record<FormulasChoice, string> = {
@@ -460,6 +462,20 @@ export const useReview = create<ReviewState>()((set, get) => {
       command(TAGS_CHOICE_LOG[choice], (d) => {
         d.tags_choice = choice;
       });
+    },
+    setCharacterText: (font, code, text) => {
+      const current = get().reviewed;
+      if (!current) return;
+      const before = current.characters?.find((c) => c.font === font && c.code === code)?.text ?? "";
+      if (before === text) return;
+      const face = font.replace(/^[A-Z]{6}\+/, "");
+      command(
+        text ? `character ${code} of ${face} reads as "${text}"` : `character ${code} of ${face}: text removed`,
+        (d) => {
+          const rest = (d.characters ?? []).filter((c) => !(c.font === font && c.code === code));
+          d.characters = text ? [...rest, { font, code, text }] : rest;
+        },
+      );
     },
     setFormulasChoice: (choice) => {
       if (!get().reviewed || get().reviewed?.formulas_choice === choice) return;

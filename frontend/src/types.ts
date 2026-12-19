@@ -80,6 +80,9 @@ export interface Reviewed {
   formulas_choice?: FormulasChoice | null;
   /** How many such formulas the reviewer left out as decoration. */
   formulas_left_out?: number;
+  /** Text the reviewer gave characters with no Unicode meaning, written into their fonts'
+   * Unicode maps at export. */
+  characters?: CharacterText[];
   edits: string[];
   dropped: { type: string; page: number; text: string }[];
   elements: Element[];
@@ -87,6 +90,13 @@ export interface Reviewed {
 }
 
 export type TagsChoice = "retag" | "repair" | "keep";
+
+/** A character (font, character code) and the text the reviewer says it stands for. */
+export interface CharacterText {
+  font: string;
+  code: number;
+  text: string;
+}
 export type ElementSource = "detected" | "tags";
 export type FormulasChoice = "manual" | "model" | "leave_out";
 
@@ -168,10 +178,30 @@ export interface FontProblem {
   action: string;
 }
 
+/** A character with no Unicode meaning, drawn in page content (backend fonts.Character). */
+export interface FontCharacter {
+  font: string;
+  code: number;
+  pages: number[];
+  uses: number;
+  /** The glyph drawn on its own (PNG data URL); null when it draws nothing visible. */
+  image: string | null;
+  /** False when this tool can't address the font's character codes; `reason` says why. */
+  fixable: boolean;
+  reason: string | null;
+}
+
 /** The font report, checked by veraPDF on the original before review. */
 export type FontReport =
   | { available: false; reason: string }
-  | { available: true; problems: FontProblem[]; expected_rules: string[]; truncated: boolean };
+  | {
+      available: true;
+      problems: FontProblem[];
+      expected_rules: string[];
+      truncated: boolean;
+      /** Absent in reports made before characters were listed. */
+      characters?: FontCharacter[];
+    };
 
 export interface ExportResult {
   machine_checks_passed?: boolean;
@@ -190,7 +220,14 @@ export interface ExportResult {
     /** Formulas whose alt text a model wrote in a bulk pass and no person checked. */
     formulas_model_unchecked?: number;
     formulas_left_out?: number;
+    characters_given_text?: number;
   };
+  /** The reviewer's character texts written into fonts' Unicode maps, and those that weren't. */
+  characters_mapped?: number;
+  characters_skipped?: string[];
+  /** The original's replacement texts (ActualText) put back after re-tagging. */
+  actualtext_restored?: number;
+  actualtext_skipped?: string[];
   /** Whether those counts were written into the PDF's XMP metadata, or why not. */
   attestation_embedded?: boolean;
   attestation_skipped?: string | null;

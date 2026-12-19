@@ -481,6 +481,20 @@ def test_validate_reviewed_shape():
     assert validate_reviewed(dict(ok, formulas_left_out=-1), 1) == [
         "'formulas_left_out' must be a count (0 or more)"
     ]
+    given = [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}]
+    assert validate_reviewed(dict(ok, characters=given), 1) == []
+    assert validate_reviewed(dict(ok, characters="x"), 1) == [
+        "'characters' must be a list"
+    ]
+    assert validate_reviewed(dict(ok, characters=[{"font": "F", "code": -1}]), 1) == [
+        "character #0 must be an object with a font name and a code (0 or more)"
+    ]
+    assert validate_reviewed(
+        dict(ok, characters=[{"font": "F", "code": 1, "text": "a﻿"}]), 1
+    ) == ["character #0: the text contains a character PDF/UA forbids in a Unicode map"]
+    assert validate_reviewed(dict(ok, characters=given * 2), 1) == [
+        "character #1: ABCDEF+CMEX10 code 20 is given twice"
+    ]
     assert validate_reviewed(dict(ok, lang="de-DE", lang_from="set"), 1) == []
     assert validate_reviewed(dict(ok, lang="English"), 1) == [
         "'lang' must be a language tag such as en-US or de-DE, not 'English'"

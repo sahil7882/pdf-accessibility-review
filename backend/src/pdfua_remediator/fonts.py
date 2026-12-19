@@ -15,6 +15,8 @@ Usage: python -m pdfua_remediator fonts INPUT.pdf [--json]
 
 from __future__ import annotations
 
+import base64
+import io
 import re
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
@@ -86,10 +88,10 @@ EXPLAIN = {
 
 ACTION = {
     UNICODE: (
-        "Re-export the PDF from the source document with current software (fonts that come "
-        "with a full Unicode map). If that is impossible, a reviewer can give the affected "
-        "text a replacement text (ActualText) so it is read correctly, but the file still "
-        "fails this PDF/UA rule."
+        "Best: re-export the PDF from the source document with current software (fonts that "
+        "come with a full Unicode map). Otherwise, give each character the text it stands "
+        "for: the export adds it to the font's Unicode map, so screen readers, copy and "
+        "search get that text and this PDF/UA rule passes. The page does not change."
     ),
     NOT_EMBEDDED: (
         "Re-export from the source with font embedding on (Word: File > Options > Save > Embed "
@@ -190,10 +192,27 @@ class FontProblem:
 
 
 @dataclass
+class Character:
+    """One character (a font's character code) with no Unicode meaning, drawn in page content.
+    A reviewer can give it the text it stands for; see `unicode_map`."""
+
+    font: str  # font name as in the file
+    code: int  # the character code in that font
+    pages: list[int]  # 1-based
+    uses: int  # failed checks veraPDF listed for it (a lower bound if truncated)
+    image: str | None = None  # data:image/png URL of the glyph drawn on its own
+    fixable: bool = (
+        True  # False when its font's character codes can't be addressed safely
+    )
+    reason: str | None = None  # why not, in plain words
+
+
+@dataclass
 class FontReport:
     pdf: str
     problems: list[FontProblem] = field(default_factory=list)
     fonts: list[FontInfo] = field(default_factory=list)
+    characters: list[Character] = field(default_factory=list)
     vera_rules: dict[str, int] = field(
         default_factory=dict
     )  # 7.21 rule -> failed checks
@@ -265,10 +284,82 @@ def _base_name(name: str) -> str:
     return name.split("+", 1)[1] if re.match(r"^[A-Z]{6}\+", name) else name
 
 
+def font_dicts(
+    pdf: pikepdf.Pdf, as_verapdf: bool = False
+) -> dict[str, list[pikepdf.Dictionary]]:
+    """Font name -> every font dictionary with that name, reachable from pages, form XObjects and
+    annotation appearances. Two dictionaries can share a name (the same face loaded twice).
+
+    With `as_verapdf`, also listed under the names veraPDF gives them in its check contexts: a
+    Type0 font under its descendant font's name, and a font without a name under "null"."""
+    out: dict[str, list[pikepdf.Dictionary]] = defaultdict(list)
+    seen: set[tuple[int, int]] = set()
+
+    def put(name: str, f: pikepdf.Dictionary) -> None:
+        if not any(
+            f.is_indirect and g.is_indirect and f.objgen == g.objgen for g in out[name]
+        ):
+            out[name].append(f)
+
+    def add(f: pikepdf.Dictionary) -> None:
+        if "/BaseFont" not in f:
+            put("(unnamed)", f)
+            if as_verapdf:
+                put("null", f)
+            return
+        put(str(f.BaseFont)[1:], f)
+        if as_verapdf and f.get("/Subtype") == "/Type0":
+            for d in f.get("/DescendantFonts") or []:
+                if isinstance(d, pikepdf.Dictionary) and "/BaseFont" in d:
+                    put(str(d.BaseFont)[1:], f)
+
+    def walk_resources(res) -> None:
+        if not isinstance(res, pikepdf.Dictionary):
+            return
+        for f in (res.get("/Font") or {}).values():
+            if isinstance(f, pikepdf.Dictionary):
+                add(f)
+        for x in (res.get("/XObject") or {}).values():
+            if not isinstance(x, pikepdf.Stream) or x.get("/Subtype") != "/Form":
+                continue
+            key = x.objgen
+            if key != (0, 0) and key in seen:
+                continue
+            seen.add(key)
+            walk_resources(x.get("/Resources"))
+
+    def walk_appearance(ap) -> None:
+        if isinstance(ap, pikepdf.Stream):
+            if ap.objgen == (0, 0) or ap.objgen not in seen:
+                seen.add(ap.objgen)
+                walk_resources(ap.get("/Resources"))
+        elif isinstance(ap, pikepdf.Dictionary):  # appearance states
+            for v in ap.values():
+                walk_appearance(v)
+
+    for page in pdf.pages:
+        walk_resources(page.obj.get("/Resources"))
+        for annot in page.obj.get("/Annots") or []:
+            ap = annot.get("/AP") if isinstance(annot, pikepdf.Dictionary) else None
+            if ap is not None:
+                for v in ap.values():
+                    walk_appearance(v)
+    return dict(out)
+
+
+def code_width(font: pikepdf.Dictionary) -> int | None:
+    """Bytes per character code: 1 for simple fonts, 2 for Type0 fonts with an Identity
+    encoding, None for other Type0 encodings (codes of varying width that this tool does not
+    address)."""
+    if font.get("/Subtype") != "/Type0":
+        return 1
+    if font.get("/Encoding") in ("/Identity-H", "/Identity-V"):
+        return 2
+    return None
+
+
 def inventory(pdf_path: Path) -> list[FontInfo]:
     """Every font dictionary reachable from pages, form XObjects and annotation appearances."""
-    out: dict[str, FontInfo] = {}
-    seen: set[tuple[int, int]] = set()
 
     def font_info(f: pikepdf.Dictionary) -> FontInfo:
         name = str(f.get("/BaseFont", "/(unnamed)"))[1:]
@@ -291,40 +382,9 @@ def inventory(pdf_path: Path) -> list[FontInfo]:
             standard_14=_base_name(name) in STANDARD_14,
         )
 
-    def walk_resources(res) -> None:
-        if not isinstance(res, pikepdf.Dictionary):
-            return
-        for f in (res.get("/Font") or {}).values():
-            if isinstance(f, pikepdf.Dictionary):
-                info = font_info(f)
-                out.setdefault(info.name, info)
-        for x in (res.get("/XObject") or {}).values():
-            if not isinstance(x, pikepdf.Stream) or x.get("/Subtype") != "/Form":
-                continue
-            key = x.objgen
-            if key != (0, 0) and key in seen:
-                continue
-            seen.add(key)
-            walk_resources(x.get("/Resources"))
-
-    def walk_appearance(ap) -> None:
-        if isinstance(ap, pikepdf.Stream):
-            if ap.objgen == (0, 0) or ap.objgen not in seen:
-                seen.add(ap.objgen)
-                walk_resources(ap.get("/Resources"))
-        elif isinstance(ap, pikepdf.Dictionary):  # appearance states
-            for v in ap.values():
-                walk_appearance(v)
-
     with pikepdf.open(pdf_path) as pdf:
-        for page in pdf.pages:
-            walk_resources(page.obj.get("/Resources"))
-            for annot in page.obj.get("/Annots") or []:
-                ap = annot.get("/AP") if isinstance(annot, pikepdf.Dictionary) else None
-                if ap is not None:
-                    for v in ap.values():
-                        walk_appearance(v)
-    return sorted(out.values(), key=lambda f: f.name)
+        infos = [font_info(fs[0]) for fs in font_dicts(pdf).values()]
+    return sorted(infos, key=lambda f: f.name)
 
 
 def build_report(
@@ -344,6 +404,7 @@ def build_report(
             "glyphs": set(),
         }
     )
+    chars: dict[tuple[str, int], Character] = {}
     for r in rule_results:
         if not r.clause.startswith("7.21"):
             continue
@@ -359,8 +420,20 @@ def build_report(
             g["n"] += 1
             if loc.glyph_code is not None:
                 g["glyphs"].add((loc.font, loc.glyph_code))
+                if kind_of(r.rule) == UNICODE and not loc.form_field:
+                    # Form-field drawings are read by the field's name and value instead.
+                    c = chars.setdefault(
+                        (loc.font, loc.glyph_code),
+                        Character(font=loc.font, code=loc.glyph_code, pages=[], uses=0),
+                    )
+                    c.uses += 1
+                    if loc.page and loc.page not in c.pages:
+                        c.pages.append(loc.page)
         if not r.contexts:
             g["fonts"].add("(unknown font)")
+    report.characters = sorted(chars.values(), key=lambda c: (c.font, c.code))
+    for c in report.characters:
+        c.pages.sort()
     for kind in (UNICODE, NOT_EMBEDDED, FONT_DATA, AUTO_FIXED):
         if kind not in groups:
             continue
@@ -414,6 +487,73 @@ def build_report(
     return report
 
 
+MAX_IMAGES = 500  # glyph pictures per report; the rest are listed without one
+
+
+def describe_characters(pdf_path: Path, characters: list[Character]) -> None:
+    """Draw each character on its own (so the reviewer sees what it is) and mark the ones whose
+    font can't be addressed safely."""
+    import pypdfium2 as pdfium
+
+    with pikepdf.open(pdf_path) as pdf:
+        fonts = font_dicts(pdf, as_verapdf=True)
+        for i, c in enumerate(characters):
+            found = fonts.get(c.font)
+            if not found:
+                c.fixable, c.reason = False, "its font was not found in the file"
+                continue
+            if c.font == "null" and len(found) > 1:
+                c.fixable = False
+                c.reason = (
+                    "several fonts in the file have no name, so its font is unclear"
+                )
+                continue
+            width = code_width(found[0])
+            if width is None or any(code_width(f) != width for f in found):
+                c.fixable = False
+                c.reason = (
+                    "its font uses a character encoding this tool does not change"
+                )
+                continue
+            if c.code >= 256**width:
+                c.fixable, c.reason = False, "its character code does not fit its font"
+                continue
+            if i < MAX_IMAGES:
+                c.image = glyph_image(pdfium, found[0], c.code, width)
+
+
+def glyph_image(pdfium, font: pikepdf.Dictionary, code: int, width: int) -> str | None:
+    """The glyph drawn alone, large, black on white, as a PNG data URL (None if it draws
+    nothing)."""
+    from PIL import ImageChops, ImageOps
+
+    one = pikepdf.new()
+    one.add_blank_page(page_size=(160, 120))
+    page = one.pages[0]
+    page.Resources = pikepdf.Dictionary(
+        Font=pikepdf.Dictionary(F1=one.copy_foreign(font))
+    )
+    page.Contents = one.make_stream(
+        b"BT /F1 72 Tf 40 30 Td <" + f"{code:0{2 * width}X}".encode() + b"> Tj ET"
+    )
+    buf = io.BytesIO()
+    one.save(buf)
+    doc = pdfium.PdfDocument(buf.getvalue())
+    try:
+        image = doc[0].render(scale=1).to_pil().convert("L")
+    finally:
+        doc.close()
+    box = ImageChops.invert(image).getbbox()
+    if box is None:
+        return None
+    crop = ImageOps.expand(image.crop(box), border=6, fill=255)
+    out = io.BytesIO()
+    crop.save(out, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode("ascii")
+
+
 def font_report(pdf_path: Path) -> FontReport:
     """Run veraPDF on the (original) file and build the font report."""
-    return build_report(pdf_path, validate(pdf_path), inventory(pdf_path))
+    report = build_report(pdf_path, validate(pdf_path), inventory(pdf_path))
+    describe_characters(pdf_path, report.characters)
+    return report

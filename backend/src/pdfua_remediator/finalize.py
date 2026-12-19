@@ -9,12 +9,17 @@ that Accessure's free tier leaves out.
 - XMP pdfuaid:part = 1 (the PDF/UA identification)
 - /Tabs /S on pages with annotations (7.18.3-1)
 - remove /CIDSet from font descriptors (7.21.4.2-2; optional in PDF/UA, often incomplete)
+- put back the original's replacement texts (ActualText) that re-tagging dropped; see
+  `actualtext`
+- write the text a reviewer gave characters with no Unicode meaning into their fonts' ToUnicode
+  maps; see `unicode_map` (the one change to extracted text, made on purpose)
 - the reviewer's attestation in XMP (`pdfuarev:`): counts of what a person checked, and what
   went out unresolved, with a statement that it is a record of review, not a conformance claim.
   Skipped, and reported, in files that claim PDF/A: there every custom XMP property needs
   an extension schema description, which is not written yet.
 
-None of these change rendered pixels or extracted text.
+None of these change rendered pixels, and only the reviewer's character texts change extracted
+text.
 """
 
 from __future__ import annotations
@@ -25,7 +30,9 @@ from pathlib import Path
 
 import pikepdf
 
+from pdfua_remediator.actualtext import restore_actual_text
 from pdfua_remediator.continuations import merge_continuations
+from pdfua_remediator.unicode_map import add_unicode
 
 PDFUAID_NS = "http://www.aiim.org/pdfua/ns/id/"
 REVIEW_NS = "https://github.com/sahil7882/pdfua-remediator/ns/review/1.0/"
@@ -36,6 +43,7 @@ REVIEW_FIELDS = {  # attestation key -> XMP property
     "tables_without_headers": "TablesWithoutHeaders",
     "formulas_model_unchecked": "FormulasReadByModelUnchecked",
     "formulas_left_out": "FormulasLeftOut",
+    "characters_given_text": "CharactersGivenText",
 }
 
 
@@ -80,6 +88,11 @@ def attestation_statement(review: dict) -> str:
         parts.append(
             f"{review['formulas_left_out']} unreadable formula(s) were left out as decoration"
         )
+    if review.get("characters_given_text"):
+        parts.append(
+            f"{review['characters_given_text']} character(s) with no Unicode meaning were "
+            "given a text by the reviewer"
+        )
     return (
         "; ".join(parts)
         + ". A record of human review, not a conformance claim; machine checks are separate."
@@ -102,6 +115,12 @@ class FinalizeResult:
     # The attestation in XMP: written, or why not (None when there was none to write).
     attestation_written: bool = False
     attestation_skipped: str | None = None
+    # The original's ActualText spans put back after re-tagging, and the ones that couldn't be.
+    actualtext_restored: int = 0
+    actualtext_skipped: list[str] = field(default_factory=list)
+    # The reviewer's texts for characters with no Unicode meaning: written, and not written.
+    characters_mapped: int = 0
+    characters_skipped: list[str] = field(default_factory=list)
 
 
 def finalize(
@@ -112,10 +131,13 @@ def finalize(
     continuation_map: list[dict] | None = None,
     review: dict | None = None,
     edits: int | None = None,
+    original: Path | None = None,
+    characters: list[dict] | None = None,
 ) -> FinalizeResult:
     """Write `dst` from the tagged `src`. `continuation_map` defaults to the writer's
-    `src.map.json` when that file exists. Raises MergeError (writing nothing) if the merge
-    can't be done safely."""
+    `src.map.json` when that file exists. `original` is the untouched file the writer tagged
+    (its ActualText spans are put back); `characters` the reviewer's texts for characters with
+    no Unicode meaning. Raises MergeError (writing nothing) if the merge can't be done safely."""
     result = FinalizeResult()
     map_path = Path(f"{src}.map.json")
     if continuation_map is None and map_path.exists():
@@ -126,6 +148,16 @@ def finalize(
             if merge.problems:
                 raise MergeError(merge.problems)
             result.merged = list(merge.merged)
+
+        if original is not None:
+            restored = restore_actual_text(original, pdf)
+            result.actualtext_restored = restored.restored
+            result.actualtext_skipped = restored.skipped
+        mapped = add_unicode(pdf, characters)
+        result.characters_mapped, result.characters_skipped = (
+            mapped.mapped,
+            mapped.skipped,
+        )
 
         root = pdf.Root
         root.Lang = pikepdf.String(lang)

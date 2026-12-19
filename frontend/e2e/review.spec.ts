@@ -249,6 +249,57 @@ test("font problems in the original are explained and tied to the failed rule", 
   await expect(page.getByText("A font problem in the original: see Fonts.")).toBeVisible();
 });
 
+test("the reviewer gives characters with no Unicode meaning their text", async ({ page }) => {
+  const report: FontReport = {
+    available: true,
+    expected_rules: ["7.21.7-1"],
+    truncated: false,
+    problems: [
+      {
+        kind: "unicode",
+        severity: "blocks reading",
+        title: "Characters a screen reader cannot read",
+        fonts: ["ABCDEF+CMEX10", "Odd-Identity"],
+        font_info: { "ABCDEF+CMEX10": "Type1, subset embedded", "Odd-Identity": "Type0/CIDFontType0, embedded" },
+        rules: ["7.21.7-1"],
+        pages: [1],
+        where: "page content",
+        occurrences: 3,
+        glyphs: 2,
+        explanation: "Some characters drawn with these fonts have no Unicode meaning in the file.",
+        action: "Give each character the text it stands for.",
+      },
+    ],
+    characters: [
+      { font: "ABCDEF+CMEX10", code: 20, pages: [1], uses: 2, image: PIXEL, fixable: true, reason: null },
+      {
+        font: "Odd-Identity",
+        code: 7,
+        pages: [1],
+        uses: 1,
+        image: null,
+        fixable: false,
+        reason: "its font uses a character encoding this tool does not change",
+      },
+    ],
+  };
+  const saved = await mockApi(page, REVIEWED, report);
+  await openReview(page);
+  const fonts = page.getByRole("region", { name: /^Fonts/ });
+  await expect(fonts.getByText("0 of 1 character given a text")).toBeVisible();
+  await expect(fonts.getByRole("img", { name: "How character 20 of CMEX10 is drawn" })).toBeVisible();
+  await expect(fonts.getByText(/Can't be given a text here: its font uses a character encoding/)).toBeVisible();
+  const field = fonts.getByRole("textbox", { name: "Character 20 of CMEX10" });
+  await field.fill("⎡");
+  await field.press("Enter");
+  await expect(fonts.getByText("1 of 1 character given a text")).toBeVisible();
+  await expectNoAxeViolations(page);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  expect(saved[0].characters).toEqual([{ font: "ABCDEF+CMEX10", code: 20, text: "⎡" }]);
+  expect(saved[0].edits).toEqual(['character 20 of CMEX10 reads as "⎡"']);
+});
+
 test("a document without font problems says so, collapsed", async ({ page }) => {
   await mockApi(page);
   await openReview(page);

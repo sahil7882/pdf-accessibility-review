@@ -211,6 +211,30 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
               </details>
             )}
             {!!r.merged?.length && <p className="small">Merged across pages: {r.merged.join("; ")}</p>}
+            {Boolean(r.actualtext_restored) && (
+              <p className="small">
+                Kept {r.actualtext_restored} replacement text{r.actualtext_restored === 1 ? "" : "s"} (ActualText) of
+                the original.
+              </p>
+            )}
+            {Boolean(r.characters_mapped) && (
+              <p className="small">
+                {r.characters_mapped} character{r.characters_mapped === 1 ? "" : "s"} with no Unicode meaning now
+                read{r.characters_mapped === 1 ? "s" : ""} as the text you gave.
+              </p>
+            )}
+            {!!(r.characters_skipped?.length || r.actualtext_skipped?.length) && (
+              <details className="small">
+                <summary>
+                  Texts not written ({(r.characters_skipped?.length ?? 0) + (r.actualtext_skipped?.length ?? 0)})
+                </summary>
+                <ul className="rule-list">
+                  {[...(r.characters_skipped ?? []), ...(r.actualtext_skipped ?? [])].map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {r.review && (
               <div className="attestation">
                 <p className="small strong">
