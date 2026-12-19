@@ -2,7 +2,7 @@ import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image a
 import { useEffect, useMemo, useState } from "react";
 import { FormulaPanel, isFormulaCandidate } from "./FormulaPanel";
 import { Pager, pageSlice } from "./Pager";
-import { furnitureGroups, headerPattern, missingAlt, notesFor, pagesText, summary, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
+import { furnitureGroups, headerPattern, missingAlt, notesFor, pagesText, summary, tableJoin, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText, pageRuns, textIn } from "../pageText";
 import { gridOf, type Axis, type TextFor } from "../tableGrid";
@@ -254,6 +254,53 @@ function GridEditor({
       <p className="hint small">
         Split cuts at the middle and reads the text under each part; undo if the line falls wrong and split again.
       </p>
+    </div>
+  );
+}
+
+/**
+ * Small tables that share one header block: a table without header cells can join the table
+ * before it (same columns), so its rows are read with that table's header row. A joined part
+ * says so and can be separated again.
+ */
+function TableJoin({ index }: { index: number }) {
+  const elements = useReview((s) => s.reviewed!.elements);
+  const joinTable = useReview((s) => s.joinTable);
+  const separateTable = useReview((s) => s.separateTable);
+  const e = elements[index];
+  const join = useMemo(() => tableJoin(elements, index), [elements, index]);
+  if (e.continues) {
+    return (
+      <div className="join-box">
+        <p className="small">
+          Joined to {join.target !== null ? `table #${join.target + 1}` : "the table before it"}: read as one table,
+          with its header row.
+        </p>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => separateTable(index)}>
+          Separate
+        </button>
+      </div>
+    );
+  }
+  if (join.target === null || (e.cells ?? []).some((c) => c.header)) return null;
+  const labels = join.between.map((k) => (elements[k].text ?? "").trim()).filter(Boolean);
+  return (
+    <div className="join-box">
+      <p className="small strong">Shares the header row of table #{join.target + 1}?</p>
+      {join.problem ? (
+        <p className="small">Can't be joined: {join.problem}</p>
+      ) : (
+        <>
+          <p className="small">
+            Join it to #{join.target + 1}: a screen reader then reads its rows with that table's column names.
+            {labels.length > 0 &&
+              ` The text between them (${labels.map((l) => `"${l.length > 30 ? `${l.slice(0, 30)}…` : l}"`).join(", ")}) becomes a row of the table, read in its place.`}
+          </p>
+          <button type="button" className="btn btn-light btn-sm" onClick={() => joinTable(index)}>
+            Join to #{join.target + 1}
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -685,7 +732,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
             <div className="context-box">
               <p className="context-title">
                 <ListChecks size={14} aria-hidden="true" /> List: {e.items?.length ?? 0} items
-                {e.continues && " · continues on the next page"}
+                {e.continues && " · continues the list before it"}
               </p>
               <ListItems key={index} index={index} />
             </div>
@@ -696,8 +743,8 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
               <p className="context-title">
                 <Table2 size={14} aria-hidden="true" /> Table: {e.rows}×{e.cols},{" "}
                 {e.cells?.filter((c) => c.header).length ?? 0} header cells
-                {e.continues && " · continues on the next page"}
               </p>
+              <TableJoin index={index} />
               <TableEditor key={index} index={index} pdf={pdf} />
               {!!e.repeat_header_rows && (
                 <p className="hint small">
