@@ -308,3 +308,27 @@ def test_a_detected_list_gets_levels_from_its_indents_and_a_flag_to_check_them()
     assert levels(lst["items"]) == [0, 1, 0]
     assert [f["code"] for f in lst["review"]] == ["list-nested"]
     assert lst["review"][0]["message"].startswith("1 of 3 items is indented")
+
+
+def test_an_item_that_is_only_its_bullet_joins_the_item_after_it():
+    from pdfua_remediator.lists import join_bare_markers
+
+    its = [
+        {"bbox": [72, 500, 76, 510], "text": "·"},
+        {"bbox": [97, 498, 400, 510], "text": "For IT support: call"},
+        {"bbox": [72, 480, 400, 490], "text": "For web help: call"},
+        {"bbox": [72, 460, 80, 470], "text": "2."},
+    ]
+    out = join_bare_markers(its)
+    assert [it["text"] for it in out] == [
+        "· For IT support: call",
+        "For web help: call",
+        "2.",
+    ]
+    assert out[0]["bbox"] == [72, 498, 400, 510]
+    infer_levels(out)
+    assert levels(out) == [0, 0, 0]  # no longer read as nested
+    assert (
+        join_bare_markers([{"bbox": [0, 0, 1, 1], "text": "only text"}])[0]["text"]
+        == "only text"
+    )

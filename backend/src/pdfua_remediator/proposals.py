@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 from pdfua_remediator.furniture import propose_artifacts
-from pdfua_remediator.lists import infer_levels
+from pdfua_remediator.lists import infer_levels, join_bare_markers
 from pdfua_remediator.tables import improve_table, propose_continuations
 
 TYPE_MAP = {
@@ -149,6 +149,7 @@ def proposals_to_elements(
     for e in elements:
         e.pop("_list_id", None)
         if e["type"] == "L":
+            e["items"] = join_bare_markers(e["items"])
             infer_levels(e["items"])  # Docling reads a nested list as one flat group
     propose_continuations(elements)
     for e in elements:
