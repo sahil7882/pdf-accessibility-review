@@ -241,9 +241,10 @@ export interface ExportResult {
   /** The original's replacement texts (ActualText) put back after re-tagging. */
   actualtext_restored?: number;
   actualtext_skipped?: string[];
-  /** Whether those counts were written into the PDF's XMP metadata, or why not. */
+  /** Whether those counts were written into the PDF's XMP metadata. */
   attestation_embedded?: boolean;
-  attestation_skipped?: string | null;
+  /** In a file that claims PDF/A: the XMP schemas given the description PDF/A requires. */
+  xmp_schemas_described?: string[];
   report?: string[];
   error?: string;
 }

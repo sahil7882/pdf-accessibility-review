@@ -139,6 +139,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `merged` | Tables and lists joined across pages |
 | `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers`, `formulas_model_unchecked` (alt text a model wrote that no person checked), `formulas_left_out`, `characters_given_text`, `empty_header_cells` (header cells with no text and no header text, read as blank) |
 | `attestation_embedded` | Whether that record was also written into the PDF's XMP metadata |
+| `xmp_schemas_described` | In a file that claims PDF/A: the XMP schemas (`pdfuaid`, `pdfuarev`) given the extension schema description PDF/A requires for them. Empty otherwise, or when the file already describes them |
 | `characters_mapped`, `characters_skipped` | Characters given the reviewer's text in their font's Unicode map, and one line for each that could not be |
 | `header_texts_written`, `header_texts_skipped` | Empty header cells given the reviewer's header text (as alt text on the header cell), and one line for each that could not be |
 | `headers_linked` | Complex tables whose cells were linked to all of their header cells (Headers and IDs), one line each |

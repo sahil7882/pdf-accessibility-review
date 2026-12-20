@@ -307,8 +307,10 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                 {r.attestation_embedded && (
                   <p className="small muted">This record is also written into the PDF's metadata (XMP).</p>
                 )}
-                {r.attestation_skipped && (
-                  <p className="small muted">Not written into the PDF: {r.attestation_skipped}.</p>
+                {Boolean(r.xmp_schemas_described?.length) && (
+                  <p className="small muted">
+                    The file claims PDF/A, so the new metadata is described the way PDF/A requires.
+                  </p>
                 )}
               </div>
             )}
