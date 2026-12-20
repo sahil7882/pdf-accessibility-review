@@ -43,6 +43,9 @@ export interface Element {
   cols?: number;
   cells?: TableCell[];
   continues?: boolean;
+  /** A P or Table that belongs to the list item before it (the last item of the list before it,
+   * past other such blocks): read inside that item. */
+  in_item?: boolean;
   repeat_header_rows?: number;
   review?: ReviewFlag[];
   /** A reviewer checked this element (attestation; the writer ignores it). */
@@ -238,6 +241,9 @@ export interface ExportResult {
   lists_nested_skipped?: string[];
   /** Complex tables whose cells were linked to their header cells (Headers/IDs), one line each. */
   headers_linked?: string[];
+  /** Paragraphs and tables put into the list item before them, and those left where they were. */
+  blocks_in_items?: string[];
+  blocks_in_items_skipped?: string[];
   /** The original's replacement texts (ActualText) put back after re-tagging. */
   actualtext_restored?: number;
   actualtext_skipped?: string[];

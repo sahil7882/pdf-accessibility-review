@@ -277,18 +277,63 @@ public final class ReviewedTagWriter {
      * list, the level and label of each item built, for the nesting step). The
      * engine tags each page separately (StreamInfo has no page), so a table or list broken across pages
      * is built as one part per page and merged in the structure tree afterwards.
+     * A P or Table the reviewer put in a list item ({@code in_item}) records the list before it
+     * ({@code item_of}); a P also its place among the paragraphs built on its page ({@code nth}, of
+     * {@code of}), since the structure tree has no other way to tell which /P it became.
      */
     private void writeContinuationMap(JsonNode elements, IObject[] built, String path) throws java.io.IOException {
         ObjectMapper mapper = new ObjectMapper();
         com.fasterxml.jackson.databind.node.ArrayNode out = mapper.createArrayNode();
         Map<String, Integer> lastCols = new HashMap<>();
+        Map<Integer, Integer> paragraphsOn = new HashMap<>();  // page -> P built so far
+        Map<Integer, Integer> paragraphsTotal = new HashMap<>();
+        for (int i = 0; i < built.length; i++) {
+            if (isParagraph(elements.get(i), built[i])) {
+                paragraphsTotal.merge(elements.get(i).get("page").asInt(), 1, Integer::sum);
+            }
+        }
+        int listBefore = -1;  // the L the next in-item block belongs to, while only such blocks follow it
         for (int i = 0; i < built.length; i++) {
             IObject o = built[i];
+            JsonNode e = elements.get(i);
+            String elementType = e.path("type").asText();
+            boolean inItem = e.path("in_item").asBoolean(false);
+            Integer itemOf = null;
+            if (inItem && !Set.of("P", "Table").contains(elementType)) {
+                report.add("WARNING #" + i + " " + elementType + ": only a P or Table can be in a list item; left where it is");
+            } else if (inItem && o != null) {
+                if (listBefore < 0) {
+                    report.add("WARNING #" + i + " " + elementType + ": in a list item, but no list comes before it; left where it is");
+                } else if (built[listBefore] == null) {
+                    report.add("WARNING #" + i + " " + elementType + ": in a list item, but list #" + listBefore
+                        + " was not built; left where it is");
+                } else {
+                    itemOf = listBefore;
+                }
+            }
+            if (elementType.equals("L")) {
+                listBefore = i;
+            } else if (!inItem) {
+                listBefore = -1;
+            }
+            if (isParagraph(e, o)) {
+                int page = e.get("page").asInt();
+                int nth = paragraphsOn.merge(page, 1, Integer::sum) - 1;
+                if (itemOf != null) {
+                    com.fasterxml.jackson.databind.node.ObjectNode n = out.addObject();
+                    n.put("index", i);
+                    n.put("type", "P");
+                    n.put("page", page);
+                    n.put("nth", nth);
+                    n.put("of", paragraphsTotal.get(page));
+                    n.put("item_of", itemOf);
+                }
+                continue;
+            }
             String type = o instanceof TableBorder ? "Table" : o instanceof PDFList ? "L" : null;
             if (type == null) {
                 continue;
             }
-            JsonNode e = elements.get(i);
             boolean continues = e.path("continues").asBoolean(false);
             int cols = o instanceof TableBorder ? ((TableBorder) o).getNumberOfColumns() : 0;
             if (continues && !lastCols.containsKey(type)) {
@@ -308,6 +353,9 @@ public final class ReviewedTagWriter {
                 : ((PDFList) o).getNumberOfListItems());
             n.put("cols", cols);
             n.put("continues", continues);
+            if (itemOf != null) {
+                n.put("item_of", itemOf);
+            }
             if (o instanceof PDFList && listLevels.containsKey(i)) {
                 listLevels.get(i).forEach(n.putArray("levels")::add);
                 listLabels.get(i).forEach(n.putArray("labels")::add);
@@ -317,6 +365,11 @@ public final class ReviewedTagWriter {
             }
         }
         mapper.writerWithDefaultPrettyPrinter().writeValue(new File(path), out);
+    }
+
+    /** A built paragraph (tagged /P), not a heading. */
+    private static boolean isParagraph(JsonNode e, IObject o) {
+        return o instanceof SemanticParagraph && !(o instanceof SemanticHeading) && e.path("type").asText().equals("P");
     }
 
     /** Collects the text chunks reachable from a built element, the way the engine walks it. */

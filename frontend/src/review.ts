@@ -158,6 +158,20 @@ const refs = (indexes: number[]) =>
     ? `${indexes.slice(0, 3).map((i) => `#${i + 1}`).join(", ")} and ${indexes.length - 3} more`
     : indexes.map((i) => `#${i + 1}`).join(", ");
 
+/** What can be read inside a list item besides its text. */
+export const IN_ITEM_TYPES = new Set(["P", "Table"]);
+
+/** The list a block at `index` would belong to as part of a list item: the L right before it,
+ * past other blocks in the same item; null if anything else comes first. */
+export function listBefore(elements: Element[], index: number): number | null {
+  for (let k = index - 1; k >= 0; k--) {
+    const e = elements[k];
+    if (e.type === "L") return k;
+    if (!(e.in_item && IN_ITEM_TYPES.has(e.type))) return null;
+  }
+  return null;
+}
+
 /** Notes that checking an element cannot answer: they need an edit. */
 export const NEEDS_EDIT = new Set([
   "figure-no-alt",
@@ -166,6 +180,7 @@ export const NEEDS_EDIT = new Set([
   "overlaps-table",
   "overlaps-text",
   "overlaps-element",
+  "list-item-no-list",
 ]);
 
 function computeNotes(elements: Element[]): Note[][] {
@@ -248,6 +263,14 @@ function computeNotes(elements: Element[]): Note[][] {
         code: "overlaps-element",
         level: "decide",
         message: `Its box lies over #${earlier + 1}. Words in both boxes are tagged once, in #${earlier + 1}, which comes first. Resize one of the boxes, or remove one.`,
+      });
+    }
+    if (e.in_item && listBefore(elements, index) === null) {
+      add({
+        code: "list-item-no-list",
+        level: "decide",
+        message:
+          "Marked as part of a list item, but no list comes right before it, so it is read where it is. Move it after the list, or take it out of the item.",
       });
     }
     // Checking an element answers its "check" notes and the detector's flags; what only an edit

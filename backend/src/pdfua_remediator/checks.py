@@ -150,6 +150,10 @@ def structure_counts(pdf_path: Path) -> dict[str, int]:
     return dict(counts)
 
 
+# What an item's LBody can hold besides its own text: a nested list, a paragraph, a table.
+_IN_ITEM = {"/L", "/P", "/Table"}
+
+
 def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
     """The structure tree, one line per element, with alt text, table scope and the text under
     leaf-like elements (headings, P, Lbl, LBody, Figure, TH, TD): what a screen reader announces,
@@ -172,7 +176,8 @@ def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
             return page_index.get(pg.objgen, page) if pg is not None else page
 
         def text_of(node: pikepdf.Object, page: int, lists: bool = True) -> str:
-            # lists=False: leave out nested lists, which are shown as their own lines
+            # lists=False: leave out what an item holds besides its text (nested lists,
+            # paragraphs, tables), which is shown on its own lines
             page = page_of(node, page)
             s = ""
             for kid in _kids(node):
@@ -181,7 +186,7 @@ def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
                 elif isinstance(kid, pikepdf.Dictionary):
                     if "/MCID" in kid:
                         s += texts.get((page_of(kid, page), int(kid.MCID)), "")
-                    elif "/S" in kid and (lists or kid.S != pikepdf.Name.L):
+                    elif "/S" in kid and (lists or str(kid.S) not in _IN_ITEM):
                         s += text_of(kid, page, lists)
             return s
 
@@ -216,7 +221,7 @@ def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
                 if (
                     isinstance(kid, pikepdf.Dictionary)
                     and "/S" in kid
-                    and (name != "LBody" or kid.S == pikepdf.Name.L)  # a nested list
+                    and (name != "LBody" or str(kid.S) in _IN_ITEM)
                 ):
                     walk(kid, depth + 1, page)
 

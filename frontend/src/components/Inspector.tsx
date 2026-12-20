@@ -7,7 +7,9 @@ import {
   canOutdent,
   furnitureGroups,
   headerPattern,
+  IN_ITEM_TYPES,
   itemLevel,
+  listBefore,
   missingAlt, notesFor, pagesText, summary, tableJoin, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText, pageRuns, textIn } from "../pageText";
@@ -537,6 +539,85 @@ function JoinList({ index }: { index: number }) {
 }
 
 /**
+ * A paragraph or table that goes on from the last item of the list right before it (a second
+ * paragraph, a table in that item) is read inside that item.
+ */
+function InItem({ index }: { index: number }) {
+  const elements = useReview((s) => s.reviewed!.elements);
+  const setInItem = useReview((s) => s.setInItem);
+  const e = elements[index];
+  const list = useMemo(() => listBefore(elements, index), [elements, index]);
+  if (!IN_ITEM_TYPES.has(e.type)) return null;
+  const what = e.type === "Table" ? "table" : "paragraph";
+  const item = list !== null ? `item ${elements[list].items?.length ?? 0} of list #${list + 1}` : "";
+  if (e.in_item) {
+    return (
+      <div className="join-box">
+        <p className="small">
+          {list !== null
+            ? `Part of ${item}: read inside that item, after its text.`
+            : "Marked as part of a list item, but no list comes right before it: read where it is."}
+        </p>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setInItem(index, false)}>
+          Take out of the list item
+        </button>
+      </div>
+    );
+  }
+  if (list === null) return null;
+  return (
+    <div className="join-box">
+      <p className="small strong">Part of the list item above?</p>
+      <p className="small">
+        If this {what} goes on from {item} (say, its second paragraph), it is read inside that item.
+      </p>
+      <button
+        type="button"
+        className="btn btn-light btn-sm"
+        onClick={() => {
+          setInItem(index, true);
+          toast(`Read as part of ${item}`);
+        }}
+      >
+        <ListChecks size={14} aria-hidden="true" /> Read as part of {item}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * A list after the paragraphs and tables in the last item of the list before it: often the same
+ * list going on. Joined, they are read as one list.
+ */
+function ListContinue({ index }: { index: number }) {
+  const elements = useReview((s) => s.reviewed!.elements);
+  const continueList = useReview((s) => s.continueList);
+  const separateTable = useReview((s) => s.separateTable);
+  const e = elements[index];
+  const list = useMemo(() => listBefore(elements, index), [elements, index]);
+  if (list === null || list === index - 1) return null;
+  if (e.continues) {
+    return (
+      <div className="join-box">
+        <p className="small">Goes on from list #{list + 1}, past the text in its last item: read as one list.</p>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => separateTable(index)}>
+          Separate
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="join-box">
+      <p className="small strong">Goes on from list #{list + 1}?</p>
+      <p className="small">The text between is part of that list's last item. Join them to read one list.</p>
+      <button type="button" className="btn btn-light btn-sm" onClick={() => continueList(index)}>
+        <ListChecks size={14} aria-hidden="true" /> Join with list #{list + 1}
+      </button>
+    </div>
+  );
+}
+
+/**
  * A table and text elements over the same words: the reviewer keeps one reading. Removing the
  * other lets what is kept tag those words (the writer tags each word once, first come first served).
  */
@@ -770,7 +851,8 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
             </p>
           )}
 
-          {e.type === "P" && <JoinList index={index} />}
+          {e.type === "P" && !e.in_item && <JoinList index={index} />}
+          {(e.type === "P" || e.type === "Table") && <InItem index={index} />}
 
           {BOXED.has(e.type) && <BoxFields key={index} index={index} pdf={pdf} />}
 
@@ -780,6 +862,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                 <ListChecks size={14} aria-hidden="true" /> List: {e.items?.length ?? 0} items
                 {e.continues && " · continues the list before it"}
               </p>
+              <ListContinue index={index} />
               <ListItems key={index} index={index} />
             </div>
           )}
