@@ -290,6 +290,19 @@ on any WARNING, and on any real text left as Artifact.
 6. `DocumentProcessor.setIDs` / `setIndexesForDocumentContents`, then
    `AutoTagger.tagAsIs(new ExtractionResult(contents, ns, null), null)` and `saveTo`.
 7. Accessure normalises heading levels (no skips) and builds the ParentTree, RoleMap, Artifacts and link OBJRs.
+   It sets each TH's Scope from its position (Column, Row, or Both for a corner).
+
+**Complex tables (Headers/IDs):** after the merge and the list nesting, finalize runs
+`table_headers.link_headers` on every Table in the tree. A cell's headers are the nearest run
+of column headers above it in each of its columns (Scope Column or Both, past data cells) and
+the nearest run of row headers to its left (Scope Row or Both). A column header gets the column
+headers above it, a row header the column headers above it and the row headers to its left, a
+corner none. A table counts as complex when a header cell spans rows or columns, or a cell has
+more than one column header or row header. Then each header cell it uses gets an `/ID` (kept in
+the StructTreeRoot's IDTree; existing IDs are kept and never reused) and each cell a Headers
+attribute in reading order. Scope stays. Simple tables are left to Scope. Because it reads the
+tagged grid, it works the same for tables read from existing tags and tables joined across pages.
+`inspect` prints `[Headers: …]` with the header texts.
 
 Things the engine does *not* do (we must): `/Lang`, `ViewerPreferences/DisplayDocTitle`,
 title, XMP `pdfuaid:part`. This is `finalize.py`.

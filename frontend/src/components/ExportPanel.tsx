@@ -211,6 +211,21 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
               </details>
             )}
             {!!r.merged?.length && <p className="small">Merged across pages: {r.merged.join("; ")}</p>}
+            {!!r.lists_nested?.length && (
+              <p className="small">
+                {r.lists_nested.length} list{r.lists_nested.length === 1 ? "" : "s"} tagged with nested lists, from the
+                item levels.
+              </p>
+            )}
+            {!!r.lists_nested_skipped?.length && (
+              <p className="small">Left flat: {r.lists_nested_skipped.join("; ")}</p>
+            )}
+            {!!r.headers_linked?.length && (
+              <p className="small">
+                {r.headers_linked.length} complex table{r.headers_linked.length === 1 ? "" : "s"}: each cell is linked to
+                all of its header cells, so a screen reader can name them.
+              </p>
+            )}
             {Boolean(r.actualtext_restored) && (
               <p className="small">
                 Kept {r.actualtext_restored} replacement text{r.actualtext_restored === 1 ? "" : "s"} (ActualText) of

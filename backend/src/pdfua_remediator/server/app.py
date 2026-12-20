@@ -672,6 +672,7 @@ def run_export(store: Store, doc_id: str) -> None:
                 "header_texts_skipped": result.finalize.header_texts_skipped,
                 "lists_nested": result.finalize.lists_nested,
                 "lists_nested_skipped": result.finalize.lists_nested_skipped,
+                "headers_linked": result.finalize.headers_linked,
                 "report": result.summary(),
             },
         )
