@@ -4,6 +4,7 @@ export through the CLI (skipped when Java, the Accessure jar or the compiled wri
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -183,7 +184,7 @@ def test_finalize_writes_the_attestation_to_xmp(tmp_path):
 
     result = finalize(src, dst, "My title", review=REVIEW, edits=12)
 
-    assert result.attestation_written and result.attestation_skipped is None
+    assert result.attestation_written
     att = read_attestation(
         dst
     )  # by full namespace: a fresh reader knows no "pdfuarev" prefix
@@ -211,26 +212,62 @@ def test_finalize_without_a_review_writes_no_attestation(tmp_path):
     src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
     make_pdf(src, [[(700, "Hello world", 12)]])
     result = finalize(src, dst, "My title")
-    assert not result.attestation_written and result.attestation_skipped is None
+    assert not result.attestation_written
     assert read_attestation(dst) is None
 
 
-def test_finalize_skips_the_attestation_in_pdfa_and_says_why(tmp_path):
+def _claim_pdfa(path: Path, part: str) -> None:
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        with pdf.open_metadata() as meta:
+            meta.register_xml_namespace("http://www.aiim.org/pdfa/ns/id/", "pdfaid")
+            meta["pdfaid:part"] = part
+            meta["pdfaid:conformance"] = "B"
+        pdf.save(path)
+
+
+def _described(path: Path) -> list[str]:
+    with pikepdf.open(path) as pdf:
+        xmp = pdf.Root.Metadata.read_bytes()
+    return re.findall(rb"<pdfaSchema:prefix>(\w+)</pdfaSchema:prefix>", xmp)
+
+
+def test_finalize_describes_its_xmp_schemas_in_pdfa(tmp_path):
     src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
     make_pdf(src, [[(700, "Hello world", 12)]])
-    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
-        with pdf.open_metadata() as meta:
-            meta["pdfaid:part"] = "2"
-            meta["pdfaid:conformance"] = "B"
-        pdf.save(src)
+    _claim_pdfa(src, "2")
 
-    result = finalize(src, dst, "My title", review=REVIEW)
+    result = finalize(src, dst, "My title", review=REVIEW, edits=3)
 
-    assert not result.attestation_written
-    assert "PDF/A" in result.attestation_skipped
-    assert read_attestation(dst) is None
+    assert result.attestation_written
+    assert result.xmp_schemas_described == ["pdfuaid", "pdfuarev"]
+    assert read_attestation(dst)["Edits"] == "3"
+    assert _described(dst) == [b"pdfuaid", b"pdfuarev"]
     with pikepdf.open(dst) as pdf:
-        assert pdf.open_metadata()["pdfaid:part"] == "2"
+        meta = pdf.open_metadata()
+        assert meta["pdfaid:part"] == "2" and meta["pdfuaid:part"] == "1"
+        xmp = pdf.Root.Metadata.read_bytes()
+    assert xmp.startswith(b"<?xpacket begin=") and xmp.rstrip().endswith(b"?>")
+    for prop in (b"Tool", b"Statement", b"Edits", b"FiguresWithoutAlt"):
+        assert b"<pdfaProperty:name>" + prop + b"</pdfaProperty:name>" in xmp
+
+    # Finalizing the export again describes nothing twice.
+    again = tmp_path / "again.pdf"
+    assert finalize(dst, again, "My title", review=REVIEW).xmp_schemas_described == []
+    assert _described(again) == [b"pdfuaid", b"pdfuarev"]
+
+
+def test_finalize_describes_only_pdfuaid_without_a_review(tmp_path):
+    src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
+    make_pdf(src, [[(700, "Hello world", 12)]])
+    _claim_pdfa(src, "1")
+    assert finalize(src, dst, "t").xmp_schemas_described == ["pdfuaid"]
+
+
+def test_finalize_describes_no_schemas_without_a_pdfa_claim(tmp_path):
+    src, dst = tmp_path / "in.pdf", tmp_path / "out.pdf"
+    make_pdf(src, [[(700, "Hello world", 12)]])
+    assert finalize(src, dst, "t", review=REVIEW).xmp_schemas_described == []
+    assert _described(dst) == []
 
 
 def test_finalize_keeps_cidset_in_pdfa1(tmp_path):

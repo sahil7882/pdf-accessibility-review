@@ -107,6 +107,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
             headers_linked: ["table 1 (page 1): 11 cells linked to their 7 header cells"],
             review: { elements: 3, checked: 1, figures_without_alt: 1, tables_without_headers: 0 },
             attestation_embedded: true,
+            xmp_schemas_described: ["pdfuaid", "pdfuarev"],
           },
         }),
       });
@@ -346,6 +347,7 @@ test("export reports machine checks without claiming accessibility", async ({ pa
   await expect(page.getByText(/1 complex table: each cell is linked to all of its header cells/)).toBeVisible();
   await expect(page.getByText("1 figure went out without alt text.")).toBeVisible();
   await expect(page.getByText("This record is also written into the PDF's metadata (XMP).")).toBeVisible();
+  await expect(page.getByText(/The file claims PDF\/A, so the new metadata is described/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Download tagged PDF" })).toBeVisible();
 });
 

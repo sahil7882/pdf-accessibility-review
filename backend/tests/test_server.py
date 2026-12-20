@@ -585,7 +585,7 @@ def test_export_end_to_end(setup):
     assert result["review"]["checked"] == 0
     assert result["review"]["elements"] > 0
     assert (
-        result["attestation_embedded"] is True and result["attestation_skipped"] is None
+        result["attestation_embedded"] is True and result["xmp_schemas_described"] == []
     )
     pdf = client.get(f"/api/documents/{doc['id']}/export.pdf")
     assert pdf.content.startswith(b"%PDF-")

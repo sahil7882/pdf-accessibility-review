@@ -663,7 +663,7 @@ def run_export(store: Store, doc_id: str) -> None:
                 "review": result.review
                 or None,  # none when the existing tags were kept
                 "attestation_embedded": result.finalize.attestation_written,
-                "attestation_skipped": result.finalize.attestation_skipped,
+                "xmp_schemas_described": result.finalize.xmp_schemas_described,
                 "characters_mapped": result.finalize.characters_mapped,
                 "characters_skipped": result.finalize.characters_skipped,
                 "actualtext_restored": result.finalize.actualtext_restored,

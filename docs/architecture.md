@@ -199,7 +199,10 @@ Rules:
   (`characters_given_text`, XMP `CharactersGivenText`). The CLI summary prints the
   same counts, and the server returns them as `export_result.review`. `finalize` also writes them
   into the PDF's XMP (`pdfuarev:` namespace; `finalize.read_attestation`, shown by
-  `inspect`), except in files that claim PDF/A (`export_result.attestation_skipped` says why).
+  `inspect`). PDF/A allows only the XMP schemas it names plus those a file describes itself, so
+  in a file that claims PDF/A, finalize also adds `pdfaExtension:schemas` descriptions for
+  `pdfuaid` and `pdfuarev` (`xmp_extension.py`); descriptions already there are kept and
+  not repeated (`export_result.xmp_schemas_described`).
 - **`artifacts`** (informational; the writer ignores it): Docling's furniture (running headers,
   footers, page numbers) from `pdfua_remediator/furniture.py`, so the UI can show what will be
   skipped instead of hiding it. `group` is the text with digits as `#`; a fragment of a longer

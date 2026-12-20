@@ -90,9 +90,11 @@ class ExportResult:
         lines += [f"lists: {x}" for x in fin.lists_nested_skipped]
         if self.finalize.attestation_written:
             lines.append("review: attestation written to the PDF's XMP metadata")
-        elif self.finalize.attestation_skipped:
+        if self.finalize.xmp_schemas_described:
+            names = ", ".join(self.finalize.xmp_schemas_described)
             lines.append(
-                f"review: attestation not embedded: {self.finalize.attestation_skipped}"
+                f"metadata: the file claims PDF/A; described the XMP schemas {names} "
+                "as PDF/A requires"
             )
         if self.ua1_failed is not None:
             lines.append(

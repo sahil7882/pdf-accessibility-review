@@ -21,8 +21,8 @@ that Accessure's free tier leaves out.
   maps; see `unicode_map` (the one change to extracted text, made on purpose)
 - the reviewer's attestation in XMP (`pdfuarev:`): counts of what a person checked, and what
   went out unresolved, with a statement that it is a record of review, not a conformance claim.
-  Skipped, and reported, in files that claim PDF/A: there every custom XMP property needs
-  an extension schema description, which is not written yet.
+  In files that claim PDF/A, `pdfuaid` and `pdfuarev` also get the extension schema
+  descriptions PDF/A requires for properties outside its own schemas; see `xmp_extension`.
 
 None of these change rendered pixels, and only the reviewer's character texts change extracted
 text.
@@ -42,6 +42,7 @@ from pdfua_remediator.header_texts import apply_header_texts
 from pdfua_remediator.lists import nest_lists
 from pdfua_remediator.table_headers import link_headers
 from pdfua_remediator.unicode_map import add_unicode
+from pdfua_remediator.xmp_extension import PDFUAID, describe, review_schema
 
 PDFUAID_NS = "http://www.aiim.org/pdfua/ns/id/"
 REVIEW_NS = "https://github.com/sahil7882/pdfua-remediator/ns/review/1.0/"
@@ -126,9 +127,10 @@ class MergeError(RuntimeError):
 class FinalizeResult:
     merged: list[str] = field(default_factory=list)  # one line per merged table/list
     cidsets_removed: int = 0
-    # The attestation in XMP: written, or why not (None when there was none to write).
+    # Whether the attestation was written into the XMP (not when there was none to write).
     attestation_written: bool = False
-    attestation_skipped: str | None = None
+    # In a file that claims PDF/A: the XMP schemas given an extension schema description.
+    xmp_schemas_described: list[str] = field(default_factory=list)
     # The original's ActualText spans put back after re-tagging, and the ones that couldn't be.
     actualtext_restored: int = 0
     actualtext_skipped: list[str] = field(default_factory=list)
@@ -235,19 +237,26 @@ def finalize(
             meta.register_xml_namespace(PDFUAID_NS, "pdfuaid")
             meta["dc:title"] = title
             meta["pdfuaid:part"] = "1"
-            if review and meta.get("pdfaid:part"):
-                result.attestation_skipped = (
-                    "the file claims PDF/A, whose custom XMP properties need an extension "
-                    "schema description; not written yet"
-                )
-            elif review:
+            claims_pdfa = bool(meta.get("pdfaid:part"))
+            written = []
+            if review:
                 meta.register_xml_namespace(REVIEW_NS, "pdfuarev")
                 meta["pdfuarev:Tool"] = tool_name()
+                written.append("Tool")
                 for key, prop in REVIEW_FIELDS.items():
                     meta[f"pdfuarev:{prop}"] = str(int(review.get(key, 0)))
+                    written.append(prop)
                 if edits is not None:
                     meta["pdfuarev:Edits"] = str(edits)
+                    written.append("Edits")
                 meta["pdfuarev:Statement"] = attestation_statement(review)
+                written.append("Statement")
                 result.attestation_written = True
+        if claims_pdfa:
+            # PDF/A allows other XMP properties only with a description of their schema.
+            schemas = [PDFUAID] + (
+                [review_schema(REVIEW_NS, written)] if written else []
+            )
+            result.xmp_schemas_described = describe(pdf, schemas)
         pdf.save(dst)
     return result
