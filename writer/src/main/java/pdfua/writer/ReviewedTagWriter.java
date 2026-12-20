@@ -613,13 +613,17 @@ public final class ReviewedTagWriter {
      * Leading bullet or enumerator plus following spaces, e.g. "• ", "1. ", "(a) ", "iv) ", "A.1. ", "2.1.0 ".
      * Enumerators and the ASCII-looking bullets (- * − – —) need whitespace after them, so "1.5 million",
      * "e.g. this" and "-5 °C" are text, not labels; typographic bullets (•, ◦, ▪ …) may touch the text.
+     * Word's sub-bullet "o" (a Courier letter) needs whitespace after it. Word's Symbol and Wingdings
+     * bullets often extract as private-use characters (U+F0B7 for the Symbol bullet, U+F0A7, U+F0D8 …):
+     * those count as bullets too.
      * Levels after the first are digits ("A.1.", not "e.g."). A multi-level number without closing punctuation needs at least three levels ("2.1.0"), since
      * "1.5" is more likely a decimal than a section number.
      */
     private static final String ENUM = "(?:\\d{1,3}|[A-Za-z]|[ivxlcIVXLC]{1,6})";
     private static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile(
-        "^\\s*(?:[\\u2022\\u2023\\u25CF\\u25CB\\u25E6\\u25AA\\u25A0\\u2043\\u00B7]"
-            + "|(?:[\\u2013\\u2014\\u2212\\-]|\\*+)(?=\\s)"
+        "^\\s*(?:[\\u2022\\u2023\\u25CF\\u25CB\\u25E6\\u25AA\\u25A0\\u2043\\u00B7"
+            + "\\uF0A7\\uF0A8\\uF0B7\\uF06E\\uF071\\uF076\\uF0D8\\uF0E0\\uF0FC]"
+            + "|(?:[\\u2013\\u2014\\u2212\\-o]|\\*+)(?=\\s)"
             + "|\\(?" + ENUM + "(?:\\.\\d{1,3})*[.)](?=\\s)"
             + "|\\d{1,3}(?:\\.\\d{1,3}){2,}(?=\\s))\\s*");
 
@@ -737,27 +741,59 @@ public final class ReviewedTagWriter {
     }
 
     /** Groups chunks into lines (top to bottom, left to right) inside one column. */
-    private static TextColumn column(List<TextChunk> chunks) {
+    /**
+     * The chunks as lines, top to bottom. Lines are found from the chunks' heights, which puts a
+     * bullet drawn a little lower than its text (another font) after the text: such a chunk, wholly
+     * left of the rest of its line, is moved to the front so it is found as the item's label.
+     * Nothing else moves: the tags' order becomes the content stream's order, and reordering other
+     * chunks (a trailing space) changes the extracted text.
+     */
+    static TextColumn column(List<TextChunk> chunks) {
         List<TextChunk> sorted = new ArrayList<>(chunks);
         sorted.sort(Comparator.comparingDouble((TextChunk c) -> -centreY(c)).thenComparingDouble(c -> c.getBoundingBox().getLeftX()));
         TextColumn column = new TextColumn();
-        TextLine line = null;
+        List<TextChunk> line = null;
         double lineY = 0;
         for (TextChunk c : sorted) {
             double h = c.getBoundingBox().getHeight();
             if (line == null || Math.abs(centreY(c) - lineY) > h / 2) {
                 if (line != null) {
-                    column.add(line);
+                    column.add(lineOf(line));
                 }
-                line = new TextLine();
+                line = new ArrayList<>();
                 lineY = centreY(c);
             }
             line.add(c);
         }
         if (line != null) {
-            column.add(line);
+            column.add(lineOf(line));
         }
         return column;
+    }
+
+    private static TextLine lineOf(List<TextChunk> chunks) {
+        TextChunk first = null;
+        for (TextChunk c : chunks) {
+            if (!c.getValue().isBlank() && (first == null || c.getBoundingBox().getLeftX() < first.getBoundingBox().getLeftX())) {
+                first = c;
+            }
+        }
+        if (first != null && first != chunks.get(0)) {
+            double right = first.getBoundingBox().getRightX();
+            boolean apart = true;
+            for (TextChunk c : chunks) {
+                if (c != first && !c.getValue().isBlank() && c.getBoundingBox().getLeftX() < right) {
+                    apart = false;
+                }
+            }
+            if (apart) {
+                chunks.remove(first);
+                chunks.add(0, first);
+            }
+        }
+        TextLine line = new TextLine();
+        chunks.forEach(line::add);
+        return line;
     }
 
     private static double centreY(TextChunk c) {

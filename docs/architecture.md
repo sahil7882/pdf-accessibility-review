@@ -213,7 +213,14 @@ Rules:
 - **List items:** the label (bullet, "1.", "a)", "(iv)") is detected from the start of the
   item's first line and becomes `Lbl`. Enumerators and ASCII-like bullets (- * − – —) need
   whitespace after them ("1.5 million", "e.g.", "-5 °C" are text); typographic bullets may touch
-  the text. Checked by `writer/src/test/.../WriterSelfTest.java`; the engine sets `ListNumbering` (Disc, Decimal, …) from the labels.
+  the text. Word's bullets count too: the Courier "o" sub-bullet (with whitespace after it) and
+  Symbol/Wingdings bullets that extract as private-use characters (U+F0B7, U+F0A7, …). A bullet
+  drawn a little lower than its text, and so sorted after it into the line, is moved back to the
+  front when it lies wholly left of the rest of the line; nothing else in a line is reordered,
+  because the tags' order becomes the content stream's. Checked by
+  `writer/src/test/.../WriterSelfTest.java`; the engine sets `ListNumbering` (Disc, Decimal, …)
+  from the labels, and `lists.nest_lists` sets it per list for nested lists. In proposals, an
+  item that is only its bullet or number joins the item after it (`lists.join_bare_markers`).
 - When you add fields (e.g. table cells, list item bboxes, multi-page spans), update this file,
   `proposals.py` and the writer together, and add a gate sample that exercises the new field.
 

@@ -96,6 +96,41 @@ def infer_levels(items: list[dict], ladder: list[float] | None = None) -> list[f
     return ladder
 
 
+# A bullet or enumerator alone: "•", "·", "o", "-", "1.", "a)", "(iv)", or a private-use bullet.
+_BARE_MARKER = re.compile(
+    r"\s*(?:[\u2022\u2023\u25CF\u25CB\u25E6\u25AA\u25A0\u2043\u00B7o*\u2013\u2014\u2212-]"
+    r"|[\uF000-\uF0FF]|\(?(?:\d{1,3}|[A-Za-z]|[ivxlcIVXLC]{1,6})[.)])\s*"
+)
+
+
+def join_bare_markers(items: list[dict]) -> list[dict]:
+    """Join an item that is only its bullet or number to the item after it: the detector read
+    the label and its text as two items (and the text, further right, as nested)."""
+    out: list[dict] = []
+    pending: dict | None = None
+    for it in items:
+        if pending is not None:
+            b, nb = pending["bbox"], it["bbox"]
+            it = {
+                **it,
+                "bbox": [
+                    min(b[0], nb[0]),
+                    min(b[1], nb[1]),
+                    max(b[2], nb[2]),
+                    max(b[3], nb[3]),
+                ],
+                "text": f"{pending['text'].strip()} {it['text'].strip()}",
+            }
+            pending = None
+        if _BARE_MARKER.fullmatch(it["text"]):
+            pending = it
+            continue
+        out.append(it)
+    if pending is not None:
+        out.append(pending)  # nothing after it to join
+    return out
+
+
 def matching_level(items: list[dict], x: float) -> int | None:
     """The level of the list whose indent is `x`, if any (for joining a list across pages)."""
     for k, lx in enumerate(ladder_of(items)):

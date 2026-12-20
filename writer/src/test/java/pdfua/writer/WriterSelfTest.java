@@ -1,5 +1,7 @@
 package pdfua.writer;
 
+import org.verapdf.wcag.algorithms.entities.content.TextChunk;
+import org.verapdf.wcag.algorithms.entities.content.TextLine;
 import org.verapdf.wcag.algorithms.entities.geometry.BoundingBox;
 
 import java.util.ArrayList;
@@ -150,6 +152,21 @@ public final class WriterSelfTest {
         label("2.1.0 BOARD ELECTION PROCESS", "2.1.0 ");
         label("** For more information", "** ");
         label("*Opening Recording Ends", "");  // an annotation marker touching the text, not a bullet
+        // Word's bullets (Houston budget, a UNM syllabus): the Courier "o" sub-bullet and the Symbol
+        // bullet extracted as a private-use character.
+        label("o The FY2026 Budget provides", "o ");
+        label("\uF0B7 Maintain and operate", "\uF0B7 ");
+        label("\uF0A7Square bullet", "\uF0A7");
+        label("only text", "");      // "o" inside a word is not a label
+        label("o", "");              // a bullet with no text after it
+        label("O Captain", "");      // only the lowercase letter is Word's bullet
+
+        // A bullet drawn a little lower than its text (another font) still starts the line.
+        TextChunk text = new TextChunk(new BoundingBox(0, 90, 100, 300, 112), "State Accountability", 11, 102);
+        TextChunk bullet = new TextChunk(new BoundingBox(0, 72, 99, 78, 107), "\u25CF", 8, 99);
+        List<TextLine> lines = ReviewedTagWriter.column(List.of(text, bullet)).getLines();
+        check(lines.size() == 1, "bullet and text on one line, got " + lines.size());
+        check(lines.get(0).getValue().startsWith("\u25CF"), "line read left to right: " + lines.get(0).getValue());
 
         // Centre-inside test with 2 pt tolerance (how elements claim text chunks).
         BoundingBox cell = new BoundingBox(0, 100, 100, 200, 120);
