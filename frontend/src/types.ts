@@ -233,6 +233,11 @@ export interface ExportResult {
   /** The reviewer's character texts written into fonts' Unicode maps, and those that weren't. */
   characters_mapped?: number;
   characters_skipped?: string[];
+  /** Lists given nested lists from their items' levels (one line each), and lists left flat. */
+  lists_nested?: string[];
+  lists_nested_skipped?: string[];
+  /** Complex tables whose cells were linked to their header cells (Headers/IDs), one line each. */
+  headers_linked?: string[];
   /** The original's replacement texts (ActualText) put back after re-tagging. */
   actualtext_restored?: number;
   actualtext_skipped?: string[];

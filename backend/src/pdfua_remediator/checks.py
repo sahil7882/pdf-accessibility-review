@@ -192,8 +192,18 @@ def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
             if "/Alt" in node:
                 line += f'  [Alt: "{node.Alt}"]'
             a = node.get("/A")
-            if isinstance(a, pikepdf.Dictionary) and "/Scope" in a:
-                line += f" [Scope {a.Scope}]"
+            for attrs in a if isinstance(a, pikepdf.Array) else [a]:
+                if isinstance(attrs, pikepdf.Dictionary) and "/Scope" in attrs:
+                    line += f" [Scope {attrs.Scope}]"
+                if isinstance(attrs, pikepdf.Dictionary) and "/Headers" in attrs:
+                    named = [ids.get(str(h)) for h in attrs.Headers]
+                    heads = [
+                        " ".join(text_of(h, page).split()) or "(blank)"
+                        if h is not None
+                        else "(missing)"
+                        for h in named
+                    ]
+                    line += f" [Headers: {', '.join(heads)}]"
             heading = name[:1] == "H" and name[1:].isdigit()
             leaf = heading or name in _LEAF_LIKE
             if leaf:
@@ -211,6 +221,11 @@ def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
                     walk(kid, depth + 1, page)
 
         root = pdf.Root.get("/StructTreeRoot")
+        ids = (
+            {str(k): v for k, v in pikepdf.NameTree(root.IDTree).items()}
+            if root is not None and "/IDTree" in root
+            else {}
+        )
         if root is not None:
             for kid in _kids(root):
                 if isinstance(kid, pikepdf.Dictionary) and "/S" in kid:

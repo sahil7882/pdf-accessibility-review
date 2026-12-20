@@ -86,6 +86,7 @@ class ExportResult:
             f"tables: header text not written: {x}" for x in fin.header_texts_skipped
         ]
         lines += [f"lists: {x}" for x in fin.lists_nested]
+        lines += [f"tables: {x}" for x in fin.headers_linked]
         lines += [f"lists: {x}" for x in fin.lists_nested_skipped]
         if self.finalize.attestation_written:
             lines.append("review: attestation written to the PDF's XMP metadata")

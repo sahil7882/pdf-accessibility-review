@@ -7,6 +7,8 @@ that Accessure's free tier leaves out.
   left a continuation map (OUT.pdf.map.json); see `continuations`
 - list items the reviewer put at a deeper level move into a list inside the item before them;
   see `lists`
+- the cells of complex tables are linked to their header cells (Headers and IDs); see
+  `table_headers`
 - /Lang on the catalog
 - /ViewerPreferences /DisplayDocTitle true
 - document title in Info and XMP dc:title
@@ -38,6 +40,7 @@ from pdfua_remediator.actualtext import restore_actual_text
 from pdfua_remediator.continuations import merge_continuations, pair_parts
 from pdfua_remediator.header_texts import apply_header_texts
 from pdfua_remediator.lists import nest_lists
+from pdfua_remediator.table_headers import link_headers
 from pdfua_remediator.unicode_map import add_unicode
 
 PDFUAID_NS = "http://www.aiim.org/pdfua/ns/id/"
@@ -138,6 +141,8 @@ class FinalizeResult:
     # Lists given sub-lists (one line each), and lists left flat with the reason.
     lists_nested: list[str] = field(default_factory=list)
     lists_nested_skipped: list[str] = field(default_factory=list)
+    # Complex tables whose cells were linked to their header cells (one line each).
+    headers_linked: list[str] = field(default_factory=list)
 
 
 def finalize(
@@ -184,6 +189,8 @@ def finalize(
             nested = nest_lists(pdf, lists_of, list_parts)
             result.lists_nested = nested.nested
             result.lists_nested_skipped = nested.skipped
+        # After the merge: a table joined across pages is linked as one grid.
+        result.headers_linked = link_headers(pdf).linked
 
         if original is not None:
             restored = restore_actual_text(original, pdf)

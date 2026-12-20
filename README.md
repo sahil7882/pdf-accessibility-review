@@ -11,7 +11,8 @@ untouched original → veraPDF validates the result.**
 What you can do with it:
 
 - Auto-tag an untagged PDF: headings, paragraphs, lists, tables with header cells, figures and
-  reading order, proposed for you to check.
+  reading order, proposed for you to check. In complex tables (two header rows, spanning
+  headers) each cell is linked to all of its header cells.
 - Review and fix the tags in your browser: reorder, retag, redraw boxes, add alt text, set table
   headers (and say what an empty header cell stands for), join small tables that share one header
   row, nest list items in the item before them, mark headers and footers as decoration.
