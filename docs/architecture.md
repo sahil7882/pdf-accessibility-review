@@ -412,7 +412,8 @@ undoable command and sets `elements_from`.
 
 ## Local server (`python -m pdfua_remediator serve`)
 
-Documents never leave the computer. `pdfua_remediator/server/`: a FastAPI app bound to **127.0.0.1 only**, on a random free port by
+Documents never leave the computer unless the person turns on a cloud AI provider (below).
+`pdfua_remediator/server/`: a FastAPI app bound to **127.0.0.1 only**, on a random free port by
 default, with a fresh token per launch. Endpoints, authentication and a scripting example:
 [api.md](api.md); the OpenAPI spec is served at `/api/openapi.json` (behind the token, no
 interactive docs page, since that would load scripts from a CDN).
@@ -453,6 +454,19 @@ interactive docs page, since that would load scripts from a CDN).
   cleaned LaTeX (no display delimiters, equation number or style wrappers) and the crop as a PNG
   `data:` URL. A bad page or box is a 422; a model that can't run (download, memory) is a 503
   with the reason. Nothing is saved: the UI stores `latex` only when the reviewer accepts it.
+
+- **AI providers** (`pdfua_remediator/ai/`, `GET/PUT /api/settings/ai`): optional. The person
+  chooses Claude (`anthropic` SDK), OpenAI (`openai`), Gemini (`google-genai`) or an
+  OpenAI-compatible endpoint (the `openai` SDK with their `base_url`: Ollama, LM Studio,
+  llama.cpp, vLLM, a hosted gateway), and a model. Turning it on (`enabled`) is the consent for
+  every document: the settings page says what is sent where, and the top bar changes from "Local
+  only" to "AI on · page crops can go to …" while a provider off this computer is on. An endpoint
+  on `localhost` keeps everything here. Keys are stored in the OS keychain (`keyring`, service
+  `pdfua-remediator`, one entry per provider), never in `settings.json`, the database, a
+  response or the logs (a saved key is added to the log filter). Testing a connection lists the
+  provider's models: it checks the key and address without sending a document or spending tokens.
+  Whatever a model returns is a suggestion for the reviewer and is counted unchecked until a
+  person confirms it.
 
 The endpoint list is in `server/app.py`. The review UI (a static build in `frontend/dist`) is
 served from `/` by the same server. The CSP allows `'wasm-unsafe-eval'` only so pdf.js can compile

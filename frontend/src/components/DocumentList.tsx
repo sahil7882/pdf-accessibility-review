@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pager, pageSlice } from "./Pager";
 import { api } from "../api";
+import { privacyLine, useAi } from "../aiSettings";
 import { toast } from "../toasts";
 import type { DocumentInfo } from "../types";
 import { TopNav } from "./Shell";
@@ -196,6 +197,8 @@ export function DocumentList() {
     [docs],
   );
 
+  const cloud = privacyLine(useAi((s) => s.settings)).cloud;
+
   return (
     <div className="screen screen-documents">
       <TopNav
@@ -210,12 +213,16 @@ export function DocumentList() {
 
       <main id="main" tabIndex={-1}>
         <section className="hero page-width">
-          <p className="kicker">Local review workbench · documents stay on this computer</p>
+          <p className="kicker">
+            {cloud
+              ? "Review workbench · AI is on: page crops can go to the provider in Settings"
+              : "Local review workbench · documents stay on this computer"}
+          </p>
           <div className="hero-row">
             <h1 className="display">On the desk</h1>
             <p className="editorial quote">
-              “Structure proposed by the machine, checked by veraPDF, confirmed by a person. Nothing leaves
-              your computer.”
+              “Structure proposed by the machine, checked by veraPDF, confirmed by a person.
+              {cloud ? "" : " Nothing leaves your computer."}”
             </p>
           </div>
         </section>
@@ -224,9 +231,9 @@ export function DocumentList() {
           <div className="marquee-track">
             {[0, 1].map((n) => (
               <span key={n} className="marquee-group">
-                <span className="outline">Local only</span>
+                <span className="outline">{cloud ? "AI suggestions on" : "Local only"}</span>
                 <span className="star">✦</span>
-                <span>Documents stay on this computer</span>
+                <span>{cloud ? "A person checks every suggestion" : "Documents stay on this computer"}</span>
                 <span className="star">✦</span>
                 <span className="outline">Machine checks by veraPDF</span>
                 <span className="star">✦</span>

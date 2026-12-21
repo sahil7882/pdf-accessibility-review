@@ -2,6 +2,10 @@
 // cookie the server set when the launch link was opened goes with every request.
 
 import type {
+  AiModels,
+  AiProviderId,
+  AiSettings,
+  AiSettingsChange,
   BBox,
   DocumentInfo,
   ElementSource,
@@ -77,6 +81,23 @@ export const api = {
   formulaPass: (id: string, since = 0) => call<FormulaPass>(`documents/${id}/formulas?since=${since}`),
   stopFormulaPass: (id: string) => call<FormulaPass>(`documents/${id}/formulas`, { method: "DELETE" }),
   startExport: (id: string) => call<DocumentInfo>(`documents/${id}/export`, { method: "POST" }),
+  aiSettings: () => call<AiSettings>("settings/ai"),
+  changeAiSettings: (change: AiSettingsChange) =>
+    call<AiSettings>("settings/ai", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(change),
+    }),
+  /** Kept in the operating system's keychain by the server; never sent back. */
+  saveAiKey: (provider: AiProviderId, key: string) =>
+    call<AiSettings>(`settings/ai/${provider}/key`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key }),
+    }),
+  removeAiKey: (provider: AiProviderId) => call<AiSettings>(`settings/ai/${provider}/key`, { method: "DELETE" }),
+  /** The models the stored key can use: checks the key and address, sends no document. */
+  aiModels: (provider: AiProviderId) => call<AiModels>(`settings/ai/${provider}/models`, { method: "POST" }),
   originalUrl: (id: string) => `api/documents/${id}/original.pdf`,
   exportUrl: (id: string) => `api/documents/${id}/export.pdf`,
 

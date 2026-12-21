@@ -1,4 +1,4 @@
-"""The local API: documents never leave the machine.
+"""The local API. Documents stay on this computer unless the person turns on a cloud AI provider.
 
 Bound to 127.0.0.1 only. Three checks stop other local processes and web pages (including DNS
 rebinding) from using it:
@@ -26,6 +26,11 @@ Endpoints (all under /api, JSON unless noted):
   POST   /documents/{id}/export           tag + finalize + check, in the background
   GET    /documents/{id}/export.pdf       the exported PDF
   DELETE /documents/{id}                  remove the document and all its files
+  GET    /settings/ai                     AI provider settings (whether a key is stored; never the key)
+  PUT    /settings/ai                     change them: provider, models, endpoint, on/off
+  PUT    /settings/ai/{provider}/key      store a key in the OS keychain
+  DELETE /settings/ai/{provider}/key      remove it
+  POST   /settings/ai/{provider}/models   test the connection: the models the key can use
   GET    /openapi.json                    this API as OpenAPI 3 (behind the token like the rest)
 
 For people scripting the API: docs/api.md.
@@ -57,6 +62,8 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 
 from pdfua_remediator import logs
+from pdfua_remediator.ai.providers import PROVIDERS, ProviderError, list_models
+from pdfua_remediator.ai.settings import AiSettings, NoKeychain, SettingsError
 from pdfua_remediator.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
 from pdfua_remediator.formulas import Recognizer, TexTeller, suggest
 from pdfua_remediator.header_texts import MAX_HEADER_TEXT
@@ -108,6 +115,8 @@ def create_app(
     worker: Worker,
     static_dir: Path | None = None,
     recognizer: Recognizer | None = None,
+    ai_settings: AiSettings | None = None,
+    model_lister=list_models,
 ) -> FastAPI:
     origins = {f"http://{h}" for h in allowed_hosts}
     recognizer = recognizer or TexTeller()
@@ -134,6 +143,8 @@ def create_app(
         openapi_url="/api/openapi.json",
     )
     app.state.recognizer = recognizer
+    ai = ai_settings or AiSettings(store.data_dir)
+    app.state.ai_settings = ai
     reads = FormulaReads(store, recognizer)
 
     @app.middleware("http")
@@ -165,6 +176,71 @@ def create_app(
     @app.get("/api/health", summary="Is the server up")
     def health() -> dict:
         return {"ok": True}
+
+    def provider_or_404(provider: str) -> str:
+        if provider not in PROVIDERS:
+            raise HTTPException(404, "no such provider")
+        return provider
+
+    async def json_body(request: Request) -> object:
+        try:
+            return await request.json()
+        except ValueError as e:
+            raise HTTPException(400, "body is not JSON") from e
+
+    @app.get("/api/settings/ai", summary="AI provider settings")
+    def get_ai_settings() -> dict:
+        """The providers, the chosen one and model, whether AI is on, and per provider whether
+        a key is stored in the keychain (`has_key`). Keys are never sent back."""
+        return ai.public()
+
+    @app.put("/api/settings/ai", summary="Change the AI provider settings")
+    async def put_ai_settings(request: Request) -> dict:
+        """`{enabled?, provider?, providers?: {id: {model?, base_url?}}}`. Turning AI on
+        (`enabled: true`) is the consent to send page crops and nearby text to the chosen
+        provider for every document; it needs a model, a stored key (unless the endpoint takes
+        none) and, for an OpenAI-compatible endpoint, its address. 422 lists what is missing."""
+        try:
+            return ai.update(await json_body(request))
+        except SettingsError as e:
+            raise HTTPException(422, {"problems": e.problems}) from e
+
+    @app.put("/api/settings/ai/{provider}/key", summary="Store an AI key")
+    async def put_ai_key(request: Request, provider: str) -> dict:
+        """`{key}`: kept in the operating system's keychain, never in a file or a response.
+        503 when this computer has no keychain."""
+        body = await json_body(request)
+        key = body.get("key") if isinstance(body, dict) else None
+        try:
+            return ai.set_key(provider_or_404(provider), key)
+        except SettingsError as e:
+            raise HTTPException(422, {"problems": e.problems}) from e
+        except NoKeychain as e:
+            raise HTTPException(
+                503, "no keychain on this computer to keep the key in"
+            ) from e
+
+    @app.delete("/api/settings/ai/{provider}/key", summary="Remove an AI key")
+    def delete_ai_key(provider: str) -> dict:
+        """Removes the key from the keychain. If that provider was on, AI is turned off."""
+        try:
+            return ai.delete_key(provider_or_404(provider))
+        except NoKeychain as e:
+            raise HTTPException(503, "no keychain on this computer") from e
+
+    @app.post("/api/settings/ai/{provider}/models", summary="Test an AI connection")
+    def ai_models(provider: str) -> dict:
+        """Lists the models the stored key can use, with the saved endpoint address. This checks
+        the key and the address without sending any document or spending tokens. Always 200:
+        `{ok: true, models: [{id, label, images}]}` or `{ok: false, message}`."""
+        key, base_url = ai.connection(provider_or_404(provider))
+        try:
+            models = model_lister(provider, key, base_url)
+        except ProviderError as e:
+            log.info("AI models for %s: %s", provider, e)
+            return {"ok": False, "message": str(e)}
+        log.info("AI models for %s: %d", provider, len(models))
+        return {"ok": True, "models": [m.to_dict() for m in models]}
 
     @app.get("/api/documents", summary="List documents")
     def list_documents() -> list[dict]:

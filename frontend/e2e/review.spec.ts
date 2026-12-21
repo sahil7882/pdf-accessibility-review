@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import type { Artifact, DocumentInfo, Element, ExistingTags, FontReport, Proposal, Reviewed, TableCell } from "../src/types";
+import type { AiProvider, AiSettings, Artifact, DocumentInfo, Element, ExistingTags, FontReport, Proposal, Reviewed, TableCell } from "../src/types";
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
@@ -112,9 +112,80 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
           },
         }),
       });
+    if (path.startsWith("settings/ai")) return aiRoute(path, method, route.request().postDataJSON(), (r) => route.fulfill(r));
     return route.fulfill({ status: 404, json: { detail: "not mocked" } });
   });
   return saved;
+}
+
+/** A fake of the AI settings endpoints: keys are remembered only as "stored", like the server. */
+const KEY = "sk-e2e-not-a-real-key";
+let ai: AiSettings;
+const aiRequests: { path: string; body: unknown }[] = [];
+function freshAi(): AiSettings {
+  const p = (id: AiProvider["id"], name: string, destination: string, over: Partial<AiProvider> = {}): AiProvider => ({
+    id, name, model: "", default_model: "", base_url: "", needs_base_url: false, key_optional: false,
+    has_key: false, destination, leaves_machine: true, unencrypted: false, ...over,
+  });
+  return {
+    enabled: false, enabled_at: null, provider: null, leaves_machine: false,
+    keychain: { available: true, name: "Windows Credential Manager" },
+    providers: [
+      p("anthropic", "Claude (Anthropic)", "Anthropic", { model: "claude-opus-5-5", default_model: "claude-opus-5-5" }),
+      p("openai", "OpenAI", "OpenAI"),
+      p("gemini", "Google Gemini", "Google"),
+      p("openai_compatible", "OpenAI-compatible endpoint", "the endpoint you enter", { needs_base_url: true, key_optional: true }),
+    ],
+  };
+}
+async function aiRoute(
+  path: string,
+  method: string,
+  body: unknown,
+  fulfill: (r: { status?: number; json: unknown }) => Promise<void>,
+) {
+  aiRequests.push({ path: `${method} ${path}`, body });
+  const m = /^settings\/ai\/(\w+)\/(key|models)$/.exec(path);
+  const prov = m ? ai.providers.find((p) => p.id === m[1]) : undefined;
+  if (path === "settings/ai" && method === "GET") return fulfill({ json: ai });
+  if (path === "settings/ai" && method === "PUT") {
+    const b = body as { enabled?: boolean; provider?: AiProvider["id"]; providers?: Record<string, { model?: string; base_url?: string }> };
+    for (const [id, conf] of Object.entries(b.providers ?? {})) {
+      const p = ai.providers.find((x) => x.id === id)!;
+      if (conf.model !== undefined) p.model = conf.model;
+      if (conf.base_url !== undefined) {
+        p.base_url = conf.base_url.replace(/\/+$/, "");
+        p.leaves_machine = !/^https?:\/\/(localhost|127\.)/.test(p.base_url);
+      }
+    }
+    if (b.provider !== undefined) ai.provider = b.provider;
+    if (b.enabled !== undefined) {
+      const p = ai.providers.find((x) => x.id === ai.provider);
+      if (b.enabled && p && !p.has_key && !p.key_optional)
+        return fulfill({ status: 422, json: { detail: { problems: [`save a ${p.name} key before turning AI on`] } } });
+      ai.enabled = b.enabled;
+    }
+    const active = ai.providers.find((x) => x.id === ai.provider);
+    ai.leaves_machine = ai.enabled && !!active?.leaves_machine;
+    ai.enabled_at = ai.enabled ? 1 : null;
+    return fulfill({ json: ai });
+  }
+  if (prov && m![2] === "key" && method === "PUT") {
+    prov.has_key = true;
+    return fulfill({ json: ai });
+  }
+  if (prov && m![2] === "key" && method === "DELETE") {
+    prov.has_key = false;
+    if (ai.provider === prov.id) ai.enabled = ai.leaves_machine = false;
+    return fulfill({ json: ai });
+  }
+  if (prov && m![2] === "models")
+    return fulfill({
+      json: prov.has_key
+        ? { ok: true, models: [{ id: "gpt-vision", label: "gpt-vision", images: true }, { id: "gpt-text", label: "gpt-text", images: false }] }
+        : { ok: false, message: "the key was refused by OpenAI" },
+    });
+  return fulfill({ status: 404, json: { detail: "not mocked" } });
 }
 
 const cspErrors: string[] = [];
@@ -126,6 +197,8 @@ const formulaBoxes: { page: number; bbox: number[] }[] = []; // sent to the mock
 const PIXEL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
 test.beforeEach(() => {
+  ai = freshAi();
+  aiRequests.length = 0;
   cspErrors.length = 0;
   formulaRequests.length = 0;
   existingTags = null;
@@ -1132,4 +1205,73 @@ test("a small table without headers joins the table above it and reads with its 
   expect(joined).toMatchObject({ type: "Table", continues: true, rows: 3 });
   expect(joined.cells![0]).toMatchObject({ row: 0, col_span: 2, text: "Unit 2" });
   expect(saved[0].edits).toEqual(["#3 Table joined to #1, read with its header row (1 line of text between became rows)"]);
+});
+
+test("AI settings: store a key, list models, turn a cloud provider on, and the top bar says so", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/#/settings");
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  const pill = page.locator(".local-pill");
+  await expect(pill).toHaveText("Local only · documents stay on this computer");
+
+  await page.getByRole("radio", { name: "OpenAI", exact: true }).check();
+  // Turning on without a key is refused with the server's reason.
+  // The box follows the server's answer, so click (not check) and then look.
+  await page.getByRole("checkbox", { name: "Use OpenAI for AI suggestions" }).click();
+  await expect(page.getByRole("alert")).toContainText("save a OpenAI key before turning AI on");
+  await expect(page.getByRole("checkbox", { name: "Use OpenAI for AI suggestions" })).not.toBeChecked();
+
+  await page.getByRole("button", { name: "Test connection and list models" }).click();
+  await expect(page.getByText("the key was refused by OpenAI")).toBeVisible();
+
+  await page.getByLabel("API key").fill(KEY);
+  await page.getByRole("button", { name: "Save key" }).click();
+  await expect(page.getByText("Stored in Windows Credential Manager")).toBeVisible();
+  await expect(page.getByLabel("API key")).toHaveCount(0); // the key field is gone, nothing to show
+
+  await page.getByRole("button", { name: "Test connection and list models" }).click();
+  await expect(page.getByText("Connected: 2 models available.")).toBeVisible();
+  await page.getByLabel("Model").fill("gpt-text");
+  await expect(page.getByText("says this model does not read images")).toBeVisible();
+  await page.getByLabel("Model").fill("gpt-vision");
+  await expect(page.getByText("says this model does not read images")).toHaveCount(0);
+
+  const consent = page.getByRole("checkbox", { name: "Use OpenAI for AI suggestions" });
+  await expect(page.getByText(/sent to OpenAI for every document/)).toBeVisible();
+  await consent.click();
+  await expect(consent).toBeChecked();
+  await expect(pill).toHaveText("AI on · page crops can go to OpenAI");
+  await expect(page.getByText("On · OpenAI")).toBeVisible();
+  // The model was saved before AI was turned on, and the key went only to the key endpoint.
+  expect(aiRequests.map((r) => r.path)).toContain("PUT settings/ai/openai/key");
+  const puts = aiRequests.filter((r) => r.path === "PUT settings/ai");
+  expect(puts.at(-2)?.body).toEqual({ providers: { openai: { model: "gpt-vision" } } });
+  expect(puts.at(-1)?.body).toEqual({ enabled: true, provider: "openai" });
+  expect(JSON.stringify(puts)).not.toContain(KEY);
+
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations).toEqual([]);
+
+  // The documents screen no longer claims that nothing leaves the computer.
+  await page.getByRole("link", { name: "Documents" }).click();
+  await expect(page.getByText("Nothing leaves your computer")).toHaveCount(0);
+  await expect(page.getByText(/AI is on: page crops can go to the provider/)).toBeVisible();
+
+  // Removing the key turns AI off again.
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Remove key" }).click();
+  await expect(pill).toHaveText("Local only · documents stay on this computer");
+});
+
+test("AI settings: an OpenAI-compatible endpoint on this computer needs no key and stays local", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/#/settings");
+  await page.getByRole("radio", { name: "OpenAI-compatible endpoint" }).check();
+  await page.getByLabel("Endpoint address").fill("http://localhost:11434/v1/");
+  await page.getByLabel("Model").fill("qwen2.5vl:7b");
+  const consent = page.getByRole("checkbox", { name: "Use OpenAI-compatible endpoint for AI suggestions" });
+  await consent.click();
+  await expect(consent).toBeChecked();
+  await expect(page.locator(".local-pill")).toHaveText("Local only · AI runs on this computer");
+  await expect(page.getByText("Requests go to localhost:11434 on this computer; nothing leaves it.", { exact: true })).toBeVisible();
 });

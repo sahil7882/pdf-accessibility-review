@@ -33,7 +33,7 @@ PDF/UA Remediator: http://127.0.0.1:8765/?token=Xy3...
 - **`--port`** fixes the port. Without it, the server picks a free one, and the printed link says
   which.
 - **Local only.** The server listens on 127.0.0.1 only. Other machines can't reach it, and documents
-  never leave the computer. The other settings (data folder, default language, logs) are in
+  never leave the computer unless you turn on a cloud [AI provider](#ai-providers). The other settings (data folder, default language, logs) are in
   the README's Configuration section.
 
 ## Authentication and the checks every request passes
@@ -101,6 +101,11 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `POST /api/documents/{id}/export` | Start an export in the background | `202`, the document |
 | `GET /api/documents/{id}/export.pdf` | The tagged PDF | PDF |
 | `DELETE /api/documents/{id}` | Delete the document and every file kept for it | `204` |
+| `GET /api/settings/ai` | AI provider settings: providers, chosen provider and model, on or off, and whether a key is stored (never the key) | settings |
+| `PUT /api/settings/ai` | Change them: `{"enabled", "provider", "providers": {id: {"model", "base_url"}}}`, any subset | settings; `422` lists what's missing |
+| `PUT /api/settings/ai/{provider}/key` | Store a key in the operating system's keychain: `{"key": "..."}` | settings; `503` without a keychain |
+| `DELETE /api/settings/ai/{provider}/key` | Remove that key (turns AI off if that provider was on) | settings |
+| `POST /api/settings/ai/{provider}/models` | Test the connection: the models the stored key can use | `{"ok": true, "models": [{"id", "label", "images"}]}` or `{"ok": false, "message"}` |
 | `GET /api/openapi.json` | This API as OpenAPI 3 | JSON |
 
 ### A document
@@ -204,6 +209,24 @@ references, so `repair` can still recover what they meant.
 from. In the `tags` proposal, text the original's tags leave out is added from the layout model's
 proposal, with a review flag `not-in-original-tags` to decide on.
 
+### AI providers
+
+The server can use an AI provider you set up: `anthropic` (Claude), `openai`, `gemini`, or
+`openai_compatible`, which is any server with the OpenAI API shape, such as Ollama, LM Studio,
+llama.cpp, vLLM or a hosted gateway, at the `base_url` you give (usually ending in `/v1`).
+
+- Nothing is sent to a provider until it is chosen and `enabled` is `true`. Turning it on is
+  the consent to send page crops and nearby text to that provider for every document. The
+  settings answer `leaves_machine: true` unless the provider is an OpenAI-compatible endpoint on
+  this computer (`localhost`).
+- Keys go to the operating system's keychain (Windows Credential Manager, macOS Keychain, Secret
+  Service on Linux). The answers only say `has_key`. `unencrypted: true` warns that a key would go
+  over plain `http` to another machine.
+- `POST …/models` lists models with the stored key: it checks the key and the address without
+  sending any document or spending tokens. `images` is `true` or `false` when the provider says
+  whether a model reads images, and `null` when it doesn't say.
+- Settings are kept in `settings.json` in the data folder, which holds no secrets.
+
 ### Boxes and pages
 
 Boxes are `[x0, y0, x1, y1]` in PDF points, with the origin at the bottom-left of the page as it
@@ -218,11 +241,11 @@ Errors answer with a status code and `{"detail": "..."}`:
 |---|---|
 | `400` | The body is not JSON |
 | `401` / `403` / `421` | Token, origin or host check failed (see above) |
-| `404` | No such document |
+| `404` | No such document or provider |
 | `409` | Not possible in this state: the document isn't `ready` yet, an export is running, nothing exported yet, or deleting while busy |
 | `413` / `415` | The upload is larger than 200 MB, or not a PDF |
 | `422` | The input is wrong. A refused save answers `{"detail": {"problems": ["element #3: page 9 is not in 1..2", ...]}}` |
-| `503` | Formula recognition could not run (for example, the model download failed) |
+| `503` | Formula recognition could not run (for example, the model download failed), or there is no keychain to keep an AI key in |
 
 ## Example: a full round trip in Python
 

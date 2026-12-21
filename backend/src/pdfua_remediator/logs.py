@@ -6,7 +6,7 @@ file per process, so two processes never rotate the same file). Each rotates at 
 
 What is logged: start-up, each document's stages with timings and counts, export results (rule
 ids, counts), formula suggestion timings, and full tracebacks for failures. What is never logged:
-file names, page text, alt text, LaTeX or the access token. Documents are named by their id.
+file names, page text, alt text, LaTeX, the access token or AI keys. Documents are named by their id.
 Request logging stays off because the launch link carries the token; as a second guard, every
 handler replaces the token wherever it appears.
 """
@@ -25,7 +25,8 @@ BACKUPS = 3
 # Chatty libraries: only their warnings and errors. Some log file paths or page content at INFO.
 QUIET = ("docling", "docling_core", "docling_ibm_models", "transformers", "huggingface_hub",
          "httpx", "httpx2", "urllib3", "pikepdf", "PIL", "torch", "rapidocr", "uvicorn", "multipart",
-         "python_multipart", "filelock")  # fmt: skip
+         "python_multipart", "filelock", "anthropic", "openai", "google_genai",
+         "keyring")  # fmt: skip
 
 
 class Redact(logging.Filter):
@@ -49,6 +50,14 @@ class Redact(logging.Filter):
         if record.exc_text:
             record.exc_text = exc
         return True
+
+
+def add_secret(secret: str) -> None:
+    """Also replace this text (an AI key just saved) in everything logged from now on."""
+    for h in logging.getLogger().handlers:
+        for f in h.filters:
+            if isinstance(f, Redact) and secret and secret not in f.secrets:
+                f.secrets.append(secret)
 
 
 def log_dir(data_dir: Path) -> Path:
