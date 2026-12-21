@@ -47,6 +47,37 @@ def test_a_second_paragraph_lined_up_with_the_first_joins_the_same_item():
     assert els[1].get("in_item") and els[2].get("in_item")
 
 
+def test_a_line_indented_under_the_block_before_it_joins_the_same_item():
+    # A vote line under a motion, under an agenda item; the list goes on after it.
+    els = [
+        L(1, [("D.1. Travel request", (72, 667, 535, 678))]),
+        P(1, (108, 507, 538, 661), "I move that we approve the request."),
+        P(1, (134, 488, 271, 498), "Megan Van Wagenen: Aye"),
+        L(1, [("D.2. School name", (72, 450, 389, 461))]),
+    ]
+    propose_in_item(els)
+    assert els[1].get("in_item") and els[2].get("in_item")
+    assert els[3]["continues"] is True
+
+
+@pytest.mark.parametrize(
+    "bbox, why",
+    [
+        ((80, 480, 300, 500), "left of the item's text: not under the item"),
+        ((300, 480, 500, 500), "far right of the block before it: another column"),
+        ((134, 300, 300, 320), "too far below the block before it"),
+    ],
+)
+def test_a_line_after_a_block_not_under_the_item_is_left_alone(bbox, why):
+    els = [
+        L(1, [("D.1. Travel request", (72, 667, 535, 678))]),
+        P(1, (108, 507, 538, 661)),
+        P(1, bbox),
+    ]
+    propose_in_item(els)
+    assert els[1].get("in_item") and "in_item" not in els[2], why
+
+
 @pytest.mark.parametrize(
     "bbox, why",
     [

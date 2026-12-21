@@ -21,7 +21,6 @@ import pikepdf
 
 from pdfua_remediator.continuations import pair_parts
 from pdfua_remediator.lists import (
-    INDENT_TOL,
     MIN_STEP,
     infer_levels,
     ladder_of,
@@ -94,8 +93,15 @@ def propose_in_item(elements: list[dict]) -> None:
                     <= x
                     <= last[0] + MAX_BLOCK_INDENT
                 )
-            else:  # after another block in the same item: lined up with it
-                under = abs(x - prev["bbox"][0]) <= INDENT_TOL
+            else:
+                # After another block in the same item: still under the item, and lined up
+                # with that block or indented from it (a vote line under a motion), but not
+                # so far right that it is another column.
+                under = (
+                    max(lst["bbox"][0], last[0]) + MIN_STEP
+                    <= x
+                    <= prev["bbox"][0] + MAX_BLOCK_INDENT
+                )
             if under and _gap_ok(prev["bbox"] if prev is not lst else last, e["bbox"]):
                 if e["type"] == "P" and not (e.get("text") or "").strip():
                     continue
