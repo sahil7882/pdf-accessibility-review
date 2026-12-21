@@ -1,9 +1,11 @@
 import { AlertCircle, AlertTriangle, ArrowRight, CheckCircle2, Download, FileOutput, ListChecks, Loader2, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { api } from "../api";
+import { usePanels } from "../panels";
 import { openDecisions } from "../review";
 import { useReview } from "../store";
 import type { DocumentInfo } from "../types";
+import { CollapsibleCard } from "./CollapsibleCard";
 
 interface Props {
   doc: DocumentInfo;
@@ -36,6 +38,10 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
   // Exporting with open decisions asks first (ReviewScreen holds the state, so the top-bar
   // button asks too): a figure without alt text exports, but a screen reader user gets nothing.
   const reviewFirst = useRef<HTMLButtonElement>(null);
+  const unfold = usePanels((s) => s.open);
+  useEffect(() => {
+    if (confirming) unfold("export"); // the question is asked in this card
+  }, [confirming, unfold]);
   useEffect(() => {
     if (confirming) {
       reviewFirst.current?.scrollIntoView({ block: "nearest" });
@@ -45,9 +51,11 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
   useEffect(() => {
     if (open.total === 0) setConfirming(false);
   }, [open.total, setConfirming]);
-  const jumpToFirst = () => {
+  const jumpToFirst = async () => {
     setConfirming(false);
     if (open.tags) {
+      unfold("tags");
+      await new Promise(requestAnimationFrame); // let the card unfold before focusing in it
       const choice = document.querySelector<HTMLInputElement>('input[name="tags-choice"]');
       choice?.scrollIntoView({ block: "nearest" });
       return choice?.focus();
@@ -62,274 +70,269 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
   const r = doc.export_result;
   const failed = Object.entries(r?.ua1_failed ?? {});
   return (
-    <section className="card" aria-labelledby="export-heading">
-      <div className="card-body stack-sm">
-        <h2 id="export-heading" className="mono-title">
-          Export and checks
-        </h2>
-        <div className={`checklist ${open.total ? "open" : "clear"}`}>
-          <p className="checklist-title">
-            <ListChecks size={15} aria-hidden="true" />
-            {open.total ? `Before export: ${open.total} decision${open.total === 1 ? "" : "s"} open` : "No open decisions"}
-          </p>
-          {open.total ? (
-            <>
-              <ul className="checklist-items">
-                {open.lines.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-              <button type="button" className="btn btn-light btn-sm" onClick={jumpToFirst}>
-                {open.tags
-                  ? "Go to the existing tags"
-                  : open.first !== null
-                    ? "Go to the first"
-                    : open.language
-                      ? "Go to the language"
-                      : "Go to headers and footers"}{" "}
-                <ArrowRight size={13} aria-hidden="true" />
-              </button>
-            </>
-          ) : keep ? (
-            <p className="small">The original's own tags are exported as they are; check them in a screen reader.</p>
-          ) : (
-            <p className="small">Still check the reading order and heading levels yourself.</p>
-          )}
-          {!keep && (
-            <p className="small checked-line">
-              Elements checked by you: <strong>{checked}</strong> of {total}
-            </p>
-          )}
-        </div>
-        {confirming ? (
-          <div className="confirm-export" role="group" aria-labelledby="confirm-export-text">
-            <p id="confirm-export-text" className="small strong">
-              {open.total} decision{open.total === 1 ? " is" : "s are"} still open. Export anyway?
-            </p>
-            <div className="button-row">
-              <button ref={reviewFirst} type="button" className="btn btn-dark btn-sm" onClick={jumpToFirst}>
-                Review first
-              </button>
-              <button
-                type="button"
-                className="btn btn-light btn-sm"
-                onClick={() => {
-                  setConfirming(false);
-                  onExport();
-                }}
-              >
-                Export anyway
-              </button>
-            </div>
-          </div>
-        ) : (
-        <button
-          type="button"
-          className="btn btn-dark btn-block"
-          onClick={() => (open.total ? setConfirming(true) : onExport())}
-          disabled={exporting}
-        >
-          {exporting ? (
-            <Loader2 size={14} className="spin" aria-hidden="true" />
-          ) : (
-            <FileOutput size={14} aria-hidden="true" />
-          )}
-          {exporting ? "Exporting and checking…" : keep ? "Export with the existing tags" : "Export tagged PDF"}
-        </button>
-        )}
-
-        <div role="status" className="export-status">
-          {exporting && (
-            <div className="result-box neutral">
-              <p className="mono-small strong">Writing tags and running veraPDF (PDF/UA-1)…</p>
-              <div className="progress" aria-hidden="true">
-                <span />
-              </div>
-            </div>
-          )}
-          {startError && (
-            <p className="alert alert-error">
-              <AlertCircle size={16} aria-hidden="true" /> Export could not start: {startError}
-            </p>
-          )}
-        </div>
-
-        {doc.export_status === "export_failed" && (
-          <div className="result-box bad">
-            <p className="result-title">
-              <AlertCircle size={16} aria-hidden="true" /> Export failed
-            </p>
-            <p className="mono-small">{r?.error ?? "unknown error"}</p>
-            <button type="button" className="btn btn-danger btn-sm" onClick={onExport}>
-              <RotateCcw size={14} aria-hidden="true" /> Retry export
+    <CollapsibleCard id="export" title="Export and checks">
+      <div className={`checklist ${open.total ? "open" : "clear"}`}>
+        <p className="checklist-title">
+          <ListChecks size={15} aria-hidden="true" />
+          {open.total ? `Before export: ${open.total} decision${open.total === 1 ? "" : "s"} open` : "No open decisions"}
+        </p>
+        {open.total ? (
+          <>
+            <ul className="checklist-items">
+              {open.lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <button type="button" className="btn btn-light btn-sm" onClick={() => void jumpToFirst()}>
+              {open.tags
+                ? "Go to the existing tags"
+                : open.first !== null
+                  ? "Go to the first"
+                  : open.language
+                    ? "Go to the language"
+                    : "Go to headers and footers"}{" "}
+              <ArrowRight size={13} aria-hidden="true" />
             </button>
-          </div>
+          </>
+        ) : keep ? (
+          <p className="small">The original's own tags are exported as they are; check them in a screen reader.</p>
+        ) : (
+          <p className="small">Still check the reading order and heading levels yourself.</p>
         )}
-
-        {doc.export_status === "exported" && r && (
-          <div className={`result-box ${r.machine_checks_passed ? "good" : "bad"}`}>
-            {r.machine_checks_passed ? (
-              <p className="result-title">
-                <CheckCircle2 size={16} aria-hidden="true" /> Machine checks passed (veraPDF, PDF/UA-1)
-              </p>
-            ) : (
-              <>
-                <p className="result-title">
-                  <AlertTriangle size={16} aria-hidden="true" /> Machine checks found {failed.length} failed rule
-                  {failed.length === 1 ? "" : "s"} (veraPDF, PDF/UA-1)
-                </p>
-                <ul className="rule-list">
-                  {failed.map(([rule, text]) => (
-                    <li key={rule}>
-                      <code>{rule}</code> <span>{text}</span>
-                      {fontRules.includes(rule) && (
-                        <span className="rule-note"> A font problem in the original: see Fonts.</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {!!r.fidelity_problems?.length && (
-              <>
-                <p className="strong">The page content changed. This is a bug; please report it:</p>
-                <ul className="rule-list">
-                  {r.fidelity_problems.map((p) => (
-                    <li key={p}>{p}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {!!r.writer_warnings?.length && (
-              <details>
-                <summary>Writer warnings ({r.writer_warnings.length})</summary>
-                <ul className="rule-list">
-                  {r.writer_warnings.map((w, i) => (
-                    <li key={i}>{w}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
-            {!!r.merged?.length && <p className="small">Merged across pages: {r.merged.join("; ")}</p>}
-            {!!r.blocks_in_items?.length && (
-              <p className="small">
-                {r.blocks_in_items.length} paragraph{r.blocks_in_items.length === 1 ? " or table" : "s or tables"} read
-                inside the list item before {r.blocks_in_items.length === 1 ? "it" : "them"}.
-              </p>
-            )}
-            {!!r.blocks_in_items_skipped?.length && (
-              <p className="small">Left after the list: {r.blocks_in_items_skipped.join("; ")}</p>
-            )}
-            {!!r.lists_nested?.length && (
-              <p className="small">
-                {r.lists_nested.length} list{r.lists_nested.length === 1 ? "" : "s"} tagged with nested lists, from the
-                item levels.
-              </p>
-            )}
-            {!!r.lists_nested_skipped?.length && (
-              <p className="small">Left flat: {r.lists_nested_skipped.join("; ")}</p>
-            )}
-            {!!r.headers_linked?.length && (
-              <p className="small">
-                {r.headers_linked.length} complex table{r.headers_linked.length === 1 ? "" : "s"}: each cell is linked to
-                all of its header cells, so a screen reader can name them.
-              </p>
-            )}
-            {Boolean(r.actualtext_restored) && (
-              <p className="small">
-                Kept {r.actualtext_restored} replacement text{r.actualtext_restored === 1 ? "" : "s"} (ActualText) of
-                the original.
-              </p>
-            )}
-            {Boolean(r.characters_mapped) && (
-              <p className="small">
-                {r.characters_mapped} character{r.characters_mapped === 1 ? "" : "s"} with no Unicode meaning now
-                read{r.characters_mapped === 1 ? "s" : ""} as the text you gave.
-              </p>
-            )}
-            {Boolean(r.header_texts_written) && (
-              <p className="small">
-                {r.header_texts_written} empty header cell{r.header_texts_written === 1 ? "" : "s"} now read
-                {r.header_texts_written === 1 ? "s" : ""} as the header you gave.
-              </p>
-            )}
-            {!!(r.characters_skipped?.length || r.actualtext_skipped?.length || r.header_texts_skipped?.length) && (
-              <details className="small">
-                <summary>
-                  Texts not written (
-                  {(r.characters_skipped?.length ?? 0) +
-                    (r.actualtext_skipped?.length ?? 0) +
-                    (r.header_texts_skipped?.length ?? 0)}
-                  )
-                </summary>
-                <ul className="rule-list">
-                  {[...(r.characters_skipped ?? []), ...(r.actualtext_skipped ?? []), ...(r.header_texts_skipped ?? [])].map((w, i) => (
-                    <li key={i}>{w}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
-            {r.review && (
-              <div className="attestation">
-                <p className="small strong">
-                  At export you had checked {r.review.checked} of {r.review.elements} element
-                  {r.review.elements === 1 ? "" : "s"}.
-                </p>
-                {(r.review.figures_without_alt > 0 ||
-                  r.review.tables_without_headers > 0 ||
-                  Boolean(r.review.empty_header_cells) ||
-                  Boolean(r.review.formulas_model_unchecked) ||
-                  Boolean(r.review.formulas_left_out)) && (
-                  <ul className="rule-list">
-                    {r.review.figures_without_alt > 0 && (
-                      <li>
-                        {r.review.figures_without_alt} figure{r.review.figures_without_alt === 1 ? "" : "s"} went out
-                        without alt text.
-                      </li>
-                    )}
-                    {r.review.tables_without_headers > 0 && (
-                      <li>
-                        {r.review.tables_without_headers} table{r.review.tables_without_headers === 1 ? "" : "s"} went
-                        out without header cells.
-                      </li>
-                    )}
-                    {Boolean(r.review.empty_header_cells) && (
-                      <li>
-                        {r.review.empty_header_cells} header cell{r.review.empty_header_cells === 1 ? "" : "s"} went out
-                        empty, read as blank.
-                      </li>
-                    )}
-                    {Boolean(r.review.formulas_model_unchecked) && (
-                      <li>
-                        {r.review.formulas_model_unchecked} formula{r.review.formulas_model_unchecked === 1 ? "" : "s"}{" "}
-                        went out with alt text read by the model that nobody checked.
-                      </li>
-                    )}
-                    {Boolean(r.review.formulas_left_out) && (
-                      <li>
-                        {r.review.formulas_left_out} unreadable formula{r.review.formulas_left_out === 1 ? " was" : "s were"}{" "}
-                        left out as decoration.
-                      </li>
-                    )}
-                  </ul>
-                )}
-                {r.attestation_embedded && (
-                  <p className="small muted">This record is also written into the PDF's metadata (XMP).</p>
-                )}
-                {Boolean(r.xmp_schemas_described?.length) && (
-                  <p className="small muted">
-                    The file claims PDF/A, so the new metadata is described the way PDF/A requires.
-                  </p>
-                )}
-              </div>
-            )}
-            <p className="small">{REMINDER}</p>
-            <a className="btn btn-light btn-block" href={api.exportUrl(doc.id)} download>
-              <Download size={14} aria-hidden="true" /> Download tagged PDF
-            </a>
-          </div>
+        {!keep && (
+          <p className="small checked-line">
+            Elements checked by you: <strong>{checked}</strong> of {total}
+          </p>
         )}
       </div>
-    </section>
+      {confirming ? (
+        <div className="confirm-export" role="group" aria-labelledby="confirm-export-text">
+          <p id="confirm-export-text" className="small strong">
+            {open.total} decision{open.total === 1 ? " is" : "s are"} still open. Export anyway?
+          </p>
+          <div className="button-row">
+            <button ref={reviewFirst} type="button" className="btn btn-dark btn-sm" onClick={() => void jumpToFirst()}>
+              Review first
+            </button>
+            <button
+              type="button"
+              className="btn btn-light btn-sm"
+              onClick={() => {
+                setConfirming(false);
+                onExport();
+              }}
+            >
+              Export anyway
+            </button>
+          </div>
+        </div>
+      ) : (
+      <button
+        type="button"
+        className="btn btn-dark btn-block"
+        onClick={() => (open.total ? setConfirming(true) : onExport())}
+        disabled={exporting}
+      >
+        {exporting ? (
+          <Loader2 size={14} className="spin" aria-hidden="true" />
+        ) : (
+          <FileOutput size={14} aria-hidden="true" />
+        )}
+        {exporting ? "Exporting and checking…" : keep ? "Export with the existing tags" : "Export tagged PDF"}
+      </button>
+      )}
+
+      <div role="status" className="export-status">
+        {exporting && (
+          <div className="result-box neutral">
+            <p className="mono-small strong">Writing tags and running veraPDF (PDF/UA-1)…</p>
+            <div className="progress" aria-hidden="true">
+              <span />
+            </div>
+          </div>
+        )}
+        {startError && (
+          <p className="alert alert-error">
+            <AlertCircle size={16} aria-hidden="true" /> Export could not start: {startError}
+          </p>
+        )}
+      </div>
+
+      {doc.export_status === "export_failed" && (
+        <div className="result-box bad">
+          <p className="result-title">
+            <AlertCircle size={16} aria-hidden="true" /> Export failed
+          </p>
+          <p className="mono-small">{r?.error ?? "unknown error"}</p>
+          <button type="button" className="btn btn-danger btn-sm" onClick={onExport}>
+            <RotateCcw size={14} aria-hidden="true" /> Retry export
+          </button>
+        </div>
+      )}
+
+      {doc.export_status === "exported" && r && (
+        <div className={`result-box ${r.machine_checks_passed ? "good" : "bad"}`}>
+          {r.machine_checks_passed ? (
+            <p className="result-title">
+              <CheckCircle2 size={16} aria-hidden="true" /> Machine checks passed (veraPDF, PDF/UA-1)
+            </p>
+          ) : (
+            <>
+              <p className="result-title">
+                <AlertTriangle size={16} aria-hidden="true" /> Machine checks found {failed.length} failed rule
+                {failed.length === 1 ? "" : "s"} (veraPDF, PDF/UA-1)
+              </p>
+              <ul className="rule-list">
+                {failed.map(([rule, text]) => (
+                  <li key={rule}>
+                    <code>{rule}</code> <span>{text}</span>
+                    {fontRules.includes(rule) && (
+                      <span className="rule-note"> A font problem in the original: see Fonts.</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {!!r.fidelity_problems?.length && (
+            <>
+              <p className="strong">The page content changed. This is a bug; please report it:</p>
+              <ul className="rule-list">
+                {r.fidelity_problems.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {!!r.writer_warnings?.length && (
+            <details>
+              <summary>Writer warnings ({r.writer_warnings.length})</summary>
+              <ul className="rule-list">
+                {r.writer_warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {!!r.merged?.length && <p className="small">Merged across pages: {r.merged.join("; ")}</p>}
+          {!!r.blocks_in_items?.length && (
+            <p className="small">
+              {r.blocks_in_items.length} paragraph{r.blocks_in_items.length === 1 ? " or table" : "s or tables"} read
+              inside the list item before {r.blocks_in_items.length === 1 ? "it" : "them"}.
+            </p>
+          )}
+          {!!r.blocks_in_items_skipped?.length && (
+            <p className="small">Left after the list: {r.blocks_in_items_skipped.join("; ")}</p>
+          )}
+          {!!r.lists_nested?.length && (
+            <p className="small">
+              {r.lists_nested.length} list{r.lists_nested.length === 1 ? "" : "s"} tagged with nested lists, from the
+              item levels.
+            </p>
+          )}
+          {!!r.lists_nested_skipped?.length && (
+            <p className="small">Left flat: {r.lists_nested_skipped.join("; ")}</p>
+          )}
+          {!!r.headers_linked?.length && (
+            <p className="small">
+              {r.headers_linked.length} complex table{r.headers_linked.length === 1 ? "" : "s"}: each cell is linked to
+              all of its header cells, so a screen reader can name them.
+            </p>
+          )}
+          {Boolean(r.actualtext_restored) && (
+            <p className="small">
+              Kept {r.actualtext_restored} replacement text{r.actualtext_restored === 1 ? "" : "s"} (ActualText) of
+              the original.
+            </p>
+          )}
+          {Boolean(r.characters_mapped) && (
+            <p className="small">
+              {r.characters_mapped} character{r.characters_mapped === 1 ? "" : "s"} with no Unicode meaning now
+              read{r.characters_mapped === 1 ? "s" : ""} as the text you gave.
+            </p>
+          )}
+          {Boolean(r.header_texts_written) && (
+            <p className="small">
+              {r.header_texts_written} empty header cell{r.header_texts_written === 1 ? "" : "s"} now read
+              {r.header_texts_written === 1 ? "s" : ""} as the header you gave.
+            </p>
+          )}
+          {!!(r.characters_skipped?.length || r.actualtext_skipped?.length || r.header_texts_skipped?.length) && (
+            <details className="small">
+              <summary>
+                Texts not written (
+                {(r.characters_skipped?.length ?? 0) +
+                  (r.actualtext_skipped?.length ?? 0) +
+                  (r.header_texts_skipped?.length ?? 0)}
+                )
+              </summary>
+              <ul className="rule-list">
+                {[...(r.characters_skipped ?? []), ...(r.actualtext_skipped ?? []), ...(r.header_texts_skipped ?? [])].map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {r.review && (
+            <div className="attestation">
+              <p className="small strong">
+                At export you had checked {r.review.checked} of {r.review.elements} element
+                {r.review.elements === 1 ? "" : "s"}.
+              </p>
+              {(r.review.figures_without_alt > 0 ||
+                r.review.tables_without_headers > 0 ||
+                Boolean(r.review.empty_header_cells) ||
+                Boolean(r.review.formulas_model_unchecked) ||
+                Boolean(r.review.formulas_left_out)) && (
+                <ul className="rule-list">
+                  {r.review.figures_without_alt > 0 && (
+                    <li>
+                      {r.review.figures_without_alt} figure{r.review.figures_without_alt === 1 ? "" : "s"} went out
+                      without alt text.
+                    </li>
+                  )}
+                  {r.review.tables_without_headers > 0 && (
+                    <li>
+                      {r.review.tables_without_headers} table{r.review.tables_without_headers === 1 ? "" : "s"} went
+                      out without header cells.
+                    </li>
+                  )}
+                  {Boolean(r.review.empty_header_cells) && (
+                    <li>
+                      {r.review.empty_header_cells} header cell{r.review.empty_header_cells === 1 ? "" : "s"} went out
+                      empty, read as blank.
+                    </li>
+                  )}
+                  {Boolean(r.review.formulas_model_unchecked) && (
+                    <li>
+                      {r.review.formulas_model_unchecked} formula{r.review.formulas_model_unchecked === 1 ? "" : "s"}{" "}
+                      went out with alt text read by the model that nobody checked.
+                    </li>
+                  )}
+                  {Boolean(r.review.formulas_left_out) && (
+                    <li>
+                      {r.review.formulas_left_out} unreadable formula{r.review.formulas_left_out === 1 ? " was" : "s were"}{" "}
+                      left out as decoration.
+                    </li>
+                  )}
+                </ul>
+              )}
+              {r.attestation_embedded && (
+                <p className="small muted">This record is also written into the PDF's metadata (XMP).</p>
+              )}
+              {Boolean(r.xmp_schemas_described?.length) && (
+                <p className="small muted">
+                  The file claims PDF/A, so the new metadata is described the way PDF/A requires.
+                </p>
+              )}
+            </div>
+          )}
+          <p className="small">{REMINDER}</p>
+          <a className="btn btn-light btn-block" href={api.exportUrl(doc.id)} download>
+            <Download size={14} aria-hidden="true" /> Download tagged PDF
+          </a>
+        </div>
+      )}
+    </CollapsibleCard>
   );
 }

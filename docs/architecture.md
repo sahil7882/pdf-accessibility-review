@@ -512,6 +512,13 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   (artifacts) is drawn dashed and hidden from assistive technology.
 - **Reading order:** a dnd-kit sortable list is the authoritative order; mouse drag or Space, arrow
   keys, Space. Moves are announced.
+- **Right-hand cards:** each card (proposals out of date, existing tags, unreadable formulas,
+  inspector, export, fonts, headers and footers) folds away from its heading, a button with
+  `aria-expanded`. Which of the first five are folded is kept in the browser's `localStorage`
+  (`src/panels.ts`). A card unfolds when the app takes the reviewer into it: selecting an
+  element opens the inspector, and asking to export with decisions open opens the export card
+  and the card the "go to" link points at. Fonts opens when there are font problems, and headers
+  and footers start open, as before.
 - **Edits:** every change is a named command in a Zustand store (`src/store.ts`) recorded as Immer
   patches (undo/redo) and as a line in the contract's `edits` log. Edits cover retag H/P/Figure and
   heading level (a P or H made a Figure gets empty alt text to fill in; a Figure made text takes

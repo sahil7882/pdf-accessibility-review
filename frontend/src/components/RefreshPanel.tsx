@@ -4,6 +4,7 @@ import { ApiError, api } from "../api";
 import { useReview } from "../store";
 import { toast } from "../toasts";
 import type { RefreshCheck } from "../types";
+import { CollapsibleCard } from "./CollapsibleCard";
 
 /** For a document processed by an older version whose proposals a refresh would change (for
  * example formulas that came without text): say what would change and offer to rebuild the
@@ -52,54 +53,49 @@ export function RefreshPanel({ docId }: { docId: string }) {
   }
 
   return (
-    <section className="card" aria-labelledby="refresh-heading">
-      <div className="card-body stack-sm">
-        <h2 id="refresh-heading" className="mono-title">
-          Proposals out of date
-        </h2>
-        <p className="small">
-          This document was processed by an older version of the tool. Refreshing rebuilds the proposals from the
-          layout found then, in a few seconds:
+    <CollapsibleCard id="refresh" title="Proposals out of date">
+      <p className="small">
+        This document was processed by an older version of the tool. Refreshing rebuilds the proposals from the
+        layout found then, in a few seconds:
+      </p>
+      <ul className="small">
+        {found.reasons.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      {changes && (
+        <p className="notice small" role="note">
+          Refreshing replaces your review
+          {found.edits > 0 ? ` (${found.edits} saved change${found.edits === 1 ? "" : "s"})` : ""}
+          {dirty ? ", and the changes you haven't saved" : ""}. The title and language are kept.
         </p>
-        <ul className="small">
-          {found.reasons.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ul>
-        {changes && (
-          <p className="notice small" role="note">
-            Refreshing replaces your review
-            {found.edits > 0 ? ` (${found.edits} saved change${found.edits === 1 ? "" : "s"})` : ""}
-            {dirty ? ", and the changes you haven't saved" : ""}. The title and language are kept.
-          </p>
-        )}
-        {!confirming ? (
-          <button
-            type="button"
-            className="btn btn-dark btn-sm"
-            disabled={busy}
-            onClick={() => (changes ? setConfirming(true) : void run())}
-          >
-            {busy ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}
-            Refresh the proposals
+      )}
+      {!confirming ? (
+        <button
+          type="button"
+          className="btn btn-dark btn-sm"
+          disabled={busy}
+          onClick={() => (changes ? setConfirming(true) : void run())}
+        >
+          {busy ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}
+          Refresh the proposals
+        </button>
+      ) : (
+        <div className="btn-row" role="group" aria-label="Replace your review with refreshed proposals?">
+          <button type="button" ref={replace} className="btn btn-danger btn-sm" disabled={busy} onClick={() => void run()}>
+            {busy && <Loader2 size={12} className="spin" aria-hidden="true" />}
+            Replace my review
           </button>
-        ) : (
-          <div className="btn-row" role="group" aria-label="Replace your review with refreshed proposals?">
-            <button type="button" ref={replace} className="btn btn-danger btn-sm" disabled={busy} onClick={() => void run()}>
-              {busy && <Loader2 size={12} className="spin" aria-hidden="true" />}
-              Replace my review
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setConfirming(false)}>
-              Cancel
-            </button>
-          </div>
-        )}
-        {error && (
-          <p className="alert alert-error" role="alert">
-            Could not refresh: {error}
-          </p>
-        )}
-      </div>
-    </section>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {error && (
+        <p className="alert alert-error" role="alert">
+          Could not refresh: {error}
+        </p>
+      )}
+    </CollapsibleCard>
   );
 }

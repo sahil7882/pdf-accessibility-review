@@ -16,6 +16,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText, pageRuns, textIn } from "../pageText";
 import { gridOf, type Axis, type TextFor } from "../tableGrid";
 import { BOXED, describe, useReview } from "../store";
+import { useOpen, usePanels } from "../panels";
 import type { BBox, ListItem, TableCell } from "../types";
 import { toast } from "../toasts";
 
@@ -761,186 +762,201 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
   const [alt, setAltDraft] = useState(e?.alt ?? "");
   useEffect(() => setAltDraft(e?.alt ?? ""), [e?.alt, index]);
 
+  const open = useOpen("inspector");
+  const toggle = usePanels((s) => s.toggle);
+  const unfold = usePanels((s) => s.open);
+  // Selecting an element shows it, even when the inspector was folded away.
+  useEffect(() => {
+    if (index !== null) unfold("inspector");
+  }, [index, unfold]);
+
   const tone = e ? `t-${e.type}${missingAlt(e) ? " missing" : ""}` : "";
   return (
-    <section className={`card inspector ${tone}`} aria-labelledby="inspector-heading">
+    <section className={`card inspector ${tone}${open ? "" : " folded"}`} aria-labelledby="inspector-title">
       <div className="card-head tinted">
         {e && (
           <span className="watermark-word" aria-hidden="true" data-mark={TYPE_NAME[e.type]} />
         )}
-        <h2 id="inspector-heading" className="mono-title">
-          Element inspector
+        <h2 id="inspector-heading" className="inspector-toggle">
+          <button type="button" aria-expanded={open} aria-controls="inspector-body" onClick={() => toggle("inspector")}>
+            <span id="inspector-title" className="mono-title">
+              Element inspector
+            </span>
+            {e && index !== null && (
+              <span className="pill pill-light">
+                #{index + 1} · {tagOf(e)} · p{e.page}
+              </span>
+            )}
+            <ChevronDown size={16} className={open ? "rotate" : ""} aria-hidden="true" />
+          </button>
         </h2>
-        {e && index !== null && (
-          <span className="pill pill-light">
-            #{index + 1} · {tagOf(e)} · p{e.page}
-          </span>
-        )}
       </div>
 
-      {!e || index === null ? (
-        <div className="empty-pane">
-          <Layers size={28} aria-hidden="true" />
-          <p className="strong">No element selected</p>
-          <p className="hint">Select an element on the page or in the reading order.</p>
-        </div>
-      ) : (
-        <div className="card-body stack-sm">
-          <div className="check-row">
-            <button
-              type="button"
-              className={`btn btn-sm ${e.confirmed ? "btn-ok" : "btn-light"}`}
-              aria-pressed={Boolean(e.confirmed)}
-              onClick={() => setChecked([index], !e.confirmed)}
-            >
-              <Check size={14} aria-hidden="true" /> {e.confirmed ? "Checked" : "Mark as checked"}
-            </button>
-            <button type="button" className="btn btn-dark btn-sm" onClick={() => checkAndNext(index)}>
-              Check and go to next <ArrowRight size={13} aria-hidden="true" />
-            </button>
+      <div id="inspector-body" hidden={!open}>
+        {!e || index === null ? (
+          <div className="empty-pane">
+            <Layers size={28} aria-hidden="true" />
+            <p className="strong">No element selected</p>
+            <p className="hint">Select an element on the page or in the reading order.</p>
           </div>
-          <Notes notes={notes[index] ?? []} />
-          <OverlapChoice index={index} />
+        ) : (
+          <div className="card-body stack-sm">
+            <div className="check-row">
+              <button
+                type="button"
+                className={`btn btn-sm ${e.confirmed ? "btn-ok" : "btn-light"}`}
+                aria-pressed={Boolean(e.confirmed)}
+                onClick={() => setChecked([index], !e.confirmed)}
+              >
+                <Check size={14} aria-hidden="true" /> {e.confirmed ? "Checked" : "Mark as checked"}
+              </button>
+              <button type="button" className="btn btn-dark btn-sm" onClick={() => checkAndNext(index)}>
+                Check and go to next <ArrowRight size={13} aria-hidden="true" />
+              </button>
+            </div>
+            <Notes notes={notes[index] ?? []} />
+            <OverlapChoice index={index} />
 
-          {e.type === "H" || e.type === "P" || e.type === "Figure" ? (
-            <div>
-              <p className="field-label" id="tag-label">
-                Tag
-              </p>
-              <div className="tag-grid" role="group" aria-labelledby="tag-label">
-                {LEVELS.map((n) => (
+            {e.type === "H" || e.type === "P" || e.type === "Figure" ? (
+              <div>
+                <p className="field-label" id="tag-label">
+                  Tag
+                </p>
+                <div className="tag-grid" role="group" aria-labelledby="tag-label">
+                  {LEVELS.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={e.type === "H" && (e.level ?? 1) === n}
+                      aria-label={`H${n}, heading level ${n}`}
+                      onClick={() => void retagTo("H", n)}
+                    >
+                      H{n}
+                    </button>
+                  ))}
                   <button
-                    key={n}
                     type="button"
-                    aria-pressed={e.type === "H" && (e.level ?? 1) === n}
-                    aria-label={`H${n}, heading level ${n}`}
-                    onClick={() => void retagTo("H", n)}
+                    aria-pressed={e.type === "P"}
+                    aria-label="P, paragraph"
+                    onClick={() => void retagTo("P")}
                   >
-                    H{n}
+                    P
                   </button>
-                ))}
-                <button
-                  type="button"
-                  aria-pressed={e.type === "P"}
-                  aria-label="P, paragraph"
-                  onClick={() => void retagTo("P")}
-                >
-                  P
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={e.type === "Figure"}
-                  aria-label="Figure, described by alt text"
-                  onClick={() => void retagTo("Figure")}
-                >
-                  Figure
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={e.type === "Figure"}
+                    aria-label="Figure, described by alt text"
+                    onClick={() => void retagTo("Figure")}
+                  >
+                    Figure
+                  </button>
+                </div>
+                {e.type !== "Figure" && (
+                  <p className="hint small">
+                    Figure: for math or a picture made of text that does not read well. You then describe it in alt
+                    text.
+                  </p>
+                )}
               </div>
-              {e.type !== "Figure" && (
-                <p className="hint small">
-                  Figure: for math or a picture made of text that does not read well. You then describe it in alt
-                  text.
-                </p>
-              )}
-            </div>
-          ) : e.type === "L" ? (
-            <p className="hint small">Tag: List. If it is not really a list, turn it into paragraphs below.</p>
-          ) : (
-            <p className="hint small">
-              Tag: {TYPE_NAME[e.type]}. Changing a {TYPE_NAME[e.type].toLowerCase()} into another type is not
-              supported yet.
-            </p>
-          )}
-
-          {e.type === "P" && !e.in_item && <JoinList index={index} />}
-          {(e.type === "P" || e.type === "Table") && <InItem index={index} />}
-
-          {BOXED.has(e.type) && <BoxFields key={index} index={index} pdf={pdf} />}
-
-          {e.type === "L" && (
-            <div className="context-box">
-              <p className="context-title">
-                <ListChecks size={14} aria-hidden="true" /> List: {e.items?.length ?? 0} items
-                {e.continues && " · continues the list before it"}
+            ) : e.type === "L" ? (
+              <p className="hint small">Tag: List. If it is not really a list, turn it into paragraphs below.</p>
+            ) : (
+              <p className="hint small">
+                Tag: {TYPE_NAME[e.type]}. Changing a {TYPE_NAME[e.type].toLowerCase()} into another type is not
+                supported yet.
               </p>
-              <ListContinue index={index} />
-              <ListItems key={index} index={index} />
-            </div>
-          )}
+            )}
 
-          {e.type === "Table" && (
-            <div className="context-box">
-              <p className="context-title">
-                <Table2 size={14} aria-hidden="true" /> Table: {e.rows}×{e.cols},{" "}
-                {e.cells?.filter((c) => c.header).length ?? 0} header cells
-              </p>
-              <TableJoin index={index} />
-              <TableEditor key={index} index={index} pdf={pdf} />
-              {!!e.repeat_header_rows && (
-                <p className="hint small">
-                  {e.repeat_header_rows} repeated header row{e.repeat_header_rows > 1 ? "s" : ""} on this page are
-                  skipped (read once).
+            {e.type === "P" && !e.in_item && <JoinList index={index} />}
+            {(e.type === "P" || e.type === "Table") && <InItem index={index} />}
+
+            {BOXED.has(e.type) && <BoxFields key={index} index={index} pdf={pdf} />}
+
+            {e.type === "L" && (
+              <div className="context-box">
+                <p className="context-title">
+                  <ListChecks size={14} aria-hidden="true" /> List: {e.items?.length ?? 0} items
+                  {e.continues && " · continues the list before it"}
                 </p>
-              )}
-            </div>
-          )}
-
-          {e.type === "Figure" && (
-            <div>
-              <div className="field-label-row">
-                <label htmlFor="alt-text" className="field-label">
-                  <ImageIcon size={14} aria-hidden="true" /> Alternative text
-                </label>
-                <span className={`pill ${alt.trim() ? "pill-ok" : "pill-danger"}`}>
-                  {alt.trim() ? "Added" : "Missing"}
-                </span>
+                <ListContinue index={index} />
+                <ListItems key={index} index={index} />
               </div>
-              <textarea
-                id="alt-text"
-                rows={4}
-                value={alt}
-                aria-describedby="alt-hint"
-                placeholder="What does the figure show, and why does it matter here?"
-                onChange={(ev) => setAltDraft(ev.target.value)}
-                onBlur={() => setAlt(index, alt.trim())}
-              />
-              <p className="hint small" id="alt-hint">
-                Describe what the figure shows and why it matters. Saved when you leave the field.
+            )}
+
+            {e.type === "Table" && (
+              <div className="context-box">
+                <p className="context-title">
+                  <Table2 size={14} aria-hidden="true" /> Table: {e.rows}×{e.cols},{" "}
+                  {e.cells?.filter((c) => c.header).length ?? 0} header cells
+                </p>
+                <TableJoin index={index} />
+                <TableEditor key={index} index={index} pdf={pdf} />
+                {!!e.repeat_header_rows && (
+                  <p className="hint small">
+                    {e.repeat_header_rows} repeated header row{e.repeat_header_rows > 1 ? "s" : ""} on this page are
+                    skipped (read once).
+                  </p>
+                )}
+              </div>
+            )}
+
+            {e.type === "Figure" && (
+              <div>
+                <div className="field-label-row">
+                  <label htmlFor="alt-text" className="field-label">
+                    <ImageIcon size={14} aria-hidden="true" /> Alternative text
+                  </label>
+                  <span className={`pill ${alt.trim() ? "pill-ok" : "pill-danger"}`}>
+                    {alt.trim() ? "Added" : "Missing"}
+                  </span>
+                </div>
+                <textarea
+                  id="alt-text"
+                  rows={4}
+                  value={alt}
+                  aria-describedby="alt-hint"
+                  placeholder="What does the figure show, and why does it matter here?"
+                  onChange={(ev) => setAltDraft(ev.target.value)}
+                  onBlur={() => setAlt(index, alt.trim())}
+                />
+                <p className="hint small" id="alt-hint">
+                  Describe what the figure shows and why it matters. Saved when you leave the field.
+                </p>
+              </div>
+            )}
+
+            {docId && e.type === "Figure" && <AltSuggestPanel key={`alt-${index}`} index={index} docId={docId} />}
+
+            {docId && BOXED.has(e.type) && isFormulaCandidate(e) && (
+              <FormulaPanel key={`formula-${index}`} index={index} docId={docId} />
+            )}
+
+            {e.text && (
+              <div>
+                <p className="field-label">Text on the page</p>
+                <blockquote className="page-text">{e.text}</blockquote>
+              </div>
+            )}
+
+            <div className="remove-row">
+              <button
+                type="button"
+                className="btn btn-outline-danger btn-sm"
+                aria-describedby="remove-hint"
+                onClick={() => {
+                  remove(index);
+                  toast("Removed from the structure. Its content becomes an Artifact.", "info");
+                }}
+              >
+                <Trash2 size={14} aria-hidden="true" /> Remove from structure
+              </button>
+              <p className="hint small" id="remove-hint">
+                Its content becomes an Artifact, which screen readers skip.
               </p>
             </div>
-          )}
-
-          {docId && e.type === "Figure" && <AltSuggestPanel key={`alt-${index}`} index={index} docId={docId} />}
-
-          {docId && BOXED.has(e.type) && isFormulaCandidate(e) && (
-            <FormulaPanel key={`formula-${index}`} index={index} docId={docId} />
-          )}
-
-          {e.text && (
-            <div>
-              <p className="field-label">Text on the page</p>
-              <blockquote className="page-text">{e.text}</blockquote>
-            </div>
-          )}
-
-          <div className="remove-row">
-            <button
-              type="button"
-              className="btn btn-outline-danger btn-sm"
-              aria-describedby="remove-hint"
-              onClick={() => {
-                remove(index);
-                toast("Removed from the structure. Its content becomes an Artifact.", "info");
-              }}
-            >
-              <Trash2 size={14} aria-hidden="true" /> Remove from structure
-            </button>
-            <p className="hint small" id="remove-hint">
-              Its content becomes an Artifact, which screen readers skip.
-            </p>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }
