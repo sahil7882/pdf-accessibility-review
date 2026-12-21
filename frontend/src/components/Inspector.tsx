@@ -1,5 +1,6 @@
 import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, IndentDecrease, IndentIncrease, Layers, ListChecks, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { AltSuggestPanel } from "./AltSuggestPanel";
 import { FormulaPanel, isFormulaCandidate } from "./FormulaPanel";
 import { Pager, pageSlice } from "./Pager";
 import {
@@ -923,6 +924,8 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                 </p>
               </div>
             )}
+
+            {docId && e.type === "Figure" && <AltSuggestPanel key={`alt-${index}`} index={index} docId={docId} />}
 
             {docId && BOXED.has(e.type) && isFormulaCandidate(e) && (
               <FormulaPanel key={`formula-${index}`} index={index} docId={docId} />

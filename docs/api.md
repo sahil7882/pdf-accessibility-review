@@ -95,6 +95,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `GET /api/documents/{id}/existing-tags` | Whether the original was already tagged: share of text in tags, element counts, the programs that made it, the PDF/UA-1 rules it fails | existing-tags report |
 | `GET /api/documents/{id}/proposal/{source}` | The elements and artifacts to review, `source` = `detected` (the layout model) or `tags` (an already-tagged original's own tags), with `notes` on what could not be carried over | `{elements, artifacts, notes}`; 404 when there is none |
 | `POST /api/documents/{id}/formula` | Suggest LaTeX for a box: `{"page": 1, "bbox": [x0, y0, x1, y1], "reader": "local"}`; `reader` `"ai"` asks the AI provider that is on | `{"latex", "model", "image"}`; `409` with `"ai"` when no provider is on, `502` when it can't be used |
+| `POST /api/documents/{id}/alt-text` | Suggest alt text for a figure with the AI provider that is on: `{"page": 1, "bbox": [x0, y0, x1, y1], "context": "Figure 2. …"}` (`context`, optional, at most 2000 characters, is the text next to the figure, usually its caption) | `{"alt", "details", "decorative", "model", "image"}`; `409` when no provider is on, `422` when the model could not describe it, `502` when the provider can't be used |
 | `POST /api/documents/{id}/formulas` | Read many formulas in the background: `{"boxes": [{"page", "bbox"}, …], "reader": "local"}` (at most 20,000; `"ai"` for the AI provider) | `202` with the pass's progress; `409` while one is running, or with `"ai"` when no provider is on |
 | `GET /api/documents/{id}/formulas` | Progress of that pass and its results from position `since` on (`?since=120`) | `{"state", "total", "done", "failed", "model", "reader", "error", "seconds_per_formula", "results"}` |
 | `DELETE /api/documents/{id}/formulas` | Stop the pass after the formula being read; what was read is kept | the progress |
@@ -234,6 +235,10 @@ llama.cpp, vLLM or a hosted gateway, at the `base_url` you give (usually ending 
   sending any document or spending tokens. `images` is `true` or `false` when the provider says
   whether a model reads images, and `null` when it doesn't say.
 - Formula reading uses it when asked: `"reader": "ai"` on `POST …/formula` and `POST …/formulas`.
+- `POST …/alt-text` asks it to describe one figure: the crop of the box and the `context` text
+  are sent, nothing else. `alt` is short; `details` is a chart's or diagram's longer
+  description (`""` otherwise); `decorative: true` means the model thinks the figure conveys
+  nothing. It is a suggestion: nothing is stored until the review is saved with it.
 - Settings are kept in `settings.json` in the data folder, which holds no secrets.
 
 ### Boxes and pages

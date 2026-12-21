@@ -57,7 +57,8 @@ export interface ReviewState {
 
   /** Change H, P or Figure into one another. `text`: what the box covers, for a figure turned into text. */
   retag: (index: number, type: "H" | "P" | "Figure", level?: number, text?: string) => void;
-  setAlt: (index: number, alt: string) => void;
+  /** Figure alt text; `from` names the model whose suggestion the reviewer used. */
+  setAlt: (index: number, alt: string, from?: string) => void;
   /** The formula's LaTeX as the reviewer accepted it ("" removes it). H, P and Figure only. */
   setLatex: (index: number, latex: string) => void;
   move: (from: number, to: number) => void;
@@ -264,10 +265,11 @@ export const useReview = create<ReviewState>()((set, get) => {
       });
     },
 
-    setAlt: (index, alt) => {
+    setAlt: (index, alt, from) => {
       const e = get().reviewed?.elements[index];
       if (!e || e.type !== "Figure" || (e.alt ?? "") === alt) return;
-      command(`${describe(e, index)} alt text ${alt ? "set" : "cleared"}`, (d) => {
+      const what = alt ? (from ? `set from ${from}'s suggestion` : "set") : "cleared";
+      command(`${describe(e, index)} alt text ${what}`, (d) => {
         d.elements[index].alt = alt;
       });
     },

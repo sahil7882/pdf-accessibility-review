@@ -6,6 +6,7 @@ import type {
   AiProviderId,
   AiSettings,
   AiSettingsChange,
+  AltSuggestion,
   BBox,
   DocumentInfo,
   ElementSource,
@@ -72,6 +73,13 @@ export const api = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ page, bbox, reader }),
+    }),
+  /** Alt text for a figure from the AI provider: its crop and `context` (nearby text) are sent. */
+  suggestAltText: (id: string, page: number, bbox: BBox, context: string) =>
+    call<AltSuggestion>(`documents/${id}/alt-text`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page, bbox, context }),
     }),
   /** Read many formulas in the background, locally (about 4 s each) or with the AI provider. */
   readFormulas: (id: string, boxes: { page: number; bbox: BBox }[], reader: FormulaReader = "local") =>

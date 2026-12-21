@@ -21,6 +21,7 @@ Endpoints (all under /api, JSON unless noted):
   GET    /documents/{id}/proposal/{src}   proposed elements: from the layout model or its own tags
   POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox, reader}): local or AI
   POST   /documents/{id}/formulas         read many formulas in the background (local or AI)
+  POST   /documents/{id}/alt-text         suggest alt text for a figure with the AI provider
   GET    /documents/{id}/formulas         that pass: progress and results (?since=n)
   DELETE /documents/{id}/formulas         stop that pass
   GET    /documents/{id}/refresh          are the proposals out of date (made by an older version)
@@ -42,6 +43,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import io
 import json
 import secrets
 import shutil
@@ -67,7 +69,7 @@ from pdfua_remediator import logs
 from pdfua_remediator.ai.providers import PROVIDERS, ProviderError, list_models
 from pdfua_remediator.ai.settings import AiSettings, NoKeychain, SettingsError
 from pdfua_remediator.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
-from pdfua_remediator.formulas import Recognizer, TexTeller, suggest
+from pdfua_remediator.formulas import Recognizer, TexTeller, crop, suggest
 from pdfua_remediator.header_texts import MAX_HEADER_TEXT
 from pdfua_remediator.list_blocks import in_item_problem
 from pdfua_remediator.lists import level_problem
@@ -508,6 +510,100 @@ def create_app(
         return {
             "latex": result.latex,
             "model": result.model,
+            "image": f"data:image/png;base64,{png}",
+        }
+
+    @app.post(
+        "/api/documents/{doc_id}/alt-text",
+        summary="Suggest alt text for a figure",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["page", "bbox"],
+                            "properties": {
+                                "page": {"type": "integer", "minimum": 1},
+                                "bbox": {
+                                    "type": "array",
+                                    "items": {"type": "number"},
+                                    "minItems": 4,
+                                    "maxItems": 4,
+                                    "description": "[x0, y0, x1, y1] in PDF points, "
+                                    "origin bottom-left",
+                                },
+                                "context": {
+                                    "type": "string",
+                                    "maxLength": 2000,
+                                    "description": "text printed next to the figure "
+                                    "(usually its caption), sent with the crop",
+                                },
+                            },
+                        }
+                    }
+                },
+            }
+        },
+    )
+    async def alt_text(request: Request, doc_id: str = DocId) -> dict:
+        """Alt text suggested by the AI provider turned on in settings, for the reviewer to
+        accept, edit or discard. The crop of the box and `context` are sent to the provider,
+        nothing else. `details` is a chart's longer description ("" for other figures);
+        `decorative` is true when the model thinks the figure conveys nothing. 409 when no
+        provider is on, 422 when the model could not describe it, 502 when the provider can't be
+        used (key refused, unknown model, no network).
+        """
+        doc = ready(doc_id)
+        body = await json_body(request)
+        if not isinstance(body, dict):
+            raise HTTPException(422, "body must be an object")
+        page, bbox, context = (
+            body.get("page"),
+            body.get("bbox"),
+            body.get("context", ""),
+        )
+        if not isinstance(page, int) or not 1 <= page <= (doc.pages or 0):
+            raise HTTPException(422, "page is not in the document")
+        if not (
+            isinstance(bbox, list)
+            and len(bbox) == 4
+            and all(isinstance(v, int | float) for v in bbox)
+        ):
+            raise HTTPException(422, "bbox must be [x0, y0, x1, y1]")
+        if not isinstance(context, str) or len(context) > 2000:
+            raise HTTPException(422, "context must be text of at most 2000 characters")
+        reader = ai.reader()
+        if reader is None:
+            raise HTTPException(409, "no AI provider is turned on (Settings)")
+
+        def run():
+            image = crop(store.original(doc_id), page, bbox)
+            return image, reader.describe(image, context)
+
+        began = time.perf_counter()
+        try:
+            image, found = await asyncio.to_thread(run)
+        except ProviderError as e:
+            raise HTTPException(502, str(e)) from e
+        except ValueError as e:  # a bad box, or the model could not describe this one
+            raise HTTPException(422, str(e)) from e
+        log.info(  # never the text: it is document content
+            "%s: alt text suggested on page %d by %s in %.1f s",
+            doc_id,
+            page,
+            reader.name,
+            time.perf_counter() - began,
+        )
+        buf = io.BytesIO()
+        image.save(buf, format="PNG")
+        png = base64.b64encode(buf.getvalue()).decode("ascii")
+        return {
+            "alt": found.alt,
+            "details": found.details,
+            "decorative": found.decorative,
+            "model": reader.name,
             "image": f"data:image/png;base64,{png}",
         }
 
