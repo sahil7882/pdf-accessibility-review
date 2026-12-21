@@ -91,6 +91,10 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
     if (path === `documents/${ID}/proposal/tags` && tagsProposal) return route.fulfill({ json: tagsProposal });
     if (path === `documents/${ID}/proposal/detected`)
       return route.fulfill({ json: { elements: reviewed.elements, artifacts: reviewed.artifacts, notes: [] } });
+    if (path === `documents/${ID}/alt-text` && method === "POST") {
+      altRequests.push(route.request().postDataJSON());
+      return route.fulfill({ json: { ...altAnswer, image: PIXEL } });
+    }
     if (path === `documents/${ID}/formula` && method === "POST") {
       formulaRequests.push(route.request().postDataJSON());
       return route.fulfill({ json: { latex: "E = m c^{3}", model: "TexTeller", image: PIXEL } });
@@ -199,6 +203,15 @@ async function aiRoute(
 
 const cspErrors: string[] = [];
 const formulaRequests: unknown[] = [];
+const altRequests: { page: number; bbox: number[]; context: string }[] = [];
+const CHART_ANSWER = {
+  alt: "Bar chart of enrolment by year, rising from 2019 to 2023.",
+  details: "Five bars, one a year, from about 1,200 in 2019 to about 2,000 in 2023.",
+  decorative: false,
+  model: "claude-opus-5-5 (Anthropic)",
+  image: "",
+};
+let altAnswer = CHART_ANSWER;
 let existingTags: ExistingTags | null = null; // the report for an already-tagged original
 let tagsProposal: Proposal | null = null;
 let refreshState: { outdated: boolean; reasons: string[]; edits: number } | null = null;
@@ -213,6 +226,8 @@ test.beforeEach(() => {
   aiRequests.length = 0;
   cspErrors.length = 0;
   formulaRequests.length = 0;
+  altRequests.length = 0;
+  altAnswer = CHART_ANSWER;
   existingTags = null;
   tagsProposal = null;
   refreshState = null;
@@ -1355,4 +1370,60 @@ test("an old document's proposals are refreshed, and readable formulas can be re
   expect(formulaBoxes.map((b) => b.bbox)).toEqual([[100, 300, 300, 330], [100, 200, 300, 220]]);
   await expect(formulas.getByRole("status")).toHaveText("2 formulas updated. Undo takes them back.");
   await expectNoAxeViolations(page);
+});
+
+test("with an AI provider on, a figure's alt text can be suggested, checked and used", async ({ page }) => {
+  const figure: Element = { type: "Figure", page: 1, bbox: [100, 300, 300, 450], text: "" };
+  const caption: Element = { type: "P", page: 1, bbox: [100, 270, 300, 290], text: "Figure 1. Enrolment by year." };
+  const saved = await mockApi(page, { ...REVIEWED, elements: [...REVIEWED.elements.slice(0, 2), figure, caption] });
+  const claude = ai.providers.find((p) => p.id === "anthropic")!;
+  claude.has_key = true;
+  Object.assign(ai, { enabled: true, provider: "anthropic", leaves_machine: true, enabled_at: 1 });
+  await openReview(page);
+  await page.getByRole("button", { name: /^#3 Figure, reading order 3/ }).first().click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await expect(
+    inspector.getByText(
+      "Sends the crop of this figure and the text just before and after it, and nothing else, to Anthropic (Claude (Anthropic)).",
+    ),
+  ).toBeVisible();
+  await inspector.getByRole("button", { name: "Suggest alt text with claude-opus-5-5" }).click();
+
+  await expect(inspector.getByRole("textbox", { name: "Suggested alt text" })).toHaveValue(CHART_ANSWER.alt);
+  expect(altRequests).toHaveLength(1);
+  expect(altRequests[0]).toMatchObject({ page: 1, bbox: figure.bbox });
+  expect(altRequests[0].context).toContain("Figure 1. Enrolment by year.");
+  await expect(inspector.getByRole("textbox", { name: "Longer description" })).toHaveValue(CHART_ANSWER.details);
+  await expectNoAxeViolations(page);
+
+  await inspector.getByRole("textbox", { name: "Suggested alt text" }).fill("Bar chart: enrolment rose every year.");
+  await inspector.getByRole("button", { name: "Use this alt text" }).click();
+  await expect(inspector.getByRole("textbox", { name: "Alternative text" })).toHaveValue(
+    `Bar chart: enrolment rose every year. ${CHART_ANSWER.details}`,
+  );
+  await expect(inspector.getByRole("button", { name: "Mark as checked" })).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  expect(saved.at(-1)?.edits).toEqual(["#3 Figure alt text set from claude-opus-5-5 (Anthropic)'s suggestion"]);
+  expect(saved.at(-1)?.elements[2].confirmed).toBeFalsy();
+
+  // A figure the model thinks is decorative: nothing to use, the reviewer decides.
+  altAnswer = { ...CHART_ANSWER, alt: "", details: "", decorative: true };
+  await inspector.getByRole("button", { name: "Suggest alt text with claude-opus-5-5" }).click();
+  await expect(inspector.getByText(/thinks this figure is decorative/)).toBeVisible();
+  await expect(inspector.getByRole("button", { name: /alt text with this|Use this alt text/ })).toHaveCount(0);
+  await inspector.getByRole("button", { name: "Discard" }).click();
+  await expect(inspector.getByRole("textbox", { name: "Alternative text" })).toHaveValue(
+    `Bar chart: enrolment rose every year. ${CHART_ANSWER.details}`,
+  );
+});
+
+test("without an AI provider, figures offer no alt text suggestion", async ({ page }) => {
+  const figure: Element = { type: "Figure", page: 1, bbox: [100, 300, 300, 450], text: "" };
+  await mockApi(page, { ...REVIEWED, elements: [...REVIEWED.elements.slice(0, 2), figure] });
+  await openReview(page);
+  await page.getByRole("button", { name: /^#3 Figure, reading order 3/ }).first().click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await expect(inspector.getByRole("textbox", { name: "Alternative text" })).toBeVisible();
+  await expect(inspector.getByRole("button", { name: /Suggest alt text/ })).toHaveCount(0);
 });

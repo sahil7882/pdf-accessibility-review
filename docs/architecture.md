@@ -486,6 +486,17 @@ interactive docs page, since that would load scripts from a CDN).
   time. Results keep box order. A per-image problem (`ImageError`: declined, cut off, no formula,
   rate limit) is that box's `error`. A provider problem (`ProviderError`: key, model, network)
   stops the pass with its reason.
+- **Figure alt text with the AI provider** (`AiReader.describe`, `POST …/alt-text`): one figure
+  at a time, from the inspector. It sends the figure's crop (scaled to at most 1568 px on its
+  longest side) and, as context, the text of the elements just before and after it in reading
+  order on the same page, usually its caption. That text is fenced and labelled as document
+  content, not instructions. Claude runs at effort `medium`. The model answers `ALT:` (short)
+  and `DETAILS:` (a chart's or diagram's data and trends, or `NONE`), or `DECORATIVE`. `NONE` or
+  no alt text is an `ImageError` (422). The longer description can only go into the alt text,
+  because export never adds anything to the page. The reviewer chooses whether to append it,
+  edits both, and uses or discards the suggestion. Using it records "alt text set from <model>'s
+  suggestion" in the edits and doesn't mark the figure as checked. A decorative answer is only
+  shown; removing the figure stays the reviewer's action.
 
 The endpoint list is in `server/app.py`. The review UI (a static build in `frontend/dist`) is
 served from `/` by the same server. The CSP allows `'wasm-unsafe-eval'` only so pdf.js can compile

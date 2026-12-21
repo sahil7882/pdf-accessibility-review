@@ -55,6 +55,18 @@ export interface Element {
 }
 
 /** A model's reading of a formula box: a suggestion until the reviewer accepts it. */
+/** The AI provider's suggestion for a figure's alt text. Nothing is stored until the reviewer uses it. */
+export interface AltSuggestion {
+  alt: string;
+  /** A chart's or diagram's longer description; "" for other figures. */
+  details: string;
+  /** The model thinks the figure conveys nothing. */
+  decorative: boolean;
+  model: string;
+  /** The crop the model saw, as a data: URL. */
+  image: string;
+}
+
 export interface FormulaSuggestion {
   latex: string;
   model: string;
