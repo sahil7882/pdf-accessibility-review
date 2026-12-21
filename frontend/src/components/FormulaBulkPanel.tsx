@@ -2,7 +2,7 @@ import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { activeProvider, hostOf, useAi } from "../aiSettings";
-import { boxKey, MODEL_READ, pagesText, unreadableFormulas } from "../review";
+import { boxKey, MODEL_READ, pagesText, readableFormulas, unreadableFormulas } from "../review";
 import { useReview } from "../store";
 import type { AiProvider, FormulaPass, FormulaRead, FormulaReader, FormulasChoice } from "../types";
 
@@ -34,6 +34,13 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
   const leaveOut = useReview((s) => s.leaveOutFormulas);
   const apply = useReview((s) => s.applyFormulaReads);
   const open = useMemo(() => unreadableFormulas(elements ?? []), [elements]);
+  const readable = useMemo(() => readableFormulas(elements ?? []), [elements]);
+  const [withReadable, setWithReadable] = useState(false);
+  // What a pass reads: the unreadable formulas, and the readable ones too if the reviewer asks.
+  const toRead = useMemo(
+    () => (withReadable ? [...open, ...readable].sort((a, b) => a - b) : open),
+    [open, readable, withReadable],
+  );
   const modelRead = useMemo(
     () => (elements ?? []).filter((e) => e.review?.some((f) => f.code === MODEL_READ) && !e.confirmed).length,
     [elements],
@@ -47,9 +54,9 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
   const [applied, setApplied] = useState<string | null>(null);
   // Results that still have an unreadable formula to go to.
   const pending = useMemo(() => {
-    const keys = new Set(open.map((i) => boxKey(elements![i].page, elements![i].bbox)));
+    const keys = new Set([...open, ...readable].map((i) => boxKey(elements![i].page, elements![i].bbox)));
     return results.filter((r) => r.latex && keys.has(boxKey(r.page, r.bbox)));
-  }, [results, open, elements]);
+  }, [results, open, readable, elements]);
   const applyResults = useCallback(() => {
     const n = apply(pending, pass?.model ?? "the model");
     setApplied(n ? `${n} formula${n === 1 ? "" : "s"} updated. Undo takes them back.` : null);
@@ -63,7 +70,7 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
     }
   }, [pass, pending.length, applyResults]);
 
-  if (!elements || (!open.length && !choice && !pass && !leftOut)) return null;
+  if (!elements || (!open.length && !readable.length && !choice && !pass && !leftOut)) return null;
 
   const running = pass?.state === "running";
   const perFormula = pass?.seconds_per_formula ?? (useAiReader ? SECONDS_EACH_AI : SECONDS_EACH);
@@ -71,10 +78,10 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
     setApplied(null);
     if (next === "leave_out") return leaveOut();
     setChoice(next);
-    if (next === "model" && open.length && !running) {
+    if (next === "model" && toRead.length && !running) {
       started.current = true;
       await start(
-        open.map((i) => ({ page: elements[i].page, bbox: elements[i].bbox })),
+        toRead.map((i) => ({ page: elements[i].page, bbox: elements[i].bbox })),
         useAiReader ? "ai" : "local",
       );
     }
@@ -92,8 +99,8 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
       label: "Read them all with the model",
       detail: `${
         useAiReader
-          ? `${provider.model} reads every one: the crop of each formula, and nothing else, is sent to ${providerPlace(provider)}${provider.leaves_machine ? ", which bills your key" : ""} (${duration(open.length * perFormula)} for ${open.length}).`
-          : `The formula model reads every one on this computer (${duration(open.length * perFormula)} for ${open.length}).`
+          ? `${provider.model} reads every one: the crop of each formula, and nothing else, is sent to ${providerPlace(provider)}${provider.leaves_machine ? ", which bills your key" : ""} (${duration(toRead.length * perFormula)} for ${toRead.length}).`
+          : `The formula model reads every one on this computer (${duration(toRead.length * perFormula)} for ${toRead.length}).`
       } Each becomes a figure with the LaTeX as alt text, marked as not checked; the export reports how many nobody checked.`,
     },
     {
@@ -122,6 +129,21 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
           {leftOut > 0 && ` ${leftOut} left out as decoration.`}
           {modelRead > 0 && ` ${modelRead} read by the model and not checked yet.`}
         </p>
+        {readable.length > 0 && (
+          <label className="choice small">
+            <input
+              type="checkbox"
+              checked={withReadable}
+              disabled={running}
+              onChange={(ev) => setWithReadable(ev.target.checked)}
+            />
+            <span>
+              Also read the {readable.length} formula{readable.length === 1 ? "" : "s"} whose characters do read as
+              text: they become figures with LaTeX alt text too. Display math often reads better that way than
+              character by character.
+            </span>
+          </label>
+        )}
         {provider && (
           <fieldset className="choice-group reader-choice" disabled={running}>
             <legend className="small strong">Which model reads them?</legend>
@@ -147,7 +169,7 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
                 value={o.value}
                 checked={choice === o.value}
                 onChange={() => void choose(o.value)}
-                disabled={o.value !== "manual" && !open.length}
+                disabled={o.value === "leave_out" ? !open.length : o.value === "model" ? !toRead.length : false}
                 aria-describedby={`formulas-choice-${o.value}`}
               />
               <span>
@@ -160,6 +182,21 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
           ))}
         </fieldset>
 
+        {choice === "model" && !running && toRead.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-dark btn-sm"
+            onClick={() => {
+              started.current = true;
+              void start(
+                toRead.map((i) => ({ page: elements[i].page, bbox: elements[i].bbox })),
+                useAiReader ? "ai" : "local",
+              );
+            }}
+          >
+            Read {toRead.length === 1 ? "it" : `these ${toRead.length}`} with the model
+          </button>
+        )}
         {pass && <PassProgress pass={pass} pending={pending.length} onStop={stop} onUse={applyResults} />}
         <p role="status" className="small">
           {applied}

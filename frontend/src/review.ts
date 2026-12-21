@@ -489,6 +489,14 @@ export function unreadableFormulas(elements: Element[]): number[] {
   return elements.flatMap((e, i) => (e.review?.some((f) => f.code === "formula-unreadable") ? [i] : []));
 }
 
+/** Indexes of formulas whose characters do read as text, still tagged as text: a model can turn
+ * them into a figure with LaTeX alt text too, if the reviewer asks. */
+export function readableFormulas(elements: Element[]): number[] {
+  return elements.flatMap((e, i) =>
+    e.type !== "Figure" && e.review?.some((f) => f.code === "formula-as-text") ? [i] : [],
+  );
+}
+
 /** The key that ties a model result back to its element: page and box, as they were sent. */
 export const boxKey = (page: number, bbox: BBox) => `${page}:${bbox.join(",")}`;
 

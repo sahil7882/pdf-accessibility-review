@@ -438,6 +438,14 @@ interactive docs page, since that would load scripts from a CDN).
   `export(check=True)`; the result says `machine_checks_passed`, never "compliant".
 - **Saving a review** (`PUT …/reviewed`) checks the shape (types, pages, boxes) and always resets
   `source` to the server's own copy of the original: a client can't point the writer at another file.
+- **Refreshing old proposals** (`server/refresh.py`, `GET/POST …/refresh`): stored documents keep
+  the proposals made when they were processed. `check` looks at the stored layout result for what
+  current proposal steps would change. For now that is blocks of the types whose text is read
+  from the page (formulas, contents) still stored without text and not read from the page.
+  `refresh` reads that text (`detect.fill_missing_text`) and re-runs the proposing step the
+  worker uses (`worker.make_proposals`), keeping the review's title and language. It replaces the
+  review, so the server refuses while saved edits exist unless `replace_review` is sent. The UI
+  shows a "Proposals out of date" card and asks before replacing changes.
 - Progress: `GET …/events` streams status changes as server-sent events.
 - **Logs** (`logs.py`): `<data dir>/logs/server.log` for the API process and `worker.log` for the
   model worker. Each process has its own file, so two processes never rotate the same file.

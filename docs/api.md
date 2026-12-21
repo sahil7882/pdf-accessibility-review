@@ -98,6 +98,8 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `POST /api/documents/{id}/formulas` | Read many formulas in the background: `{"boxes": [{"page", "bbox"}, …], "reader": "local"}` (at most 20,000; `"ai"` for the AI provider) | `202` with the pass's progress; `409` while one is running, or with `"ai"` when no provider is on |
 | `GET /api/documents/{id}/formulas` | Progress of that pass and its results from position `since` on (`?since=120`) | `{"state", "total", "done", "failed", "model", "reader", "error", "seconds_per_formula", "results"}` |
 | `DELETE /api/documents/{id}/formulas` | Stop the pass after the formula being read; what was read is kept | the progress |
+| `GET /api/documents/{id}/refresh` | Whether the document's proposals were made by an older version and a refresh would change them, and how many saved edits a refresh would replace | `{"outdated", "reasons", "edits"}` |
+| `POST /api/documents/{id}/refresh` | Rebuild the proposals and the review from the stored layout result and the page's text, without detecting again (seconds); keeps the title and language. Replaces the review: send `{"replace_review": true}` when edits were saved | the same, plus `"filled"`; `409` without `replace_review` when there are edits, or while exporting |
 | `POST /api/documents/{id}/export` | Start an export in the background | `202`, the document |
 | `GET /api/documents/{id}/export.pdf` | The tagged PDF | PDF |
 | `DELETE /api/documents/{id}` | Delete the document and every file kept for it | `204` |

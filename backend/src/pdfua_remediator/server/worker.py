@@ -60,9 +60,6 @@ def process(
 
     The document language is the one the PDF declares, else `default_lang`, else en-US.
     """
-    from pdfua_remediator.existing_tags import existing_tags
-    from pdfua_remediator.proposals import choose_language, propose
-
     original = store.original(doc_id)
     stage = "detecting"
     began = t = time.perf_counter()
@@ -83,33 +80,11 @@ def process(
 
         stage = "proposing"
         store.update(doc_id, status=stage)
-        doc = store.get(doc_id)
-        lang, lang_from = choose_language(original, default_lang)
-        tags = existing_tags(original)
-        reviewed = propose(
-            blocks["blocks"], str(original.resolve()), lang=lang, lang_from=lang_from
-        )
-        store.write_json(
-            doc_id,
-            "proposal_detected.json",
-            {
-                "elements": reviewed["elements"],
-                "artifacts": reviewed["artifacts"],
-                "notes": [],
-            },
-        )
-        if tags.tagged:
-            reviewed["tags_choice"] = (
-                None  # the reviewer decides: re-tag, repair or keep
-            )
-            reviewed["elements_from"] = "detected"
-            _propose_from_tags(store, doc_id, original, reviewed)
-        if reviewed["title"] == "Untitled":
-            reviewed["title"] = Path(doc.name).stem
-        store.write_json(doc_id, "reviewed.json", reviewed)
+        reviewed, tags = make_proposals(store, doc_id, blocks, default_lang)
         done(
             f"proposed {len(reviewed['elements'])} elements, "
-            f"{len(reviewed['artifacts'])} artifacts, language {lang} ({lang_from}), "
+            f"{len(reviewed['artifacts'])} artifacts, language {reviewed['lang']} "
+            f"({reviewed.get('lang_from')}), "
             + (
                 f"already tagged ({tags.coverage.percent(tags.coverage.tagged)}% of text)"
                 if tags.tagged
@@ -135,6 +110,50 @@ def process(
         store.update(
             doc_id, status="failed", error=f"{stage}: {type(exc).__name__}: {exc}"[:500]
         )
+
+
+def make_proposals(
+    store: Store,
+    doc_id: str,
+    blocks: dict,
+    default_lang: str | None = None,
+    keep: dict | None = None,
+):
+    """blocks.json -> proposal_detected.json, proposal_tags.json (already-tagged originals) and
+    a fresh reviewed.json. `keep`: a review whose title and language stay (a refresh).
+    Returns (reviewed, existing-tags report)."""
+    from pdfua_remediator.existing_tags import existing_tags
+    from pdfua_remediator.proposals import choose_language, propose
+
+    original = store.original(doc_id)
+    doc = store.get(doc_id)
+    if keep and keep.get("lang"):
+        lang, lang_from = keep["lang"], keep.get("lang_from") or "default"
+    else:
+        lang, lang_from = choose_language(original, default_lang)
+    tags = existing_tags(original)
+    reviewed = propose(
+        blocks["blocks"], str(original.resolve()), lang=lang, lang_from=lang_from
+    )
+    store.write_json(
+        doc_id,
+        "proposal_detected.json",
+        {
+            "elements": reviewed["elements"],
+            "artifacts": reviewed["artifacts"],
+            "notes": [],
+        },
+    )
+    if tags.tagged:
+        reviewed["tags_choice"] = None  # the reviewer decides: re-tag, repair or keep
+        reviewed["elements_from"] = "detected"
+        _propose_from_tags(store, doc_id, original, reviewed)
+    if keep and keep.get("title"):
+        reviewed["title"] = keep["title"]
+    elif reviewed["title"] == "Untitled":
+        reviewed["title"] = Path(doc.name).stem
+    store.write_json(doc_id, "reviewed.json", reviewed)
+    return reviewed, tags
 
 
 def _propose_from_tags(
@@ -259,6 +278,10 @@ class Worker:
         self._default_lang = default_lang
         self._jobs = None
         self._runner = None
+
+    @property
+    def default_lang(self) -> str | None:
+        return self._default_lang
 
     def start(self) -> None:
         if self._detect is None:

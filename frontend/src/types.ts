@@ -315,3 +315,13 @@ export interface AiSettingsChange {
   provider?: AiProviderId | null;
   providers?: Partial<Record<AiProviderId, { model?: string; base_url?: string }>>;
 }
+
+/** Whether a document's proposals were made by an older version and a refresh would change them. */
+export interface RefreshCheck {
+  outdated: boolean;
+  reasons: string[];
+  /** Saved edit lines a refresh would replace. */
+  edits: number;
+  /** After a refresh: blocks given the page's text. */
+  filled?: number;
+}

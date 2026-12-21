@@ -114,6 +114,13 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
           },
         }),
       });
+    if (path === `documents/${ID}/refresh` && method === "GET")
+      return route.fulfill(refreshState ? { json: refreshState } : { status: 404, json: { detail: "none" } });
+    if (path === `documents/${ID}/refresh` && method === "POST") {
+      reviewed = refreshedReview!;
+      refreshState = { outdated: false, reasons: [], edits: 0 };
+      return route.fulfill({ json: { ...refreshState, filled: 2 } });
+    }
     if (path.startsWith("settings/ai")) return aiRoute(path, method, route.request().postDataJSON(), (r) => route.fulfill(r));
     return route.fulfill({ status: 404, json: { detail: "not mocked" } });
   });
@@ -194,6 +201,8 @@ const cspErrors: string[] = [];
 const formulaRequests: unknown[] = [];
 let existingTags: ExistingTags | null = null; // the report for an already-tagged original
 let tagsProposal: Proposal | null = null;
+let refreshState: { outdated: boolean; reasons: string[]; edits: number } | null = null;
+let refreshedReview: Reviewed | null = null; // what the review becomes after a refresh
 const formulaReaders: string[] = []; // the reader each formula pass was started with
 const formulaBoxes: { page: number; bbox: number[] }[] = []; // sent to the mocked formula pass // elements from an already-tagged original's own tags
 /** A 1x1 white PNG: the crop the fake model "read". */
@@ -206,6 +215,8 @@ test.beforeEach(() => {
   formulaRequests.length = 0;
   existingTags = null;
   tagsProposal = null;
+  refreshState = null;
+  refreshedReview = null;
   formulaBoxes.length = 0;
   formulaReaders.length = 0;
 });
@@ -1309,4 +1320,39 @@ test("with an AI provider on, formulas can be read by it, in bulk or one at a ti
   await expect(inspector.getByText("Sends the crop of this box, and nothing else, to Anthropic (Claude (Anthropic)).")).toBeVisible();
   await inspector.getByRole("button", { name: "Ask claude-opus-5-5" }).click();
   await expect.poll(() => formulaRequests.at(-1)).toMatchObject({ reader: "ai" });
+});
+
+test("an old document's proposals are refreshed, and readable formulas can be read with the rest", async ({ page }) => {
+  const stale = { type: "P" as const, page: 1, bbox: [100, 300, 300, 330] as Element["bbox"], text: "" };
+  const readable: Element = {
+    type: "P", page: 1, bbox: [100, 200, 300, 220], text: "x = 2y",
+    review: [{ code: "formula-as-text", level: "confirm", message: "Math tagged as text: x = 2y." }],
+  };
+  await mockApi(page, { ...REVIEWED, elements: [...REVIEWED.elements.slice(0, 2), stale], edits: ["title set"] });
+  refreshState = {
+    outdated: true,
+    reasons: ["1 formula without text: a refresh reads the page's text under them and flags them for review"],
+    edits: 1,
+  };
+  refreshedReview = { ...REVIEWED, elements: [...REVIEWED.elements.slice(0, 2), unreadableFormula(300), readable] };
+  await openReview(page);
+
+  const card = page.getByRole("region", { name: "Proposals out of date" });
+  await expect(card.getByText("1 formula without text")).toBeVisible();
+  await expect(card.getByText("Refreshing replaces your review (1 saved change).")).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Unreadable formulas/ })).toHaveCount(0);
+  await expectNoAxeViolations(page);
+  await card.getByRole("button", { name: "Refresh the proposals" }).click();
+  await expect(card.getByRole("button", { name: "Replace my review" })).toBeFocused();
+  await card.getByRole("button", { name: "Replace my review" }).click();
+  await expect(page.getByRole("region", { name: "Proposals out of date" })).toHaveCount(0);
+
+  const formulas = page.getByRole("region", { name: /^Unreadable formulas/ });
+  await expect(formulas.getByText("1 formula (page 1) has characters that don't read as text")).toBeVisible();
+  await formulas.getByRole("checkbox", { name: /Also read the 1 formula whose characters do read as text/ }).check();
+  await formulas.getByRole("radio", { name: /^Read them all with the model/ }).check();
+  await expect(formulas.getByText("Read 2 of 2")).toBeVisible();
+  expect(formulaBoxes.map((b) => b.bbox)).toEqual([[100, 300, 300, 330], [100, 200, 300, 220]]);
+  await expect(formulas.getByRole("status")).toHaveText("2 formulas updated. Undo takes them back.");
+  await expectNoAxeViolations(page);
 });
