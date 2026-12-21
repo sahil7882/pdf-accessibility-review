@@ -497,6 +497,19 @@ interactive docs page, since that would load scripts from a CDN).
   edits both, and uses or discards the suggestion. Using it records "alt text set from <model>'s
   suggestion" in the edits and doesn't mark the figure as checked. A decorative answer is only
   shown; removing the figure stays the reviewer's action.
+- **Open models on an endpoint** (`ai/presets.py`): a preset is found from the model id the
+  endpoint reports (normalised to letters and digits, first matching pattern wins). It holds the
+  licence of the weights, a warning for restrictive ones (Llama vision's EU exclusion,
+  Qwen2.5-VL 3B's non-commercial licence, Gemma 3's terms, dots.ocr's ban on document scanning,
+  AGPL MinerU2.5-2509, non-commercial Nougat), the fixed prompt a specialist needs
+  (PaddleOCR-VL: `Formula Recognition:`), `figures: false` for models that only transcribe, extra
+  request fields (Qwen3.5: `chat_template_kwargs.enable_thinking = false`) and temperature 0.
+  Presets apply to `openai_compatible` only, never to the cloud providers. A model without one is
+  used as is, with no licence claim. Answers are read leniently: reasoning in `<think>` blocks,
+  code fences and `$$`/`\[ \]` wrappers are dropped, `ALT:` labels in any case or bold are
+  accepted, and a description that repeats one run of text 25 times is refused (a formula relies
+  on the output cap instead: a matrix row of zeros repeats legitimately). Endpoint requests wait
+  up to 300 s, because a model on a laptop CPU can take a minute per image.
 
 The endpoint list is in `server/app.py`. The review UI (a static build in `frontend/dist`) is
 served from `/` by the same server. The CSP allows `'wasm-unsafe-eval'` only so pdf.js can compile

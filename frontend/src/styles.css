@@ -740,3 +740,6 @@ a.local-pill:hover { border-color: var(--line-strong); color: var(--ink-2); }
 .settings .hint svg, .settings .notice svg { vertical-align: -2px; }
 .consent-toggle { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer; }
 .consent-toggle input { width: 1.05rem; height: 1.05rem; }
+.settings-field input.input-narrow { width: 6rem; max-width: 6rem; }
+.server-picks { margin-top: 0.45rem; }
+.server-picks .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }

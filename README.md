@@ -28,6 +28,7 @@ What you can do with it:
   such as a model you run yourself with Ollama, LM Studio, llama.cpp or vLLM. Keys are kept in your
   operating system's keychain. It is off until you turn it on, and the app shows when page crops
   can leave your computer.
+  For a model you run yourself, see [Running a model on your own computer](docs/local-models.md).
 - Export a tagged PDF and see the veraPDF PDF/UA-1 machine checks, with proof that the page
   itself did not change.
 

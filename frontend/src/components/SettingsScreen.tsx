@@ -3,10 +3,17 @@ import { useEffect, useId, useState } from "react";
 import { ApiError, api } from "../api";
 import { hostOf, useAi } from "../aiSettings";
 import { toast } from "../toasts";
-import type { AiModel, AiModels, AiProvider, AiProviderId, AiSettings } from "../types";
+import type { AiModel, AiModels, AiProvider, AiProviderId, AiSettings, ModelPreset } from "../types";
 import { TopNav } from "./Shell";
 
-const EXAMPLES = "Ollama http://localhost:11434/v1 · LM Studio http://localhost:1234/v1 · vLLM http://<server>:8000/v1";
+/** The usual addresses of servers people run models with, on this computer. */
+const SERVERS = [
+  { name: "Ollama", url: "http://localhost:11434/v1" },
+  { name: "LM Studio", url: "http://localhost:1234/v1" },
+  { name: "llama.cpp", url: "http://localhost:8080/v1" },
+  { name: "vLLM", url: "http://localhost:8000/v1" },
+] as const;
+const MAX_PARALLEL = 16;
 
 function problemText(e: unknown): string {
   return e instanceof ApiError ? e.message : "The server could not be reached.";
@@ -101,12 +108,18 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
   const ids = useId();
   const [baseUrl, setBaseUrl] = useState(provider.base_url);
   const [model, setModel] = useState(provider.model);
+  const [parallel, setParallel] = useState(String(provider.parallel));
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [models, setModels] = useState<AiModels | null>(null);
   const inUse = settings.enabled && settings.provider === provider.id;
-  const dirty = model.trim() !== provider.model || baseUrl.trim().replace(/\/+$/, "") !== provider.base_url;
+  const parallelValue = Number(parallel);
+  const parallelOk = Number.isInteger(parallelValue) && parallelValue >= 1 && parallelValue <= MAX_PARALLEL;
+  const dirty =
+    model.trim() !== provider.model ||
+    baseUrl.trim().replace(/\/+$/, "") !== provider.base_url ||
+    (provider.needs_base_url && parallelOk && parallelValue !== provider.parallel);
 
   async function run(label: string, action: () => Promise<AiSettings>, done: string) {
     setBusy(label);
@@ -129,7 +142,9 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
       () =>
         api.changeAiSettings({
           providers: {
-            [provider.id]: provider.needs_base_url ? { model: model.trim(), base_url: baseUrl.trim() } : { model: model.trim() },
+            [provider.id]: provider.needs_base_url
+              ? { model: model.trim(), base_url: baseUrl.trim(), ...(parallelOk ? { parallel: parallelValue } : {}) }
+              : { model: model.trim() },
           },
         }),
       `${provider.name} settings saved.`,
@@ -183,8 +198,23 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
             aria-describedby={`${ids}-url-hint`}
             spellCheck={false}
           />
+          <div className="btn-row server-picks" role="group" aria-label="Fill in the usual address of a server on this computer">
+            {SERVERS.map((s) => (
+              <button
+                key={s.name}
+                type="button"
+                className="btn btn-light btn-sm"
+                aria-pressed={baseUrl.trim().replace(/\/+$/, "") === s.url}
+                onClick={() => setBaseUrl(s.url)}
+              >
+                {s.name}
+              </button>
+            ))}
+          </div>
           <p id={`${ids}-url-hint`} className="hint">
-            Any server with the OpenAI API, usually ending in /v1. {EXAMPLES}.
+            Any server with the OpenAI API, usually ending in /v1. The buttons fill in each server&apos;s usual
+            address on this computer; use the port your server prints if it differs, or another computer&apos;s address for a GPU
+            server.
           </p>
           {provider.unencrypted && (
             <p className="notice" role="note">
@@ -272,6 +302,7 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
             Test connection and list models
           </button>
         </div>
+        {chosenModel?.preset && <ModelFacts preset={chosenModel.preset} />}
         {chosenModel?.images === false && (
           <p className="notice" role="note">
             <AlertTriangle size={14} aria-hidden="true" /> {provider.name} says this model does not read images; formulas
@@ -291,9 +322,35 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
             </p>
           )}
         </div>
+        {provider.needs_base_url && (
+          <div className="settings-field">
+            <label className="field-label" htmlFor={`${ids}-parallel`}>
+              Requests at a time
+            </label>
+            <input
+              id={`${ids}-parallel`}
+              className="input-narrow"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={MAX_PARALLEL}
+              step={1}
+              value={parallel}
+              aria-invalid={!parallelOk}
+              aria-describedby={`${ids}-parallel-hint`}
+              onChange={(e) => setParallel(e.target.value)}
+            />
+            <p id={`${ids}-parallel-hint`} className="hint">
+              How many images a formula pass sends at once. 1 for a model on a laptop or Mac: more only makes each
+              answer slower. 2 to 4 for a graphics card whose server runs that many at once (Ollama&apos;s
+              OLLAMA_NUM_PARALLEL, llama.cpp&apos;s --parallel); up to {MAX_PARALLEL} for vLLM.
+            </p>
+            {!parallelOk && <p className="note decide small">A whole number from 1 to {MAX_PARALLEL}.</p>}
+          </div>
+        )}
         {dirty && (
           <button type="button" className="btn btn-dark btn-sm" disabled={busy !== null} onClick={() => void saveChoices()}>
-            Save {provider.needs_base_url ? "address and model" : "model"}
+            Save {provider.needs_base_url ? "endpoint settings" : "model"}
           </button>
         )}
       </div>
@@ -320,6 +377,28 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
       {error && (
         <p className="alert alert-error" role="alert">
           <AlertCircle size={14} aria-hidden="true" /> {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The licence of an open model's weights, and what it can't do, from the tool's presets. */
+function ModelFacts({ preset }: { preset: ModelPreset }) {
+  return (
+    <div className="stack-xs">
+      <p className="hint">
+        {preset.family}: weights under {preset.licence}.
+      </p>
+      {preset.warning && (
+        <p className="notice" role="note">
+          <AlertTriangle size={14} aria-hidden="true" /> Licence: {preset.warning}
+        </p>
+      )}
+      {!preset.figures && (
+        <p className="notice" role="note">
+          <AlertTriangle size={14} aria-hidden="true" /> {preset.family} reads formulas and text only: it can&apos;t
+          suggest alt text for figures.
         </p>
       )}
     </div>

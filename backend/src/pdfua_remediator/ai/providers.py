@@ -13,6 +13,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from pdfua_remediator.ai.presets import preset_for
+
 TIMEOUT = 20.0  # seconds for one settings request (list models)
 MAX_BASE_URL = 500
 MAX_MODEL = 200
@@ -54,9 +56,16 @@ class ModelChoice:
     label: str
     # True/False when the provider says whether the model reads images; None when it doesn't say.
     images: bool | None = None
+    # For a self-hosted endpoint: what the tool knows about this open model (licence, limits).
+    preset: dict | None = None
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "label": self.label, "images": self.images}
+        return {
+            "id": self.id,
+            "label": self.label,
+            "images": self.images,
+            "preset": self.preset,
+        }
 
 
 class ProviderError(Exception):
@@ -189,6 +198,90 @@ def _openai(key: str, base_url: str, timeout: float) -> list[ModelChoice]:
         client.close()
 
 
+MAX_PROBED = 40  # models asked about one by one (Ollama); more is a slow settings page
+
+
+def _endpoint(key: str, base_url: str, timeout: float) -> list[ModelChoice]:
+    """An OpenAI-compatible server's models, with whether each reads images where the server
+    says (llama.cpp in its model list, LM Studio and Ollama through their own API) and the
+    preset the tool has for it. Only model names are asked about, never a document."""
+    import openai
+
+    client = openai.OpenAI(
+        api_key=key or "no-key", base_url=base_url, timeout=timeout, max_retries=1
+    )
+    try:
+        listed = list(client.models.list())
+    except openai.AuthenticationError as e:
+        raise ProviderError("the key was refused by the endpoint") from e
+    except openai.PermissionDeniedError as e:
+        raise ProviderError("this key may not list models") from e
+    except openai.NotFoundError as e:
+        raise ProviderError(
+            "no model list at that address (OpenAI-compatible servers usually end in /v1)"
+        ) from e
+    except openai.APIConnectionError as e:
+        raise ProviderError(
+            "could not reach the endpoint (address, network or proxy)"
+        ) from e
+    except openai.APIStatusError as e:
+        raise ProviderError(f"the endpoint answered {e.status_code}") from e
+    finally:
+        client.close()
+    images: dict[str, bool] = {}
+    for (
+        m
+    ) in listed:  # llama.cpp: "architecture": {"input_modalities": ["text", "image"]}
+        arch = (m.model_extra or {}).get("architecture")
+        if isinstance(arch, dict) and isinstance(arch.get("input_modalities"), list):
+            images[m.id] = "image" in arch["input_modalities"]
+    missing = [m.id for m in listed if m.id not in images]
+    if missing:
+        images |= _server_says(base_url, key, min(timeout, 5.0), missing)
+    out = []
+    for m in listed:
+        preset = preset_for(m.id)
+        out.append(
+            ModelChoice(
+                m.id, m.id, images.get(m.id), preset.to_dict() if preset else None
+            )
+        )
+    return out
+
+
+def _server_says(
+    base_url: str, key: str, timeout: float, ids: list[str]
+) -> dict[str, bool]:
+    """Ask LM Studio or Ollama, at the server's root, which models read images. Any failure
+    means "the server doesn't say"."""
+    import httpx
+
+    parts = urlsplit(base_url)
+    root = f"{parts.scheme}://{parts.netloc}"
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    found: dict[str, bool] = {}
+    try:
+        with httpx.Client(timeout=timeout, headers=headers) as http:
+            # LM Studio: GET /api/v0/models -> {"data": [{"id", "type": "vlm" | "llm" ...}]}
+            r = http.get(f"{root}/api/v0/models")
+            if r.status_code == 200 and isinstance(r.json().get("data"), list):
+                for m in r.json()["data"]:
+                    if m.get("type") in ("vlm", "llm"):
+                        found[m.get("id")] = m["type"] == "vlm"
+                return found
+            # Ollama: POST /api/show {"model"} -> {"capabilities": ["completion", "vision"]}
+            if http.get(f"{root}/api/tags").status_code != 200:
+                return found
+            for mid in ids[:MAX_PROBED]:
+                r = http.post(f"{root}/api/show", json={"model": mid})
+                caps = r.json().get("capabilities") if r.status_code == 200 else None
+                if isinstance(caps, list):
+                    found[mid] = "vision" in caps
+    except httpx.HTTPError, ValueError, AttributeError:
+        pass
+    return found
+
+
 def _gemini(key: str, base_url: str, timeout: float) -> list[ModelChoice]:
     from google import genai
     from google.genai import errors, types
@@ -234,5 +327,5 @@ _LISTERS: dict[str, Callable[[str, str, float], list[ModelChoice]]] = {
     "anthropic": _anthropic,
     "openai": _openai,
     "gemini": _gemini,
-    "openai_compatible": _openai,
+    "openai_compatible": _endpoint,
 }
