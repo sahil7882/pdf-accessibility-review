@@ -19,8 +19,8 @@ Endpoints (all under /api, JSON unless noted):
   GET    /documents/{id}/fonts            the font report
   GET    /documents/{id}/existing-tags    how much of an already-tagged original is tagged, by what
   GET    /documents/{id}/proposal/{src}   proposed elements: from the layout model or its own tags
-  POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox}); on this computer
-  POST   /documents/{id}/formulas         read many formulas with the model in the background
+  POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox, reader}): local or AI
+  POST   /documents/{id}/formulas         read many formulas in the background (local or AI)
   GET    /documents/{id}/formulas         that pass: progress and results (?since=n)
   DELETE /documents/{id}/formulas         stop that pass
   POST   /documents/{id}/export           tag + finalize + check, in the background
@@ -181,6 +181,18 @@ def create_app(
         if provider not in PROVIDERS:
             raise HTTPException(404, "no such provider")
         return provider
+
+    def chosen_reader(body: object) -> Recognizer | None:
+        """None for the local model; the AI provider's reader for "reader": "ai"."""
+        name = body.get("reader", "local") if isinstance(body, dict) else "local"
+        if name == "local":
+            return None
+        if name != "ai":
+            raise HTTPException(422, "reader must be 'local' or 'ai'")
+        found = ai.reader()
+        if found is None:
+            raise HTTPException(409, "no AI provider is turned on (Settings)")
+        return found
 
     async def json_body(request: Request) -> object:
         try:
@@ -420,6 +432,13 @@ def create_app(
                             "type": "object",
                             "required": ["page", "bbox"],
                             "properties": {
+                                "reader": {
+                                    "type": "string",
+                                    "enum": ["local", "ai"],
+                                    "default": "local",
+                                    "description": "local: the formula model on this "
+                                    "computer; ai: the AI provider turned on in settings",
+                                },
                                 "page": {"type": "integer", "minimum": 1},
                                 "bbox": {
                                     "type": "array",
@@ -439,7 +458,10 @@ def create_app(
     async def formula(request: Request, doc_id: str = DocId) -> dict:
         """A LaTeX suggestion for the box (the reviewer accepts, edits or rejects it).
 
-        The model runs here; only the model itself is ever downloaded (once, on first use).
+        With `reader` `local` (the default) the model runs here; only the model itself is ever
+        downloaded (once, on first use). With `ai` the crop of the box, and only that, is sent to
+        the provider turned on in settings; 409 when none is, 502 when the provider can't be used
+        (key refused, unknown model, no network).
         """
         doc = ready(doc_id)
         try:
@@ -456,14 +478,17 @@ def create_app(
             and all(isinstance(v, int | float) for v in bbox)
         ):
             raise HTTPException(422, "bbox must be [x0, y0, x1, y1]")
+        reader = chosen_reader(body) or recognizer
         began = time.perf_counter()
         try:
             # The model holds a lock and takes seconds: keep it off the event loop.
             result = await asyncio.to_thread(
-                suggest, recognizer, store.original(doc_id), page, bbox
+                suggest, reader, store.original(doc_id), page, bbox
             )
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
+        except ProviderError as e:
+            raise HTTPException(502, str(e)) from e
         except Exception as e:  # the model could not run (download, memory): say why
             log.exception("%s: formula suggestion on page %d failed", doc_id, page)
             raise HTTPException(
@@ -496,6 +521,13 @@ def create_app(
                             "type": "object",
                             "required": ["boxes"],
                             "properties": {
+                                "reader": {
+                                    "type": "string",
+                                    "enum": ["local", "ai"],
+                                    "default": "local",
+                                    "description": "local: the formula model on this "
+                                    "computer; ai: the AI provider turned on in settings",
+                                },
                                 "boxes": {
                                     "type": "array",
                                     "maxItems": 20000,
@@ -512,7 +544,7 @@ def create_app(
                                             },
                                         },
                                     },
-                                }
+                                },
                             },
                         }
                     }
@@ -523,7 +555,8 @@ def create_app(
     async def read_formulas(request: Request, doc_id: str = DocId) -> dict:
         """Start one background pass of the formula model over the boxes, in order. Results
         are model readings, not checked by anyone: whoever applies them must say so. 409 while
-        a pass is running for this document."""
+        a pass is running for this document. `reader` `ai` sends each box's crop to the AI
+        provider turned on in settings (409 when none is), several at a time."""
         doc = ready(doc_id)
         try:
             body = await request.json()
@@ -533,7 +566,7 @@ def create_app(
         if problem:
             raise HTTPException(422, problem)
         try:
-            return reads.start(doc_id, boxes)
+            return reads.start(doc_id, boxes, chosen_reader(body))
         except Busy as e:
             raise HTTPException(409, str(e)) from e
 

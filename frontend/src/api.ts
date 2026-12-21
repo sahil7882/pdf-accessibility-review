@@ -12,6 +12,7 @@ import type {
   ExistingTags,
   FontReport,
   FormulaPass,
+  FormulaReader,
   FormulaSuggestion,
   Proposal,
   Reviewed,
@@ -63,19 +64,20 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(reviewed),
     }),
-  /** LaTeX for a box, read by a model on this computer (slow: seconds; the first use downloads it). */
-  suggestFormula: (id: string, page: number, bbox: BBox) =>
+  /** LaTeX for a box: read by the model on this computer (seconds; the first use downloads it), or,
+   * with reader "ai", by the provider turned on in Settings (only the box's crop is sent). */
+  suggestFormula: (id: string, page: number, bbox: BBox, reader: FormulaReader = "local") =>
     call<FormulaSuggestion>(`documents/${id}/formula`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ page, bbox }),
+      body: JSON.stringify({ page, bbox, reader }),
     }),
-  /** Read many formulas with the model in the background (minutes to hours: about 4 s each). */
-  readFormulas: (id: string, boxes: { page: number; bbox: BBox }[]) =>
+  /** Read many formulas in the background, locally (about 4 s each) or with the AI provider. */
+  readFormulas: (id: string, boxes: { page: number; bbox: BBox }[], reader: FormulaReader = "local") =>
     call<FormulaPass>(`documents/${id}/formulas`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ boxes }),
+      body: JSON.stringify({ boxes, reader }),
     }),
   /** The pass's progress and the results from position `since` on. 404: no pass yet. */
   formulaPass: (id: string, since = 0) => call<FormulaPass>(`documents/${id}/formulas?since=${since}`),

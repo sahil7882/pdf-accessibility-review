@@ -6,8 +6,6 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import keyring.backend
 import keyring.errors
@@ -305,48 +303,6 @@ def test_keys_are_redacted_from_logs(tmp_path):
 # -- the real SDKs, against a local stand-in server ---------------------------------------
 
 
-class Standin:
-    """Answers GET with a fixed JSON body and status, and records the headers it got."""
-
-    def __init__(self, status: int, body: dict):
-        seen = self.seen = []
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):
-                seen.append((self.path, dict(self.headers)))
-                data = json.dumps(body).encode()
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-
-            def log_message(self, *args):
-                pass
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
-
-
-@pytest.fixture
-def standin():
-    made = []
-
-    def make(status, body):
-        s = Standin(status, body)
-        made.append(s)
-        return s
-
-    yield make
-    for s in made:
-        s.close()
-
-
 def test_openai_compatible_models_through_the_openai_sdk(standin):
     s = standin(
         200,
@@ -402,7 +358,7 @@ def test_claude_models_through_the_anthropic_sdk(standin, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_BASE_URL", s.url)
     models = providers.list_models("anthropic", KEY, "")
     assert models == [ModelChoice("claude-opus-5-5", "Claude Opus 5.5", True)]
-    path, headers = s.seen[0]
+    path, headers, _ = s.seen[0]
     assert path.startswith("/v1/models")
     sent = {k.lower(): v for k, v in headers.items()}
     assert KEY in (

@@ -116,12 +116,16 @@ export interface FormulaRead {
 }
 
 /** A background pass of the formula model over many boxes (backend formula_reads.py). */
+export type FormulaReader = "local" | "ai";
+
 export interface FormulaPass {
   state: "running" | "done" | "cancelled" | "failed" | "stopped";
   total: number;
   done: number;
   failed: number;
   model: string;
+  /** "local": the formula model on this computer; "ai": the provider turned on in Settings. */
+  reader?: FormulaReader;
   error: string | null;
   seconds_per_formula: number | null;
   since: number;

@@ -94,9 +94,9 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `GET /api/documents/{id}/fonts` | Font problems in the original that tagging can't fix | font report |
 | `GET /api/documents/{id}/existing-tags` | Whether the original was already tagged: share of text in tags, element counts, the programs that made it, the PDF/UA-1 rules it fails | existing-tags report |
 | `GET /api/documents/{id}/proposal/{source}` | The elements and artifacts to review, `source` = `detected` (the layout model) or `tags` (an already-tagged original's own tags), with `notes` on what could not be carried over | `{elements, artifacts, notes}`; 404 when there is none |
-| `POST /api/documents/{id}/formula` | Suggest LaTeX for a box: `{"page": 1, "bbox": [x0, y0, x1, y1]}` | `{"latex", "model", "image"}` |
-| `POST /api/documents/{id}/formulas` | Read many formulas with the model in the background: `{"boxes": [{"page", "bbox"}, …]}` (at most 20,000) | `202` with the pass's progress; `409` while one is running |
-| `GET /api/documents/{id}/formulas` | Progress of that pass and its results from position `since` on (`?since=120`) | `{"state", "total", "done", "failed", "seconds_per_formula", "results"}` |
+| `POST /api/documents/{id}/formula` | Suggest LaTeX for a box: `{"page": 1, "bbox": [x0, y0, x1, y1], "reader": "local"}`; `reader` `"ai"` asks the AI provider that is on | `{"latex", "model", "image"}`; `409` with `"ai"` when no provider is on, `502` when it can't be used |
+| `POST /api/documents/{id}/formulas` | Read many formulas in the background: `{"boxes": [{"page", "bbox"}, …], "reader": "local"}` (at most 20,000; `"ai"` for the AI provider) | `202` with the pass's progress; `409` while one is running, or with `"ai"` when no provider is on |
+| `GET /api/documents/{id}/formulas` | Progress of that pass and its results from position `since` on (`?since=120`) | `{"state", "total", "done", "failed", "model", "reader", "error", "seconds_per_formula", "results"}` |
 | `DELETE /api/documents/{id}/formulas` | Stop the pass after the formula being read; what was read is kept | the progress |
 | `POST /api/documents/{id}/export` | Start an export in the background | `202`, the document |
 | `GET /api/documents/{id}/export.pdf` | The tagged PDF | PDF |
@@ -183,6 +183,12 @@ document with hundreds of them, decide for all at once and record it in `formula
 | `"model"` | Send every box to `POST …/formulas`, poll `GET …/formulas?since=n` (state `running`, then `done`, `cancelled`, `failed`, or `stopped` if the server stopped), and apply each `latex` result: type `Figure`, `latex` and `alt` set to it, the `formula-unreadable` flag replaced by `formula-model-read` |
 | `"leave_out"` | Remove those elements (their content is exported as decoration, which screen readers skip) and add their number to `formulas_left_out` |
 
+`"reader": "ai"` reads them with the AI provider turned on in settings instead of the model on
+this computer: only each formula's crop is sent, four at a time. A problem with one crop (the
+model declined, found no formula, or answered too long) becomes that box's `error`. A problem
+with the provider (key refused, unknown model, no network) stops the pass: `state` `failed`, with
+the reason in `error`.
+
 Model results are readings nobody has checked. The export counts them in `review` and in the
 PDF's metadata until a person sets `confirmed` on the element. A result with `error` instead of
 `latex` is a box the model could not be shown.
@@ -225,6 +231,7 @@ llama.cpp, vLLM or a hosted gateway, at the `base_url` you give (usually ending 
 - `POST …/models` lists models with the stored key: it checks the key and the address without
   sending any document or spending tokens. `images` is `true` or `false` when the provider says
   whether a model reads images, and `null` when it doesn't say.
+- Formula reading uses it when asked: `"reader": "ai"` on `POST …/formula` and `POST …/formulas`.
 - Settings are kept in `settings.json` in the data folder, which holds no secrets.
 
 ### Boxes and pages

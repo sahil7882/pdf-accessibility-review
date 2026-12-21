@@ -87,27 +87,30 @@ Large vision models read formula images well. Mathpix is a commercial service bu
 this. We **did not test any of them**: testing means sending document images to a third party,
 and we don't do that with real documents without the owner's consent.
 
-They can be offered only as an **opt-in, bring-your-own-key** option, because they break the
-tool's main promise that documents stay on this computer. The design:
+They are offered only as an **opt-in, bring-your-own-key** option, because they break the tool's
+main promise that documents stay on this computer. How it is built (Settings, then "Ask <model>"
+in the inspector or "Which model reads them?" for a whole document):
 
-- **Off by default.** Turning it on happens per document, with a clear notice: "Formula images
-  from this document will be sent to <provider>. The rest of the document stays here."
-- **Send the least possible:** only the cropped image of the one formula being recognised. Never
-  the PDF, the page, or the surrounding text.
-- **The user's own key**, read from an environment variable (for example `ANTHROPIC_API_KEY`) or
-  the operating system's credential store. It is never written into the reviewed document, the
-  exported PDF, the logs or the repository.
-- **Same review rule as local models:** a suggestion with a side-by-side preview, never applied on
-  its own. The export record notes which provider made each accepted suggestion.
-- **One adapter per provider** behind a single interface (`image -> LaTeX`). Each provider's
-  official SDK is an optional extra, so a default install never contains any of them.
+- **Off until you turn it on.** You choose the provider, model and key in Settings and turn it on
+  there, next to a notice saying what is sent where. That is the consent for every document. While
+  it is on, the top bar says "AI on · page crops can go to …" instead of "Local only".
+- **Send the least possible:** only the cropped image of the one formula being read, with a fixed
+  instruction. Never the PDF, the page, or the surrounding text.
+- **Your own key**, kept in the operating system's keychain. It is never written into the
+  reviewed document, the exported PDF, the logs or the repository.
+- **Same review rule as the local model:** one formula at a time is a suggestion with a
+  side-by-side preview. A whole-document pass is applied as "read by the model, not checked", and
+  the export counts it as unchecked until a person confirms it.
+- **One reader behind a single interface** (`image -> LaTeX`), each provider through its official
+  SDK. An OpenAI-compatible endpoint also covers a vision model you run yourself (Ollama,
+  LM Studio, llama.cpp, vLLM), which keeps everything on your machine or network.
 
 | Provider | What to use | Notes |
 |---|---|---|
-| Anthropic Claude | Messages API with an image block (base64 PNG of the crop), model `claude-opus-5-5`; `claude-haiku-5-5` as a cheaper choice | Ask for LaTeX only, with a structured-output schema so the reply is machine-readable |
-| Google Gemini | Gemini API with image input | The same adapter shape |
-| OpenAI | Responses API with image input | The same adapter shape |
-| Mathpix | Mathpix image-to-LaTeX API | Purpose-built and accurate. Paid; read its data-retention terms |
+| Anthropic Claude | Messages API with an image block (base64 PNG of the crop), default model `claude-opus-5-5`; `claude-haiku-5-5` as a cheaper choice | *Built.* Asks for LaTeX only (`NONE` when there is no math), effort `low`, server-side refusal fallbacks where the model supports them |
+| Google Gemini | Gemini API with image input | *Built.* The same instruction |
+| OpenAI and OpenAI-compatible | Chat Completions with the crop as a `data:` URL | *Built.* The same instruction; for local servers too |
+| Mathpix | Mathpix image-to-LaTeX API | Not built. Purpose-built and accurate. Paid; read its data-retention terms |
 
 **Rough cost:** a formula crop is a small image. Roughly 100–300 input tokens of image, a short
 instruction and 50–150 output tokens. At Anthropic's list prices in November 2026 that is about
@@ -137,8 +140,8 @@ users who never see math don't download them.
 
 ### Cloud API (opt-in)
 
-- An account and an API key with the chosen provider, set as an environment variable before
-  starting `serve`.
+- An account and an API key with the chosen provider, saved in Settings (or a vision model served
+  by Ollama, LM Studio, llama.cpp or vLLM, which needs no key).
 - Network access to the provider from the reviewer's computer.
 - Permission from the document's owner, or under the institution's policy, to send formula
   images to that provider.
@@ -154,7 +157,7 @@ users who never see math don't download them.
 3. **Spoken alternative text from LaTeX**, generated with a speech library (for example Speech
    Rule Engine, Apache-2.0). The reviewer sees and can edit the text before export. Later, PDF/UA-2
    can carry MathML.
-4. **Cloud adapters** (Claude, Gemini, OpenAI, Mathpix) as opt-in extras, following the consent and
-   key rules above.
+4. *Built* for Claude, Gemini, OpenAI and OpenAI-compatible endpoints. **Cloud and self-hosted
+   readers** follow the consent and key rules above. Mathpix is not built.
 5. **A wider bake-off** (UniMERNet, granite-docling, PP-FormulaNet once Python 3.14 wheels exist)
    on a formula set we can publish, so anyone can re-run the comparison.

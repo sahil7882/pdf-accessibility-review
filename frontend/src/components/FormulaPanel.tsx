@@ -1,11 +1,13 @@
-// LaTeX for a formula: a model on this computer suggests it, the reviewer checks it against the
-// page and accepts, edits or discards it. Nothing is stored until accepted.
+// LaTeX for a formula: a model on this computer (or the AI provider turned on in Settings) suggests
+// it, the reviewer checks it against the page and accepts, edits or discards it. Nothing is stored until accepted.
 
 import { Sigma } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { activeProvider, useAi } from "../aiSettings";
 import { FORMULA_FLAGS, useReview } from "../store";
-import type { Element, FormulaSuggestion } from "../types";
+import type { Element, FormulaReader, FormulaSuggestion } from "../types";
+import { providerPlace } from "./FormulaBulkPanel";
 
 type Katex = typeof import("katex").default;
 let katexLoad: Promise<Katex> | null = null;
@@ -64,17 +66,18 @@ export function FormulaPanel({ index, docId }: { index: number; docId: string })
   const e = useReview((s) => s.reviewed?.elements[index]);
   const setLatex = useReview((s) => s.setLatex);
   const setAlt = useReview((s) => s.setAlt);
+  const provider = activeProvider(useAi((s) => s.settings));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<FormulaSuggestion | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   if (!e) return null;
 
-  const suggest = async () => {
+  const suggest = async (reader: FormulaReader = "local") => {
     setBusy(true);
     setError(null);
     try {
-      const s = await api.suggestFormula(docId, e.page, e.bbox);
+      const s = await api.suggestFormula(docId, e.page, e.bbox, reader);
       setSuggestion(s);
       setDraft(s.latex);
     } catch (err) {
@@ -189,6 +192,17 @@ export function FormulaPanel({ index, docId }: { index: number; docId: string })
             >
               {busy ? "Reading the formula…" : e.latex ? "Suggest again" : "Suggest LaTeX"}
             </button>
+            {provider && (
+              <button
+                type="button"
+                className="btn btn-light btn-sm"
+                disabled={busy}
+                aria-describedby="formula-ai-hint"
+                onClick={() => void suggest("ai")}
+              >
+                Ask {provider.model}
+              </button>
+            )}
             {!e.latex && (
               <button type="button" className="btn btn-light btn-sm" disabled={busy} onClick={() => setDraft("")}>
                 Type LaTeX
@@ -199,6 +213,13 @@ export function FormulaPanel({ index, docId }: { index: number; docId: string })
             Read by a model on this computer; nothing is sent anywhere. The first time, it downloads the model
             (about 1.2 GB), which can take a few minutes. After that a formula takes a few seconds.
           </p>
+          {provider && (
+            <p className={e.latex ? "visually-hidden" : "hint small"} id="formula-ai-hint">
+              {provider.leaves_machine
+                ? `Sends the crop of this box, and nothing else, to ${providerPlace(provider)} (${provider.name}).`
+                : `Asks ${provider.model} on this computer; nothing leaves it.`}
+            </p>
+          )}
         </>
       )}
 

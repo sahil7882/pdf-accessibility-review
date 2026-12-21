@@ -312,6 +312,20 @@ class AiSettings:
                 log.info("AI provider %s: off (key removed)", provider_id)
         return self.public()
 
+    def reader(self):
+        """An AiReader for the provider that is on, or None while AI is off."""
+        from pdfua_remediator.ai.vision import AiReader
+
+        with self._lock:
+            data = self._load()
+        pid = data["provider"]
+        if not data["enabled"] or pid is None:
+            return None
+        conf = data["providers"][pid]
+        if not conf["model"]:
+            return None
+        return AiReader(pid, conf["model"], self.keys.get(pid), conf["base_url"])
+
     def connection(self, provider_id: str) -> tuple[str | None, str]:
         """(key, base_url) for a request to this provider. Server side only."""
         if provider_id not in PROVIDERS:
