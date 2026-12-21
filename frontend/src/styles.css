@@ -476,6 +476,17 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .card-head-button svg { transition: transform 0.2s var(--ease); color: var(--muted); }
 .card-head-button svg.rotate { transform: rotate(180deg); }
 .card-head-button + .card-body { border-top: 1px solid var(--line); }
+.inspector-toggle { flex: 1; margin: -0.85rem -1rem; position: relative; }
+.inspector-toggle button {
+  width: 100%; display: flex; align-items: center; gap: 0.5rem; border: 0; background: transparent;
+  padding: 0.85rem 1rem; cursor: pointer; text-align: left; font: inherit; color: inherit;
+}
+.inspector-toggle button:hover { background: rgb(255 255 255 / 0.35); }
+/* The title takes the free space, so the chevron sits at the right edge with or without a pill. */
+.card-head .inspector-toggle .mono-title { flex: 1; white-space: nowrap; color: var(--ink); }
+.inspector.folded .card-head { border-bottom: 0; }
+.inspector-toggle svg { flex: none; transition: transform 0.2s var(--ease); color: var(--muted); }
+.inspector-toggle svg.rotate { transform: rotate(180deg); }
 
 .field-label { display: inline-flex; align-items: center; gap: 0.35rem; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 0.45rem; }
 .field-label-row { display: flex; align-items: center; justify-content: space-between; }
