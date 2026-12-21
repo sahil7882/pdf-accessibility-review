@@ -740,3 +740,7 @@ a.local-pill:hover { border-color: var(--line-strong); color: var(--ink-2); }
 .settings .hint svg, .settings .notice svg { vertical-align: -2px; }
 .consent-toggle { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer; }
 .consent-toggle input { width: 1.05rem; height: 1.05rem; }
+.bookmarks-line { display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.6rem; color: var(--ink-2); }
+.bookmarks-choice { margin-bottom: 0.75rem; }
+.bookmarks-choice legend { display: flex; align-items: center; gap: 0.35rem; }
+.choice:has(input:disabled) { cursor: default; opacity: 0.6; }

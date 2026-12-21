@@ -74,6 +74,7 @@ own.
   "lang_from": "pdf | default | set",
   "tags_choice": "retag | repair | keep | null (only for an original that is already tagged)",
   "elements_from": "detected | tags",
+  "bookmarks": "keep | headings | null",
   "formulas_choice": "manual | model | leave_out | null",
   "formulas_left_out": 0,
   "characters": [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}],
@@ -121,6 +122,14 @@ Rules:
   the review started from the original's own tags (`elements_from: "tags"`, below); `keep` exports the original's own
   tags unchanged: finalize still writes title, language, `MarkInfo` and the PDF/UA
   identification, but `elements` are not used and there is no review attestation.
+- **Bookmarks:** finalize (`outlines.py`) builds the outline from the `H` elements with text, in
+  `elements` order, nested by `level` (a skipped level nests under the nearest higher heading),
+  each pointing at its heading's top-left corner (`/XYZ`) and, when the tagged H1–H6 elements line
+  up one to one with the reviewed headings, at its structure element (`/SE`). The top level is
+  open, deeper levels folded. 21 pages or more (Acrobat's threshold for bookmarks) also set
+  `PageMode /UseOutlines` unless the original chose another view. An original's own bookmarks
+  (the writer keeps them) stay unless `bookmarks` is `headings`; `null`/absent behaves as `keep`.
+  Headings without text are left out and reported. With `tags_choice: "keep"` nothing changes.
 - **Table cells:** `header` "column" or "row" → `TH`; null → `TD`. An empty header cell is read as a
   blank header with every cell it heads, so the review asks the reviewer to make it a data cell
   (`header: null`) or give it `header_text`, the header it stands for. `header_texts.py` writes that
@@ -512,6 +521,9 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   (artifacts) is drawn dashed and hidden from assistive technology.
 - **Reading order:** a dnd-kit sortable list is the authoritative order; mouse drag or Space, arrow
   keys, Space. Moves are announced.
+- **Bookmarks:** the export card says how many bookmarks the headings will give (from
+  `GET …/bookmarks`, the original's count and pages). When the original has its own, it offers
+  keeping them or replacing them with the headings (`bookmarks` in the contract, an undoable edit).
 - **Right-hand cards:** each card (proposals out of date, existing tags, unreadable formulas,
   inspector, export, fonts, headers and footers) folds away from its heading, a button with
   `aria-expanded`. Which of the first five are folded is kept in the browser's `localStorage`

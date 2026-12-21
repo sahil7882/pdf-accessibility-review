@@ -18,6 +18,7 @@ Endpoints (all under /api, JSON unless noted):
   PUT    /documents/{id}/reviewed         save the reviewer's version
   GET    /documents/{id}/fonts            the font report
   GET    /documents/{id}/existing-tags    how much of an already-tagged original is tagged, by what
+  GET    /documents/{id}/bookmarks        how many bookmarks the original has
   GET    /documents/{id}/proposal/{src}   proposed elements: from the layout model or its own tags
   POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox, reader}): local or AI
   POST   /documents/{id}/formulas         read many formulas in the background (local or AI)
@@ -53,6 +54,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
+import pikepdf
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi import Path as PathParam
 from fastapi.responses import (
@@ -73,6 +75,7 @@ from pdfua_remediator.formulas import Recognizer, TexTeller, crop, suggest
 from pdfua_remediator.header_texts import MAX_HEADER_TEXT
 from pdfua_remediator.list_blocks import in_item_problem
 from pdfua_remediator.lists import level_problem
+from pdfua_remediator.outlines import BOOKMARK_CHOICES, count_outline
 from pdfua_remediator.proposals import FORMULA_CHOICES, LANG_SOURCES, valid_lang
 from pdfua_remediator.server import refresh as proposals_refresh
 from pdfua_remediator.server.formula_reads import Busy, FormulaReads, valid_boxes
@@ -409,6 +412,18 @@ def create_app(
         if report is None:  # processed before this report existed
             raise HTTPException(404, "no existing-tags report for this document")
         return report
+
+    @app.get(
+        "/api/documents/{doc_id}/bookmarks",
+        summary="Bookmarks of the original",
+    )
+    def original_bookmarks(doc_id: str = DocId) -> dict:
+        """How many bookmarks (outline items, at every level) the uploaded PDF has, and its
+        page count. An original's bookmarks are kept at export unless the reviewed document's
+        `bookmarks` is "headings"; without any, bookmarks are built from the headings."""
+        ready(doc_id)
+        with pikepdf.open(store.original(doc_id)) as pdf:
+            return {"original": count_outline(pdf), "pages": len(pdf.pages)}
 
     @app.get(
         "/api/documents/{doc_id}/proposal/{source}",
@@ -788,6 +803,10 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
         problems.append(
             f"'tags_choice' must be one of {', '.join(TAGS_CHOICES)}, or null"
         )
+    if body.get("bookmarks") not in (None, *BOOKMARK_CHOICES):
+        problems.append(
+            f"'bookmarks' must be one of {', '.join(BOOKMARK_CHOICES)}, or null"
+        )
     if body.get("formulas_choice") not in (None, *FORMULA_CHOICES):
         problems.append(
             f"'formulas_choice' must be one of {', '.join(FORMULA_CHOICES)}, or null"
@@ -917,6 +936,7 @@ def run_export(store: Store, doc_id: str) -> None:
                 "lists_nested": result.finalize.lists_nested,
                 "lists_nested_skipped": result.finalize.lists_nested_skipped,
                 "headers_linked": result.finalize.headers_linked,
+                "bookmarks": result.finalize.bookmarks,
                 "report": result.summary(),
             },
         )

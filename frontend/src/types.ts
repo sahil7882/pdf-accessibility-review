@@ -95,6 +95,9 @@ export interface Reviewed {
   tags_choice?: TagsChoice | null;
   /** Where the elements came from: the layout model, or the original's own tags (repair). */
   elements_from?: ElementSource;
+  /** An original's own bookmarks: kept (null/absent, "keep") or replaced by ones built from the
+   * headings ("headings"). Without any, bookmarks are always built from the headings. */
+  bookmarks?: BookmarksChoice | null;
   /** For formulas whose characters don't read as text, decided for all at once. */
   formulas_choice?: FormulasChoice | null;
   /** How many such formulas the reviewer left out as decoration. */
@@ -109,6 +112,13 @@ export interface Reviewed {
 }
 
 export type TagsChoice = "retag" | "repair" | "keep";
+export type BookmarksChoice = "keep" | "headings";
+
+/** The original's bookmarks (outline items at every level) and its page count. */
+export interface OriginalBookmarks {
+  original: number;
+  pages: number;
+}
 
 /** A character (font, character code) and the text the reviewer says it stands for. */
 export interface CharacterText {
@@ -257,6 +267,8 @@ export interface ExportResult {
   lists_nested_skipped?: string[];
   /** Complex tables whose cells were linked to their header cells (Headers/IDs), one line each. */
   headers_linked?: string[];
+  /** What was done with the bookmarks: built from the headings or the original's kept. */
+  bookmarks?: string[];
   /** Paragraphs and tables put into the list item before them, and those left where they were. */
   blocks_in_items?: string[];
   blocks_in_items_skipped?: string[];
