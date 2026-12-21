@@ -105,6 +105,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
             merged: [],
             lists_nested: ["#2 L: 2 of 5 items in a nested list"],
             headers_linked: ["table 1 (page 1): 11 cells linked to their 7 header cells"],
+            blocks_in_items: ["#2 P (page 1): put into item 1 of the list before it (#1)"],
             review: { elements: 3, checked: 1, figures_without_alt: 1, tables_without_headers: 0 },
             attestation_embedded: true,
             xmp_schemas_described: ["pdfuaid", "pdfuarev"],
@@ -345,6 +346,7 @@ test("export reports machine checks without claiming accessibility", async ({ pa
   await expect(page.getByText("At export you had checked 1 of 3 elements.")).toBeVisible();
   await expect(page.getByText("1 list tagged with nested lists, from the item levels.")).toBeVisible();
   await expect(page.getByText(/1 complex table: each cell is linked to all of its header cells/)).toBeVisible();
+  await expect(page.getByText(/1 paragraph or table read\s+inside the list item before it/)).toBeVisible();
   await expect(page.getByText("1 figure went out without alt text.")).toBeVisible();
   await expect(page.getByText("This record is also written into the PDF's metadata (XMP).")).toBeVisible();
   await expect(page.getByText(/The file claims PDF\/A, so the new metadata is described/)).toBeVisible();
@@ -797,6 +799,38 @@ test("list items are indented into a nested list and back, by keyboard", async (
     "#2 L item 2 indented to level 2",
     "#2 L item 3 indented to level 2",
     "#2 L item 3 outdented to level 1",
+  ]);
+});
+
+test("a paragraph is read inside the list item above it, and the list goes on after it", async ({ page }) => {
+  const step1: Element = { type: "L", page: 1, bbox: [100, 520, 450, 560], items: [{ bbox: [100, 530, 450, 560], text: "1. Fill in the form" }] };
+  const more: Element = { type: "P", page: 1, bbox: [118, 470, 450, 515], text: "Use black ink." };
+  const step2: Element = { type: "L", page: 1, bbox: [100, 400, 450, 460], items: [{ bbox: [100, 430, 450, 460], text: "2. Sign it" }] };
+  const saved = await mockApi(page, { ...REVIEWED, elements: [REVIEWED.elements[0], step1, more, step2], artifacts: [] });
+  await openReview(page);
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+
+  await page.getByRole("button", { name: /^#4 L, reading order 4/ }).click();
+  await expect(inspector.getByText(/Goes on from list/)).toHaveCount(0); // a plain paragraph is between
+  await page.getByRole("button", { name: /^#3 P, reading order 3/ }).click();
+  await expect(inspector.getByText("Part of the list item above?")).toBeVisible();
+  await inspector.getByRole("button", { name: "Read as part of item 1 of list #2" }).click();
+  await expect(inspector.getByText("Part of item 1 of list #2: read inside that item, after its text.")).toBeVisible();
+  await expect(inspector.getByRole("button", { name: "Add to the list above" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^#4 L, reading order 4/ }).click();
+  await inspector.getByRole("button", { name: "Join with list #2" }).click();
+  await expect(inspector.getByText(/Goes on from list #2, past the text in its last item/)).toBeVisible();
+  const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
+
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0].elements[2].in_item).toBe(true);
+  expect(saved[0].elements[3].continues).toBe(true);
+  expect(saved[0].edits).toEqual([
+    "#3 P read as part of item 1 of #2 L",
+    "#4 L joined to #2 L, past the text in its last item",
   ]);
 });
 

@@ -143,6 +143,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `characters_mapped`, `characters_skipped` | Characters given the reviewer's text in their font's Unicode map, and one line for each that could not be |
 | `header_texts_written`, `header_texts_skipped` | Empty header cells given the reviewer's header text (as alt text on the header cell), and one line for each that could not be |
 | `headers_linked` | Complex tables whose cells were linked to all of their header cells (Headers and IDs), one line each |
+| `blocks_in_items`, `blocks_in_items_skipped` | Paragraphs and tables put into the list item before them (one line each), and those left after the list with the reason |
 | `lists_nested`, `lists_nested_skipped` | Lists given nested lists from their items' levels (one line each), and lists left flat with the reason |
 | `actualtext_restored`, `actualtext_skipped` | Replacement texts (ActualText) of the original put back after re-tagging, and one line per page where some could not be |
 | `report` | The whole result as readable lines |

@@ -60,6 +60,7 @@ from pdfua_remediator import logs
 from pdfua_remediator.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
 from pdfua_remediator.formulas import Recognizer, TexTeller, suggest
 from pdfua_remediator.header_texts import MAX_HEADER_TEXT
+from pdfua_remediator.list_blocks import in_item_problem
 from pdfua_remediator.lists import level_problem
 from pdfua_remediator.proposals import FORMULA_CHOICES, LANG_SOURCES, valid_lang
 from pdfua_remediator.server.formula_reads import Busy, FormulaReads, valid_boxes
@@ -630,6 +631,8 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
             )
             if why:
                 problems.append(f"element #{i}: list levels: {why}")
+        if why := in_item_problem(body["elements"], i):
+            problems.append(f"element #{i}: {why}")
     return problems[:50]
 
 
@@ -670,6 +673,8 @@ def run_export(store: Store, doc_id: str) -> None:
                 "actualtext_skipped": result.finalize.actualtext_skipped,
                 "header_texts_written": result.finalize.header_texts_written,
                 "header_texts_skipped": result.finalize.header_texts_skipped,
+                "blocks_in_items": result.finalize.blocks_in_items,
+                "blocks_in_items_skipped": result.finalize.blocks_in_items_skipped,
                 "lists_nested": result.finalize.lists_nested,
                 "lists_nested_skipped": result.finalize.lists_nested_skipped,
                 "headers_linked": result.finalize.headers_linked,

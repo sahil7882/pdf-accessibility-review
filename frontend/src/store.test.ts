@@ -632,3 +632,74 @@ describe("table grid commands", () => {
     expect(state().undoStack).toHaveLength(0);
   });
 });
+
+describe("blocks in list items", () => {
+  const blockDoc = (): Reviewed => ({
+    ...doc(),
+    elements: [
+      { type: "L", page: 1, bbox: [72, 680, 500, 700], items: [{ bbox: [72, 680, 500, 700], text: "1. Step" }] },
+      { type: "P", page: 1, bbox: [90, 640, 500, 670], text: "More about step 1" },
+      {
+        type: "Table",
+        page: 1,
+        bbox: [90, 560, 500, 630],
+        rows: 1,
+        cols: 1,
+        in_item: true,
+        review: [{ code: "list-item-block", level: "confirm", message: "Indented under item 1" }],
+        cells: [],
+      },
+      {
+        type: "L",
+        page: 1,
+        bbox: [72, 500, 500, 550],
+        items: [{ bbox: [72, 530, 500, 550], text: "2. Step", level: 1 }],
+      },
+      { type: "P", page: 1, bbox: [72, 400, 500, 450], text: "After" },
+    ],
+  });
+  beforeEach(() => state().load(blockDoc()));
+  const el = (i: number) => state().reviewed!.elements[i];
+
+  it("setInItem reads a paragraph after a list as part of its last item", () => {
+    state().setInItem(1, true);
+    expect(el(1).in_item).toBe(true);
+    expect(state().reviewed!.edits).toEqual(["#2 P read as part of item 1 of #1 L"]);
+  });
+
+  it("setInItem needs a list right before, past other blocks in the item", () => {
+    state().setInItem(4, true); // right after #4 L
+    expect(el(4).in_item).toBe(true);
+    state().undo();
+    state().setInItem(0, true); // not a P or Table
+    expect(state().undoStack).toHaveLength(0);
+  });
+
+  it("taking a block out takes the blocks after it out too, and separates the list joined past them", () => {
+    state().setInItem(1, true);
+    state().continueList(3);
+    expect(el(3).continues).toBe(true);
+    expect(el(3).items?.[0].level).toBe(1); // a continued list keeps its level
+    state().setInItem(1, false);
+    expect(el(1).in_item).toBeUndefined();
+    expect(el(2).in_item).toBeUndefined();
+    expect(el(2).review).toBeUndefined(); // the proposal's flag goes with it
+    expect(el(3).continues).toBeUndefined();
+    expect(el(3).items?.[0].level).toBeUndefined(); // a list of its own starts at level 0
+    expect(state().reviewed!.edits.at(-1)).toBe(
+      "#2 P taken out of the list item, with the 1 block after it; #4 L is a list of its own again",
+    );
+  });
+
+  it("continueList needs blocks between the two lists", () => {
+    state().continueList(3); // #2 P is not in the item: the list before is not reachable
+    expect(state().undoStack).toHaveLength(0);
+  });
+
+  it("a block with no list right before it gets a note to fix", () => {
+    state().setInItem(1, true);
+    state().remove(0);
+    const notes = notesFor(state().reviewed!.elements)[0];
+    expect(notes.map((n) => n.code)).toContain("list-item-no-list");
+  });
+});

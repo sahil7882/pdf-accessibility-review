@@ -5,6 +5,7 @@ that Accessure's free tier leaves out.
   `header_texts`
 - tables and lists broken across pages become one structure element each, when the writer
   left a continuation map (OUT.pdf.map.json); see `continuations`
+- paragraphs and tables the reviewer put in a list item move into that item; see `list_blocks`
 - list items the reviewer put at a deeper level move into a list inside the item before them;
   see `lists`
 - the cells of complex tables are linked to their header cells (Headers and IDs); see
@@ -39,6 +40,7 @@ import pikepdf
 from pdfua_remediator.actualtext import restore_actual_text
 from pdfua_remediator.continuations import merge_continuations, pair_parts
 from pdfua_remediator.header_texts import apply_header_texts
+from pdfua_remediator.list_blocks import attach_blocks, find_targets
 from pdfua_remediator.lists import nest_lists
 from pdfua_remediator.table_headers import link_headers
 from pdfua_remediator.unicode_map import add_unicode
@@ -129,6 +131,9 @@ class FinalizeResult:
     cidsets_removed: int = 0
     # Whether the attestation was written into the XMP (not when there was none to write).
     attestation_written: bool = False
+    # Paragraphs and tables put into the list item before them, one line each; and those left.
+    blocks_in_items: list[str] = field(default_factory=list)
+    blocks_in_items_skipped: list[str] = field(default_factory=list)
     # In a file that claims PDF/A: the XMP schemas given an extension schema description.
     xmp_schemas_described: list[str] = field(default_factory=list)
     # The original's ActualText spans put back after re-tagging, and the ones that couldn't be.
@@ -170,18 +175,29 @@ def finalize(
         continuation_map = json.loads(map_path.read_text(encoding="utf-8"))
     with pikepdf.open(src) as pdf:
         # Before the merge: each built table part is still its own Table.
-        headers = apply_header_texts(pdf, continuation_map, elements)
+        headers = apply_header_texts(
+            pdf, continuation_map, elements
+        )  # Table parts only
         result.header_texts_written = headers.written
         result.header_texts_skipped = headers.skipped
         # Also before the merge: each built list part is still its own L.
-        list_parts = [p for p in continuation_map or [] if p["type"] == "L"]
+        blocks = find_targets(pdf, continuation_map or [])
+        # The Table and L parts (the map also names the paragraphs put in list items).
+        parts = [p for p in continuation_map or [] if p["type"] in ("Table", "L")]
+        list_parts = [p for p in parts if p["type"] == "L"]
         nesting = any(any(p.get("levels") or []) for p in list_parts)
         lists_of, list_problems = pair_parts(pdf, list_parts) if nesting else ({}, [])
         if continuation_map is not None:
-            merge = merge_continuations(pdf, continuation_map)
+            merge = merge_continuations(pdf, parts)
             if merge.problems:
                 raise MergeError(merge.problems)
             result.merged = list(merge.merged)
+        # After the merge, before nesting: a sub-list in the same item follows the block.
+        attached = attach_blocks(blocks)
+        result.blocks_in_items, result.blocks_in_items_skipped = (
+            attached.attached,
+            attached.skipped,
+        )
         if list_problems:
             result.lists_nested_skipped.append(
                 "nested lists left flat: the lists could not be identified "

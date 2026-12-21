@@ -85,6 +85,8 @@ class ExportResult:
         lines += [
             f"tables: header text not written: {x}" for x in fin.header_texts_skipped
         ]
+        lines += [f"lists: {x}" for x in fin.blocks_in_items]
+        lines += [f"lists: {x}" for x in fin.blocks_in_items_skipped]
         lines += [f"lists: {x}" for x in fin.lists_nested]
         lines += [f"tables: {x}" for x in fin.headers_linked]
         lines += [f"lists: {x}" for x in fin.lists_nested_skipped]

@@ -211,6 +211,15 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
               </details>
             )}
             {!!r.merged?.length && <p className="small">Merged across pages: {r.merged.join("; ")}</p>}
+            {!!r.blocks_in_items?.length && (
+              <p className="small">
+                {r.blocks_in_items.length} paragraph{r.blocks_in_items.length === 1 ? " or table" : "s or tables"} read
+                inside the list item before {r.blocks_in_items.length === 1 ? "it" : "them"}.
+              </p>
+            )}
+            {!!r.blocks_in_items_skipped?.length && (
+              <p className="small">Left after the list: {r.blocks_in_items_skipped.join("; ")}</p>
+            )}
             {!!r.lists_nested?.length && (
               <p className="small">
                 {r.lists_nested.length} list{r.lists_nested.length === 1 ? "" : "s"} tagged with nested lists, from the

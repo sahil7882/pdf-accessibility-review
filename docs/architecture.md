@@ -145,6 +145,22 @@ Rules:
   list `list-nested` ("confirm"). A list read from existing tags keeps the depth of its L tags.
   A list part that continues on the next page carries the indents over: its first item takes the
   level whose indent it matches.
+- **Paragraphs and tables in a list item:** a P or Table may carry `in_item: true`: it belongs to
+  the item before it in reading order, the last item of the L right before it (past other
+  `in_item` blocks). A list that goes on after such blocks is a later part (`continues: true`)
+  of the same list. The writer builds each block beside the list and records in its map which
+  list it follows (`item_of`), and for a P its place among the paragraphs built on its page
+  (`nth` of `of`), since nothing else tells one /P from another; finalize
+  (`list_blocks.attach_blocks`) moves it into that item's LBody, after the item's text, once
+  the page parts are merged and before nesting, so a sub-list in the same item comes after it.
+  A block it cannot identify with certainty stays after the list, and the export says why; a
+  block with no list right before it (say, after a reorder) stays where it is, with a writer
+  warning and a "decide" note in the UI. Proposals (`list_blocks.propose_in_item`) mark a P or
+  Table that starts below the list's last item on the same page, within about two lines, at
+  least 10 pt right of the item's left edge and at most 60 pt (another lined up with it joins
+  the same item), and join a list that follows at one of the list's indents; both are flagged
+  "confirm" (`list-item-block`, `list-continues`). Existing tags that put a P or Table inside a
+  list item are read as part of the item's text for now.
 - **Multi-page tables and lists:** a later part has `continues: true` (joins the nearest
   earlier element of the same type) and a table part may have `repeat_header_rows: n` (its first n
   rows repeat the header: left as pagination Artifact). `propose_continuations` sets these with
@@ -165,7 +181,7 @@ Rules:
   `[{"code", "level", "message"}]`. `level` "confirm" = we guessed, check it; "decide" = we couldn't.
   Codes so far: `table-no-headers` (decide), `table-headers-from-style` (confirm),
   `table-grid-repaired` (confirm), `table-continues` (confirm when joined, decide when only
-  suspected), `list-continues` (confirm), `formula-as-text` (confirm: math tagged as a P of
+  suspected), `list-continues` (confirm), `list-item-block` (confirm), `formula-as-text` (confirm: math tagged as a P of
   readable characters) and `formula-unreadable` (decide: more than 10 % of its characters are
   U+FFFD; make it a Figure with alt text, or remove it), `formula-model-read` (confirm: a bulk
   model pass wrote this formula's LaTeX and alt text; see below). The writer ignores it; the UI shows it,

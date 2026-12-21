@@ -500,6 +500,19 @@ def test_validate_reviewed_shape():
             "before it"
         )
     ]
+    lst["items"][1]["level"] = 1
+    para = {"type": "P", "page": 1, "bbox": [0, 0, 10, 10], "in_item": True}
+    assert validate_reviewed(dict(ok, elements=[lst, para]), 1) == []
+    heading = {
+        "type": "H",
+        "page": 1,
+        "bbox": [0, 0, 10, 10],
+        "level": 2,
+        "in_item": True,
+    }
+    assert validate_reviewed(dict(ok, elements=[lst, heading]), 1) == [
+        "element #1: only a P or Table can be in a list item"
+    ]
     given = [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}]
     assert validate_reviewed(dict(ok, characters=given), 1) == []
     assert validate_reviewed(dict(ok, characters="x"), 1) == [

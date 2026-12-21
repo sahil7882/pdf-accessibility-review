@@ -10,6 +10,8 @@ import {
   canOutdent,
   fixLevels,
   headerFor,
+  IN_ITEM_TYPES,
+  listBefore,
   itemLevel,
   MODEL_READ,
   subtreeEnd,
@@ -73,6 +75,10 @@ export interface ReviewState {
   setListItemLevel: (index: number, item: number, delta: 1 | -1) => void;
   /** Add the paragraph at `index` to the list just before it, as its last item. */
   appendToList: (index: number) => void;
+  /** Read a P or Table as part of the list item before it, or as its own block again. */
+  setInItem: (index: number, inItem: boolean) => void;
+  /** Join a list to the list before it, past the paragraphs and tables in that list's last item. */
+  continueList: (index: number) => void;
   /** Replace a list with one paragraph per item (text that only looked like a list). */
   listToParagraphs: (index: number) => void;
   /** Merge table row/column `k` with the next one (a wrapped cell read as a second line). */
@@ -416,6 +422,56 @@ export const useReview = create<ReviewState>()((set, get) => {
         },
         index - 1,
       );
+    },
+
+    setInItem: (index, inItem) => {
+      const els = get().reviewed?.elements;
+      const e = els?.[index];
+      if (!els || !e || !IN_ITEM_TYPES.has(e.type) || Boolean(e.in_item) === inItem) return;
+      const list = listBefore(els, index);
+      if (inItem && list === null) return;
+      // Blocks after this one in the same item, and a list joined past them, lose their item.
+      let end = index + 1;
+      while (end < els.length && els[end].in_item && IN_ITEM_TYPES.has(els[end].type)) end++;
+      const after = !inItem && els[end]?.type === "L" && els[end].continues && end > index ? end : null;
+      const followers = end - index - 1;
+      const what = inItem
+        ? `${describe(e, index)} read as part of item ${els[list!].items?.length ?? 0} of ${describe(els[list!], list!)}`
+        : `${describe(e, index)} taken out of the list item` +
+          (followers ? `, with the ${followers} block${followers === 1 ? "" : "s"} after it` : "") +
+          (after !== null ? `; ${describe(els[after], after)} is a list of its own again` : "");
+      command(what, (d) => {
+        const drop = (k: number) => {
+          const t = d.elements[k];
+          delete t.in_item;
+          if (t.review) {
+            t.review = t.review.filter((f) => f.code !== "list-item-block");
+            if (!t.review.length) delete t.review;
+          }
+        };
+        if (inItem) {
+          d.elements[index].in_item = true;
+          return;
+        }
+        for (let k = index; k < end; k++) drop(k);
+        if (after !== null) {
+          const l = d.elements[after];
+          delete l.continues;
+          if (l.items) fixLevels(l.items);
+        }
+      });
+    },
+    continueList: (index) => {
+      const els = get().reviewed?.elements;
+      const e = els?.[index];
+      if (!els || !e || e.type !== "L" || e.continues) return;
+      const list = listBefore(els, index);
+      if (list === null || list === index - 1) return;
+      command(`${describe(e, index)} joined to ${describe(els[list], list)}, past the text in its last item`, (d) => {
+        const l = d.elements[index];
+        l.continues = true;
+        if (l.items) fixLevels(l.items, true);
+      });
     },
 
     listToParagraphs: (index) => {
