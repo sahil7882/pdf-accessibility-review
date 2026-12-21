@@ -1,5 +1,6 @@
-import { AlertCircle, CheckCircle2, Info, Lock } from "lucide-react";
+import { AlertCircle, CheckCircle2, Cloud, Info, Lock, Settings } from "lucide-react";
 import type { ReactNode } from "react";
+import { privacyLine, useAi } from "../aiSettings";
 import { useToasts } from "../toasts";
 
 const LAST_DOC = "pdfua.lastDoc";
@@ -20,9 +21,10 @@ function lastDoc(): string | null {
   }
 }
 
-/** The bar on every screen: brand, local-only note, Documents/Workbench switch, screen actions. */
-export function TopNav({ view, actions }: { view: "documents" | "workbench"; actions?: ReactNode }) {
+/** The bar on every screen: brand, where documents go, Documents/Workbench/Settings, screen actions. */
+export function TopNav({ view, actions }: { view: "documents" | "workbench" | "settings"; actions?: ReactNode }) {
   const docId = lastDoc();
+  const privacy = privacyLine(useAi((s) => s.settings));
   return (
     <header className="top-nav">
       <div className="top-nav-left">
@@ -32,11 +34,11 @@ export function TopNav({ view, actions }: { view: "documents" | "workbench"; act
             ✦
           </span>
         </a>
-        <span className="local-pill">
+        <a className={`local-pill${privacy.cloud ? " cloud" : ""}`} href="#/settings">
           <span className="dot" aria-hidden="true" />
-          <Lock size={11} aria-hidden="true" />
-          Local only · documents stay on this computer
-        </span>
+          {privacy.cloud ? <Cloud size={11} aria-hidden="true" /> : <Lock size={11} aria-hidden="true" />}
+          {privacy.text}
+        </a>
       </div>
       <nav className="segmented" aria-label="Screens">
         <a href="#/" aria-current={view === "documents" ? "page" : undefined}>
@@ -54,6 +56,9 @@ export function TopNav({ view, actions }: { view: "documents" | "workbench"; act
             Workbench
           </span>
         )}
+        <a href="#/settings" aria-current={view === "settings" ? "page" : undefined}>
+          <Settings size={13} aria-hidden="true" /> Settings
+        </a>
       </nav>
       <div className="top-nav-actions">{actions}</div>
     </header>

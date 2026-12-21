@@ -266,3 +266,48 @@ export interface DocumentInfo {
   created: number;
   updated: number;
 }
+
+export type AiProviderId = "anthropic" | "openai" | "gemini" | "openai_compatible";
+
+/** One provider in the AI settings. `has_key` says whether a key is in the keychain; the key itself
+ * never comes back from the server. */
+export interface AiProvider {
+  id: AiProviderId;
+  name: string;
+  model: string;
+  default_model: string;
+  base_url: string;
+  needs_base_url: boolean;
+  key_optional: boolean;
+  has_key: boolean;
+  /** Where requests go, in plain words ("Anthropic", "the endpoint you enter"). */
+  destination: string;
+  leaves_machine: boolean;
+  /** A key and page crops would go over plain http to another machine. */
+  unencrypted: boolean;
+}
+
+export interface AiSettings {
+  enabled: boolean;
+  enabled_at: number | null;
+  provider: AiProviderId | null;
+  /** AI is on and its provider is not on this computer. */
+  leaves_machine: boolean;
+  keychain: { available: boolean; name: string };
+  providers: AiProvider[];
+}
+
+export interface AiModel {
+  id: string;
+  label: string;
+  /** Whether the model reads images, when the provider says. */
+  images: boolean | null;
+}
+
+export type AiModels = { ok: true; models: AiModel[] } | { ok: false; message: string };
+
+export interface AiSettingsChange {
+  enabled?: boolean;
+  provider?: AiProviderId | null;
+  providers?: Partial<Record<AiProviderId, { model?: string; base_url?: string }>>;
+}

@@ -3,7 +3,7 @@
 An open-source, local, human-in-the-loop tool that makes untagged PDFs accessible to screen
 readers: free PDF accessibility remediation (PDF tagging) for PDF/UA-1, WCAG 2.1 AA,
 Section 508, ADA Title II and European Accessibility Act work. It runs on your computer;
-documents are never uploaded.
+documents are never uploaded unless you turn on a cloud AI provider yourself.
 
 **A layout model proposes the structure → a person reviews it → the tags are written into the
 untouched original → veraPDF validates the result.**
@@ -22,6 +22,10 @@ What you can do with it:
   against the page, or a whole book's worth at once.
 - Give characters that have no Unicode meaning (symbols, ligatures, bracket pieces) the text they
   stand for, so screen readers, copy and search get it right.
+- Optionally connect an AI provider: Claude, OpenAI, Gemini, or an OpenAI-compatible endpoint,
+  such as a model you run yourself with Ollama, LM Studio, llama.cpp or vLLM. Keys are kept in your
+  operating system's keychain. It is off until you turn it on, and the app shows when page crops
+  can leave your computer.
 - Export a tagged PDF and see the veraPDF PDF/UA-1 machine checks, with proof that the page
   itself did not change.
 

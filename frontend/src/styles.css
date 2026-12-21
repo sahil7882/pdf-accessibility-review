@@ -705,3 +705,27 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .header-text-input { flex: 1; min-width: 8rem; padding: 0.25rem 0.5rem; font-size: 0.85rem; }
 .join-box { display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; padding: 0.6rem 0.7rem; margin-bottom: 0.6rem; border: 1px dashed var(--line-strong); border-radius: 10px; }
 .join-box p { margin: 0; }
+
+/* ---- Settings ------------------------------------------------------------------------------- */
+a.local-pill { text-decoration: none; }
+a.local-pill:hover { border-color: var(--line-strong); color: var(--ink-2); }
+.local-pill.cloud { background: var(--warn-tint); color: var(--warn-ink); border-color: rgb(217 119 6 / 0.35); }
+.local-pill.cloud .dot { background: #d97706; }
+.segmented > a svg { vertical-align: -2px; }
+.settings { display: flex; flex-direction: column; gap: 1.25rem; padding-block: 2rem 4rem; max-width: 52rem; }
+.settings-body { display: flex; flex-direction: column; gap: 1.1rem; }
+.provider-choice { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+.provider-choice legend { padding: 0; }
+.provider-option { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; cursor: pointer; }
+.provider-note { color: var(--muted); font-size: 0.78rem; }
+.provider-form { display: flex; flex-direction: column; gap: 1rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.settings-field { display: flex; flex-direction: column; gap: 0.35rem; }
+.settings-field > input { max-width: 32rem; }
+.settings-field .field-label { margin-bottom: 0; }
+.settings-field > .btn { align-self: flex-start; }
+.settings-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.settings-row input { flex: 1 1 16rem; max-width: 24rem; }
+.settings-status:empty { display: none; }
+.settings .hint svg, .settings .notice svg { vertical-align: -2px; }
+.consent-toggle { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer; }
+.consent-toggle input { width: 1.05rem; height: 1.05rem; }
