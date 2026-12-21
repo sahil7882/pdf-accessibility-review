@@ -1,7 +1,9 @@
 """Read many formulas with the model in the background: the reviewer's "read them all" choice.
 
-One pass per document at a time, in its own thread, sharing the recognizer (and its lock) with
-the one-box suggestions, which wait at most one formula. Results are kept in memory for the
+One pass per document at a time, in its own thread. The local model is shared (with its lock)
+with the one-box suggestions, which wait at most one formula. An AI provider's reader is given
+per pass; it reads several crops at once (`parallel`). Crops are always rendered one at a time,
+in the pass's thread (pdfium is not thread-safe). Results are kept in memory for the
 running pass and written to `formula_reads.json` as they come, so a restart keeps what was read
 (the pass itself stops; its state then reads "stopped"). The LaTeX is a model's reading: the UI
 marks every formula it is applied to as not checked by a person.
@@ -12,9 +14,11 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pdfua_remediator.ai.providers import ProviderError
 from pdfua_remediator.formulas import Recognizer, clean, crop
 from pdfua_remediator.server.store import Store
 
@@ -33,6 +37,8 @@ class Busy(RuntimeError):
 class _Pass:
     boxes: list[dict]
     model: str
+    recognizer: Recognizer
+    reader: str = "local"  # local | ai
     started: float = field(default_factory=time.time)
     state: str = "running"  # running | done | cancelled | failed
     error: str | None = None
@@ -48,6 +54,7 @@ class _Pass:
             "done": done,
             "failed": sum(1 for r in self.results if "error" in r),
             "model": self.model,
+            "reader": self.reader,
             "error": self.error,
             "seconds_per_formula": round(self.seconds / done, 2) if done else None,
             "since": since,
@@ -62,12 +69,21 @@ class FormulaReads:
         self._passes: dict[str, _Pass] = {}
         self._lock = threading.Lock()
 
-    def start(self, doc_id: str, boxes: list[dict]) -> dict:
+    def start(
+        self, doc_id: str, boxes: list[dict], recognizer: Recognizer | None = None
+    ) -> dict:
+        """Read the boxes with `recognizer` (an AI provider's reader), else the local model."""
+        chosen = recognizer or self._recognizer
         with self._lock:
             current = self._passes.get(doc_id)
             if current and current.state == "running":
                 raise Busy("formulas are already being read for this document")
-            job = _Pass(boxes, getattr(self._recognizer, "name", "model"))
+            job = _Pass(
+                boxes,
+                getattr(chosen, "name", "model"),
+                chosen,
+                "ai" if recognizer is not None else "local",
+            )
             self._passes[doc_id] = job
         threading.Thread(
             target=self._run,
@@ -113,30 +129,51 @@ class FormulaReads:
             job.cancel.set()
 
     def _run(self, doc_id: str, job: _Pass) -> None:
+        width = max(1, int(getattr(job.recognizer, "parallel", 1)))
+        pool = (
+            ThreadPoolExecutor(width, thread_name_prefix="pdfua-read")
+            if width > 1
+            else None
+        )
         try:
             pdf: Path = self._store.original(doc_id)
-            for i, box in enumerate(job.boxes):
+            for start in range(0, len(job.boxes), width):
                 if job.cancel.is_set():
                     job.state = "cancelled"
                     break
+                window = job.boxes[start : start + width]
                 began = time.perf_counter()
-                try:
-                    image = crop(pdf, box["page"], box["bbox"])
-                    result = {**box, "latex": clean(self._recognizer(image))}
-                except (
-                    ValueError
-                ) as e:  # an empty or off-page box: the model can't see it
-                    result = {**box, "error": str(e)}
+                images = []
+                for box in window:
+                    try:
+                        images.append(crop(pdf, box["page"], box["bbox"]))
+                    except ValueError as e:  # an empty or off-page box: nothing to show
+                        images.append(e)
+                read = (pool.map if pool else map)(self._read_one(job), images)
+                for box, outcome in zip(window, list(read), strict=True):
+                    if isinstance(outcome, Exception):
+                        job.results.append({**box, "error": str(outcome)})
+                    else:
+                        job.results.append({**box, "latex": outcome})
+                # Wall time per window: with several in flight, the estimate is per formula.
                 job.seconds += time.perf_counter() - began
-                job.results.append(result)
-                if (i + 1) % SAVE_EVERY == 0:
+                if len(job.results) % SAVE_EVERY < len(window):
                     self._save(doc_id, job)
             else:
                 job.state = "done"
+        except (
+            ProviderError
+        ) as e:  # key refused, no network: every box would fail the same
+            log.info("%s: reading formulas stopped: %s", doc_id, e)
+            job.state = "failed"
+            job.error = str(e)[:500]
         except Exception as e:  # the model could not run at all (download, memory)
             log.exception("%s: reading formulas failed", doc_id)
             job.state = "failed"
             job.error = f"{type(e).__name__}: {e}"[:500]
+        finally:
+            if pool:
+                pool.shutdown(wait=False, cancel_futures=True)
         log.info(  # counts only: LaTeX is document content
             "%s: formula pass %s, %d of %d read",
             doc_id,
@@ -145,6 +182,18 @@ class FormulaReads:
             len(job.boxes),
         )
         self._save(doc_id, job)
+
+    @staticmethod
+    def _read_one(job: _Pass):
+        def read(image):
+            if isinstance(image, Exception):
+                return image
+            try:
+                return clean(job.recognizer(image))
+            except ValueError as e:  # this image only (declined, no formula, cut off)
+                return e
+
+        return read
 
 
 def valid_boxes(body: object, pages: int) -> tuple[list[dict], str | None]:

@@ -71,8 +71,10 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
     if (path === `documents/${ID}/fonts`) return route.fulfill({ json: fonts });
     if (path === `documents/${ID}/existing-tags` && existingTags) return route.fulfill({ json: existingTags });
     if (path === `documents/${ID}/formulas` && method === "POST") {
-      const boxes = (route.request().postDataJSON() as { boxes: { page: number; bbox: number[] }[] }).boxes;
+      const body = route.request().postDataJSON() as { boxes: { page: number; bbox: number[] }[]; reader?: string };
+      const boxes = body.boxes;
       formulaBoxes.push(...boxes);
+      formulaReaders.push(body.reader ?? "local");
       return route.fulfill({
         status: 202,
         json: { state: "running", total: boxes.length, done: 0, failed: 0, model: "TexTeller", error: null, seconds_per_formula: null, since: 0, results: [] },
@@ -192,6 +194,7 @@ const cspErrors: string[] = [];
 const formulaRequests: unknown[] = [];
 let existingTags: ExistingTags | null = null; // the report for an already-tagged original
 let tagsProposal: Proposal | null = null;
+const formulaReaders: string[] = []; // the reader each formula pass was started with
 const formulaBoxes: { page: number; bbox: number[] }[] = []; // sent to the mocked formula pass // elements from an already-tagged original's own tags
 /** A 1x1 white PNG: the crop the fake model "read". */
 const PIXEL =
@@ -204,6 +207,7 @@ test.beforeEach(() => {
   existingTags = null;
   tagsProposal = null;
   formulaBoxes.length = 0;
+  formulaReaders.length = 0;
 });
 test.afterEach(() => {
   expect(cspErrors, "the page broke the server's CSP").toEqual([]);
@@ -593,6 +597,8 @@ test("unreadable formulas can all be read by the model at once, marked as not ch
   await expect(card.getByText("2 read by the model and not checked yet.", { exact: false })).toBeVisible();
   await expect(panel.getByText("No open decisions")).toBeVisible();
   expect(formulaBoxes.map((b) => b.bbox)).toEqual([[100, 300, 300, 330], [100, 250, 300, 280]]);
+  expect(formulaReaders).toEqual(["local"]); // no AI provider is on: no choice offered
+  await expect(card.getByRole("group", { name: "Which model reads them?" })).toHaveCount(0);
   await expectNoAxeViolations(page);
 
   await page.getByRole("button", { name: "Save changes" }).click();
@@ -1104,7 +1110,7 @@ test("a formula suggestion is checked against the page, corrected, accepted and 
   await expect(inspector.getByRole("img", { name: "The formula as printed on the page" })).toBeVisible();
   const rendered = inspector.getByRole("group", { name: "Your LaTeX, rendered" });
   await expect(rendered.locator(".katex")).toBeVisible();
-  expect(formulaRequests).toEqual([{ page: elements[1].page, bbox: elements[1].bbox }]);
+  expect(formulaRequests).toEqual([{ page: elements[1].page, bbox: elements[1].bbox, reader: "local" }]);
   // Nothing is stored until the reviewer accepts.
   await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
@@ -1274,4 +1280,33 @@ test("AI settings: an OpenAI-compatible endpoint on this computer needs no key a
   await expect(consent).toBeChecked();
   await expect(page.locator(".local-pill")).toHaveText("Local only · AI runs on this computer");
   await expect(page.getByText("Requests go to localhost:11434 on this computer; nothing leaves it.", { exact: true })).toBeVisible();
+});
+
+test("with an AI provider on, formulas can be read by it, in bulk or one at a time", async ({ page }) => {
+  const elements = [...REVIEWED.elements.slice(0, 2), unreadableFormula(300), unreadableFormula(250)];
+  await mockApi(page, { ...REVIEWED, elements });
+  const claude = ai.providers.find((p) => p.id === "anthropic")!;
+  claude.has_key = true;
+  Object.assign(ai, { enabled: true, provider: "anthropic", leaves_machine: true, enabled_at: 1 });
+  await openReview(page);
+  const card = page.getByRole("region", { name: /^Unreadable formulas/ });
+  const readers = card.getByRole("group", { name: "Which model reads them?" });
+  await expect(readers.getByRole("radio", { name: /claude-opus-5-5 \(Claude \(Anthropic\)\): crops go to Anthropic/ })).toBeChecked();
+  await expect(card.getByText(/the crop of each formula, and nothing else, is sent to Anthropic, which bills your key/)).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  // Back to this computer and the detail says so; then the AI again for the pass.
+  await readers.getByRole("radio", { name: "The formula model on this computer" }).check();
+  await expect(card.getByText(/The formula model reads every one on this computer/)).toBeVisible();
+  await readers.getByRole("radio", { name: /claude-opus-5-5/ }).check();
+  await card.getByRole("radio", { name: /^Read them all with the model/ }).check();
+  await expect(card.getByText("Read 2 of 2")).toBeVisible();
+  expect(formulaReaders).toEqual(["ai"]);
+
+  // One at a time from the inspector.
+  await page.getByRole("button", { name: /^#3 Figure, reading order 3/ }).first().click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await expect(inspector.getByText("Sends the crop of this box, and nothing else, to Anthropic (Claude (Anthropic)).")).toBeVisible();
+  await inspector.getByRole("button", { name: "Ask claude-opus-5-5" }).click();
+  await expect.poll(() => formulaRequests.at(-1)).toMatchObject({ reader: "ai" });
 });

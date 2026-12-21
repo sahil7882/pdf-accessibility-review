@@ -467,6 +467,17 @@ interactive docs page, since that would load scripts from a CDN).
   provider's models: it checks the key and address without sending a document or spending tokens.
   Whatever a model returns is a suggestion for the reviewer and is counted unchecked until a
   person confirms it.
+- **Formulas with the AI provider** (`ai/vision.py`, `AiReader`): the same `image -> LaTeX` shape
+  as TexTeller, so `POST …/formula` and the background pass take `"reader": "ai"`. It sends the
+  crop's PNG and a fixed instruction (LaTeX only, no delimiters or equation number, `NONE` when
+  there is no math), nothing else. Claude goes through the Messages API at effort `low`. Models
+  that support them also get server-side refusal fallbacks (`fallbacks: "default"`). OpenAI and
+  compatible endpoints get Chat Completions with a `data:` URL. Gemini gets `generate_content`.
+  The reply is tidied (code fence, `NONE`) and then cleaned like TexTeller's. In a pass, crops are
+  rendered one at a time in the pass's thread (pdfium is not thread-safe) and sent four at a
+  time. Results keep box order. A per-image problem (`ImageError`: declined, cut off, no formula,
+  rate limit) is that box's `error`. A provider problem (`ProviderError`: key, model, network)
+  stops the pass with its reason.
 
 The endpoint list is in `server/app.py`. The review UI (a static build in `frontend/dist`) is
 served from `/` by the same server. The CSP allows `'wasm-unsafe-eval'` only so pdf.js can compile
