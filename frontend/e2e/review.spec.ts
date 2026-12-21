@@ -1356,3 +1356,37 @@ test("an old document's proposals are refreshed, and readable formulas can be re
   await expect(formulas.getByRole("status")).toHaveText("2 formulas updated. Undo takes them back.");
   await expectNoAxeViolations(page);
 });
+
+test("the right-hand cards fold away, stay folded after a reload, and unfold when the app takes you there", async ({ page }) => {
+  existingTags = TAGGED;
+  const elements: Element[] = [...REVIEWED.elements.slice(0, 2), { type: "Figure", page: 1, bbox: [300, 300, 400, 400], alt: "" }];
+  await mockApi(page, { ...REVIEWED, elements, tags_choice: null });
+  await openReview(page);
+  const fold = async (name: RegExp) => {
+    const toggle = page.getByRole("button", { name, expanded: true });
+    await toggle.click();
+    await expect(page.getByRole("button", { name, expanded: false })).toBeVisible();
+  };
+  await fold(/^Existing tags/);
+  await fold(/^Element inspector/);
+  await fold(/^Export and checks/);
+  await expect(page.getByRole("radio", { name: /^Tag it again/ })).toBeHidden();
+  await expect(page.getByText("No element selected")).toBeHidden();
+  await expectNoAxeViolations(page);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Page 1 of 3" })).toBeVisible();
+  for (const name of [/^Existing tags/, /^Element inspector/, /^Export and checks/])
+    await expect(page.getByRole("button", { name, expanded: false })).toBeVisible();
+
+  // The export card's link to the existing tags unfolds that card and lands on its choice.
+  await page.getByRole("button", { name: /^Export and checks/ }).click();
+  await page.getByRole("button", { name: "Go to the existing tags" }).click();
+  await expect(page.getByRole("button", { name: /^Existing tags/, expanded: true })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /^Tag it again/ })).toBeFocused();
+
+  // Selecting an element shows it in the inspector.
+  await page.getByRole("button", { name: /^#3 Figure, reading order 3/ }).first().click();
+  await expect(page.getByRole("button", { name: /^Element inspector/, expanded: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Alternative text" })).toBeVisible();
+});

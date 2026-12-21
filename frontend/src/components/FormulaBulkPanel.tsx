@@ -5,6 +5,7 @@ import { activeProvider, hostOf, useAi } from "../aiSettings";
 import { boxKey, MODEL_READ, pagesText, readableFormulas, unreadableFormulas } from "../review";
 import { useReview } from "../store";
 import type { AiProvider, FormulaPass, FormulaRead, FormulaReader, FormulasChoice } from "../types";
+import { CollapsibleCard } from "./CollapsibleCard";
 
 const SECONDS_EACH = 4; // TexTeller on a laptop CPU, until a pass has measured this computer
 const SECONDS_EACH_AI = 0.5; // a few seconds a request, 4 in flight; replaced by the pass's own measure
@@ -111,9 +112,10 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
   ];
 
   return (
-    <section className="card" aria-labelledby="formulas-heading">
-      <div className="card-body stack-sm">
-        <h2 id="formulas-heading" className="mono-title">
+    <CollapsibleCard
+      id="formulas"
+      title={
+        <>
           Unreadable formulas{" "}
           {open.length > 0 && (
             <span className="count-pill">
@@ -121,93 +123,94 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
               <span className="visually-hidden"> open</span>
             </span>
           )}
-        </h2>
-        <p className="small">
-          {open.length
-            ? `${open.length} formula${open.length === 1 ? "" : "s"} (${pagesText(pages)}) ${open.length === 1 ? "has" : "have"} characters that don't read as text: a screen reader would read out nonsense.`
-            : "No unreadable formulas are left to decide on."}
-          {leftOut > 0 && ` ${leftOut} left out as decoration.`}
-          {modelRead > 0 && ` ${modelRead} read by the model and not checked yet.`}
-        </p>
-        {readable.length > 0 && (
-          <label className="choice small">
-            <input
-              type="checkbox"
-              checked={withReadable}
-              disabled={running}
-              onChange={(ev) => setWithReadable(ev.target.checked)}
-            />
+        </>
+      }
+    >
+      <p className="small">
+        {open.length
+          ? `${open.length} formula${open.length === 1 ? "" : "s"} (${pagesText(pages)}) ${open.length === 1 ? "has" : "have"} characters that don't read as text: a screen reader would read out nonsense.`
+          : "No unreadable formulas are left to decide on."}
+        {leftOut > 0 && ` ${leftOut} left out as decoration.`}
+        {modelRead > 0 && ` ${modelRead} read by the model and not checked yet.`}
+      </p>
+      {readable.length > 0 && (
+        <label className="choice small">
+          <input
+            type="checkbox"
+            checked={withReadable}
+            disabled={running}
+            onChange={(ev) => setWithReadable(ev.target.checked)}
+          />
+          <span>
+            Also read the {readable.length} formula{readable.length === 1 ? "" : "s"} whose characters do read as
+            text: they become figures with LaTeX alt text too. Display math often reads better that way than
+            character by character.
+          </span>
+        </label>
+      )}
+      {provider && (
+        <fieldset className="choice-group reader-choice" disabled={running}>
+          <legend className="small strong">Which model reads them?</legend>
+          <label className="choice">
+            <input type="radio" name="formulas-reader" checked={!useAiReader} onChange={() => setReader("local")} />
+            <span>The formula model on this computer</span>
+          </label>
+          <label className="choice">
+            <input type="radio" name="formulas-reader" checked={useAiReader} onChange={() => setReader("ai")} />
             <span>
-              Also read the {readable.length} formula{readable.length === 1 ? "" : "s"} whose characters do read as
-              text: they become figures with LaTeX alt text too. Display math often reads better that way than
-              character by character.
+              {provider.model} ({provider.name}){provider.leaves_machine ? `: crops go to ${providerPlace(provider)}` : ""}
             </span>
           </label>
-        )}
-        {provider && (
-          <fieldset className="choice-group reader-choice" disabled={running}>
-            <legend className="small strong">Which model reads them?</legend>
-            <label className="choice">
-              <input type="radio" name="formulas-reader" checked={!useAiReader} onChange={() => setReader("local")} />
-              <span>The formula model on this computer</span>
-            </label>
-            <label className="choice">
-              <input type="radio" name="formulas-reader" checked={useAiReader} onChange={() => setReader("ai")} />
-              <span>
-                {provider.model} ({provider.name}){provider.leaves_machine ? `: crops go to ${providerPlace(provider)}` : ""}
-              </span>
-            </label>
-          </fieldset>
-        )}
-        <fieldset className="choice-group" disabled={running}>
-          <legend className="small strong">How do you want to handle them?</legend>
-          {options.map((o) => (
-            <label key={o.value} className="choice">
-              <input
-                type="radio"
-                name="formulas-choice"
-                value={o.value}
-                checked={choice === o.value}
-                onChange={() => void choose(o.value)}
-                disabled={o.value === "leave_out" ? !open.length : o.value === "model" ? !toRead.length : false}
-                aria-describedby={`formulas-choice-${o.value}`}
-              />
-              <span>
-                <span className="strong">{o.label}</span>
-                <span id={`formulas-choice-${o.value}`} className="small muted choice-detail">
-                  {o.detail}
-                </span>
-              </span>
-            </label>
-          ))}
         </fieldset>
+      )}
+      <fieldset className="choice-group" disabled={running}>
+        <legend className="small strong">How do you want to handle them?</legend>
+        {options.map((o) => (
+          <label key={o.value} className="choice">
+            <input
+              type="radio"
+              name="formulas-choice"
+              value={o.value}
+              checked={choice === o.value}
+              onChange={() => void choose(o.value)}
+              disabled={o.value === "leave_out" ? !open.length : o.value === "model" ? !toRead.length : false}
+              aria-describedby={`formulas-choice-${o.value}`}
+            />
+            <span>
+              <span className="strong">{o.label}</span>
+              <span id={`formulas-choice-${o.value}`} className="small muted choice-detail">
+                {o.detail}
+              </span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
 
-        {choice === "model" && !running && toRead.length > 0 && (
-          <button
-            type="button"
-            className="btn btn-dark btn-sm"
-            onClick={() => {
-              started.current = true;
-              void start(
-                toRead.map((i) => ({ page: elements[i].page, bbox: elements[i].bbox })),
-                useAiReader ? "ai" : "local",
-              );
-            }}
-          >
-            Read {toRead.length === 1 ? "it" : `these ${toRead.length}`} with the model
-          </button>
-        )}
-        {pass && <PassProgress pass={pass} pending={pending.length} onStop={stop} onUse={applyResults} />}
-        <p role="status" className="small">
-          {applied}
+      {choice === "model" && !running && toRead.length > 0 && (
+        <button
+          type="button"
+          className="btn btn-dark btn-sm"
+          onClick={() => {
+            started.current = true;
+            void start(
+              toRead.map((i) => ({ page: elements[i].page, bbox: elements[i].bbox })),
+              useAiReader ? "ai" : "local",
+            );
+          }}
+        >
+          Read {toRead.length === 1 ? "it" : `these ${toRead.length}`} with the model
+        </button>
+      )}
+      {pass && <PassProgress pass={pass} pending={pending.length} onStop={stop} onUse={applyResults} />}
+      <p role="status" className="small">
+        {applied}
+      </p>
+      {error && (
+        <p className="alert alert-error" role="alert">
+          {error}
         </p>
-        {error && (
-          <p className="alert alert-error" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
-    </section>
+      )}
+    </CollapsibleCard>
   );
 }
 

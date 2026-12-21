@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useReview } from "../store";
 import type { ElementSource, ExistingTags, Proposal, TagsChoice } from "../types";
+import { CollapsibleCard } from "./CollapsibleCard";
 
 const CHOICES: { value: TagsChoice; label: string; detail: string }[] = [
   {
@@ -59,69 +60,66 @@ export function ExistingTagsPanel({ docId }: { docId: string }) {
   const repairUsable =
     repair && repair !== "missing" && repair.elements.some((e) => !e.review?.some((f) => f.code === "not-in-original-tags"));
   return (
-    <section className="card" aria-labelledby="tags-heading">
-      <div className="card-body stack-sm">
-        <h2 id="tags-heading" className="mono-title">
-          Existing tags{" "}
-          {choice === null && (
-            <span className="pill pill-warn">
-              to decide
-            </span>
-          )}
-        </h2>
-        <TagsReport report={report} recoverable={Boolean(repairUsable)} />
-        <fieldset className="choice-group" disabled={busy} aria-busy={busy}>
-          <legend className="small strong">This PDF is already tagged. What should happen to its tags?</legend>
-          {CHOICES.map((c) => (
-            <label key={c.value} className="choice">
-              <input
-                type="radio"
-                name="tags-choice"
-                value={c.value}
-                checked={choice === c.value}
-                onChange={() => void choose(c.value)}
-                disabled={c.value === "repair" && repair === "missing"}
-                aria-describedby={`tags-choice-${c.value}`}
-              />
-              <span>
-                <span className="strong">{c.label}</span>
-                <span id={`tags-choice-${c.value}`} className="small muted choice-detail">
-                  {c.value === "repair" && repair === "missing"
-                    ? "Not available for this document: its tags could not be read as elements."
-                    : c.detail}
-                </span>
-                {c.value === "repair" && repair && repair !== "missing" && repair.notes.length > 0 && (
-                  <ul className="small choice-notes">
-                    {repair.notes.map((n) => (
-                      <li key={n}>{n}</li>
-                    ))}
-                  </ul>
-                )}
+    <CollapsibleCard
+      id="tags"
+      title={
+        <>
+          Existing tags {choice === null && <span className="pill pill-warn">to decide</span>}
+        </>
+      }
+    >
+      <TagsReport report={report} recoverable={Boolean(repairUsable)} />
+      <fieldset className="choice-group" disabled={busy} aria-busy={busy}>
+        <legend className="small strong">This PDF is already tagged. What should happen to its tags?</legend>
+        {CHOICES.map((c) => (
+          <label key={c.value} className="choice">
+            <input
+              type="radio"
+              name="tags-choice"
+              value={c.value}
+              checked={choice === c.value}
+              onChange={() => void choose(c.value)}
+              disabled={c.value === "repair" && repair === "missing"}
+              aria-describedby={`tags-choice-${c.value}`}
+            />
+            <span>
+              <span className="strong">{c.label}</span>
+              <span id={`tags-choice-${c.value}`} className="small muted choice-detail">
+                {c.value === "repair" && repair === "missing"
+                  ? "Not available for this document: its tags could not be read as elements."
+                  : c.detail}
               </span>
-            </label>
-          ))}
-        </fieldset>
-        <p className="small muted">
-          {busy ? (
-            <>
-              <Loader2 size={12} className="spin" aria-hidden="true" /> Loading the elements…
-            </>
-          ) : (
-            "Switching between tagging again and repairing replaces the elements under review; Undo brings them back."
-          )}
+              {c.value === "repair" && repair && repair !== "missing" && repair.notes.length > 0 && (
+                <ul className="small choice-notes">
+                  {repair.notes.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
+              )}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <p className="small muted">
+        {busy ? (
+          <>
+            <Loader2 size={12} className="spin" aria-hidden="true" /> Loading the elements…
+          </>
+        ) : (
+          "Switching between tagging again and repairing replaces the elements under review; Undo brings them back."
+        )}
+      </p>
+      {error && (
+        <p className="alert alert-error" role="alert">
+          {error}
         </p>
-        {error && (
-          <p className="alert alert-error" role="alert">
-            {error}
-          </p>
-        )}
-        {choice === "keep" && (
-          <p className="notice small" role="note">
-            The existing tags are kept: the reading order, boxes and tags shown here are not used in the export.
-          </p>
-        )}
-      </div>
-    </section>
+      )}
+      {choice === "keep" && (
+        <p className="notice small" role="note">
+          The existing tags are kept: the reading order, boxes and tags shown here are not used in the export.
+        </p>
+      )}
+    </CollapsibleCard>
   );
 }
 
