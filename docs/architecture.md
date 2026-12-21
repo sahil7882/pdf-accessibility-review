@@ -157,8 +157,10 @@ Rules:
   block with no list right before it (say, after a reorder) stays where it is, with a writer
   warning and a "decide" note in the UI. Proposals (`list_blocks.propose_in_item`) mark a P or
   Table that starts below the list's last item on the same page, within about two lines, at
-  least 10 pt right of the item's left edge and at most 60 pt (another lined up with it joins
-  the same item), and join a list that follows at one of the list's indents; both are flagged
+  least 10 pt right of the item's left edge and at most 60 pt; a block after it joins the same
+  item when it is also under the item, below that block within about two lines, and at most
+  60 pt right of it (lined up, or indented like a vote line under a motion). A list that follows
+  at one of the list's indents is joined to the list; both are flagged
   "confirm" (`list-item-block`, `list-continues`). Existing tags that put a P or Table inside a
   list item are read as part of the item's text for now.
 - **Multi-page tables and lists:** a later part has `continues: true` (joins the nearest
