@@ -318,6 +318,27 @@ describe("unreadable formulas, all at once", () => {
     expect(state().reviewed!.formulas_left_out).toBeUndefined();
   });
 
+  it("formulas that read as text become figures too when they were read, and are left alone otherwise", () => {
+    const asText = { code: "formula-as-text", level: "confirm" as const, message: "Math tagged as text." };
+    state().load({
+      ...withFormulas(),
+      elements: [...withFormulas().elements, { type: "P", page: 3, bbox: [72, 500, 300, 520], text: "x = 2y", review: [asText] }],
+    });
+    const n = state().applyFormulaReads(
+      [
+        { page: 3, bbox: [72, 500, 300, 520], latex: "x = 2y" },
+        { page: 2, bbox: [72, 300, 300, 330], latex: "a" },
+      ],
+      "TexTeller",
+    );
+    expect(n).toBe(2);
+    const els = state().reviewed!.elements;
+    expect(els[6]).toMatchObject({ type: "Figure", latex: "x = 2y", alt: "x = 2y" });
+    expect(els[6].review!.map((f) => f.code)).toEqual(["formula-model-read"]);
+    expect(els[5].type).toBe("Figure");
+    expect(state().reviewed!.edits).toEqual(["2 formulas read by TexTeller (not checked)"]);
+  });
+
   it("model readings become figures with alt text, flagged as not checked", () => {
     state().load(withFormulas());
     const n = state().applyFormulaReads(
@@ -334,7 +355,7 @@ describe("unreadable formulas, all at once", () => {
     expect(read.review!.map((f) => f.code)).toEqual(["formula-model-read"]);
     expect(state().reviewed!.elements[5].review![0].code).toBe("formula-unreadable");
     expect(state().reviewed!.formulas_choice).toBe("model");
-    expect(state().reviewed!.edits).toEqual(["1 unreadable formula read by TexTeller (not checked)"]);
+    expect(state().reviewed!.edits).toEqual(["1 formula read by TexTeller (not checked)"]);
     // Applying the same results again changes nothing: that formula is no longer unreadable.
     expect(state().applyFormulaReads([{ page: 2, bbox: [72, 400, 300, 430], latex: "y" }], "TexTeller")).toBe(0);
   });

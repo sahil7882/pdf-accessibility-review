@@ -23,6 +23,8 @@ Endpoints (all under /api, JSON unless noted):
   POST   /documents/{id}/formulas         read many formulas in the background (local or AI)
   GET    /documents/{id}/formulas         that pass: progress and results (?since=n)
   DELETE /documents/{id}/formulas         stop that pass
+  GET    /documents/{id}/refresh          are the proposals out of date (made by an older version)
+  POST   /documents/{id}/refresh          rebuild them from the stored layout result (replaces the review)
   POST   /documents/{id}/export           tag + finalize + check, in the background
   GET    /documents/{id}/export.pdf       the exported PDF
   DELETE /documents/{id}                  remove the document and all its files
@@ -70,6 +72,7 @@ from pdfua_remediator.header_texts import MAX_HEADER_TEXT
 from pdfua_remediator.list_blocks import in_item_problem
 from pdfua_remediator.lists import level_problem
 from pdfua_remediator.proposals import FORMULA_CHOICES, LANG_SOURCES, valid_lang
+from pdfua_remediator.server import refresh as proposals_refresh
 from pdfua_remediator.server.formula_reads import Busy, FormulaReads, valid_boxes
 from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
 from pdfua_remediator.server.worker import Worker
@@ -589,6 +592,37 @@ def create_app(
         if found is None:
             raise HTTPException(404, "no formulas have been read for this document")
         return found
+
+    @app.get("/api/documents/{doc_id}/refresh", summary="Are the proposals out of date")
+    def refresh_check(doc_id: str = DocId) -> dict:
+        """`{outdated, reasons, edits}`: whether this document's proposals were made by an
+        older version and a refresh would change them, and how many saved edit lines a refresh
+        would replace."""
+        ready(doc_id)
+        return proposals_refresh.check(store, doc_id)
+
+    @app.post("/api/documents/{doc_id}/refresh", summary="Refresh the proposals")
+    async def refresh_proposals(request: Request, doc_id: str = DocId) -> dict:
+        """Rebuilds the proposals and the review from the stored layout result and the page's
+        text layer, without detecting the layout again. Keeps the title and language. It
+        replaces the review: when edits were saved, send `{"replace_review": true}` (409
+        otherwise). 409 while an export runs."""
+        doc = ready(doc_id)
+        if doc.export_status == "exporting":
+            raise HTTPException(409, "an export is running")
+        body = await json_body(request) if await request.body() else {}
+        found = proposals_refresh.check(store, doc_id)
+        if found["edits"] and not (
+            isinstance(body, dict) and body.get("replace_review") is True
+        ):
+            raise HTTPException(
+                409,
+                f"the review has {found['edits']} saved edits; a refresh replaces them "
+                '(send {"replace_review": true})',
+            )
+        return await asyncio.to_thread(
+            proposals_refresh.refresh, store, doc_id, worker.default_lang
+        )
 
     @app.post(
         "/api/documents/{doc_id}/export", status_code=202, summary="Start an export"

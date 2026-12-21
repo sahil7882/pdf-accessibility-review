@@ -29,6 +29,7 @@ import type { DocumentInfo } from "../types";
 import { ExistingTagsPanel } from "./ExistingTagsPanel";
 import { ExportPanel } from "./ExportPanel";
 import { FormulaBulkPanel } from "./FormulaBulkPanel";
+import { RefreshPanel } from "./RefreshPanel";
 import { FontsPanel, useFontReport } from "./FontsPanel";
 import { Furniture, Inspector } from "./Inspector";
 import { OrderList } from "./OrderList";
@@ -507,6 +508,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
         </section>
 
         <aside className="pane pane-right" aria-label="Details">
+          <RefreshPanel docId={docId} />
           <ExistingTagsPanel docId={docId} />
           <FormulaBulkPanel docId={docId} />
           <Inspector pdf={pdf} docId={docId} />

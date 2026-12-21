@@ -245,18 +245,50 @@ def clean_text(raw: str) -> str:
 
 def _fill_missing_text(pdf: Path, blocks: list[Block]) -> None:
     empty = [b for b in blocks if b.type in FILL_TEXT_TYPES and not b.text.strip()]
-    if not empty:
-        return
+    for b, text in zip(
+        empty, _texts_under(pdf, [(b.page, b.bbox) for b in empty]), strict=True
+    ):
+        b.text = text
+        b.text_from_pdf = True
+
+
+def missing_text(blocks: list[dict]) -> list[dict]:
+    """Stored blocks (blocks.json) that need their text read from the page: what detection now
+    does, and documents processed before that still lack."""
+    return [
+        b
+        for b in blocks
+        if b.get("type") in FILL_TEXT_TYPES
+        and not (b.get("text") or "").strip()
+        and not b.get("text_from_pdf")
+    ]
+
+
+def fill_missing_text(pdf: Path, blocks: list[dict]) -> int:
+    """`missing_text` for stored blocks, in place. Returns how many were filled."""
+    empty = missing_text(blocks)
+    for b, text in zip(
+        empty, _texts_under(pdf, [(b["page"], b["bbox"]) for b in empty]), strict=True
+    ):
+        b["text"] = text
+        b["text_from_pdf"] = True
+    return len(empty)
+
+
+def _texts_under(pdf: Path, boxes: list[tuple[int, list[float]]]) -> list[str]:
+    """The text layer under each (page, bbox), cleaned like Docling's text."""
+    if not boxes:
+        return []
     doc = pdfium.PdfDocument(str(pdf))
     try:
         pages: dict[int, object] = {}
-        for b in empty:
-            if b.page not in pages:
-                pages[b.page] = doc[b.page - 1].get_textpage()
-            x0, y0, x1, y1 = b.bbox
-            raw = pages[b.page].get_text_bounded(left=x0, bottom=y0, right=x1, top=y1)
-            b.text = clean_text(raw)
-            b.text_from_pdf = True
+        out = []
+        for page, (x0, y0, x1, y1) in boxes:
+            if page not in pages:
+                pages[page] = doc[page - 1].get_textpage()
+            raw = pages[page].get_text_bounded(left=x0, bottom=y0, right=x1, top=y1)
+            out.append(clean_text(raw))
+        return out
     finally:
         doc.close()
 

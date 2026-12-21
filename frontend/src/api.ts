@@ -15,6 +15,7 @@ import type {
   FormulaReader,
   FormulaSuggestion,
   Proposal,
+  RefreshCheck,
   Reviewed,
 } from "./types";
 
@@ -82,6 +83,14 @@ export const api = {
   /** The pass's progress and the results from position `since` on. 404: no pass yet. */
   formulaPass: (id: string, since = 0) => call<FormulaPass>(`documents/${id}/formulas?since=${since}`),
   stopFormulaPass: (id: string) => call<FormulaPass>(`documents/${id}/formulas`, { method: "DELETE" }),
+  refreshCheck: (id: string) => call<RefreshCheck>(`documents/${id}/refresh`),
+  /** Rebuild the proposals from the stored layout result; replaces the review. */
+  refresh: (id: string, replaceReview: boolean) =>
+    call<RefreshCheck>(`documents/${id}/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ replace_review: replaceReview }),
+    }),
   startExport: (id: string) => call<DocumentInfo>(`documents/${id}/export`, { method: "POST" }),
   aiSettings: () => call<AiSettings>("settings/ai"),
   changeAiSettings: (change: AiSettingsChange) =>

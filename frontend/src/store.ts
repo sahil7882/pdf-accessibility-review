@@ -17,6 +17,7 @@ import {
   subtreeEnd,
   tableJoin,
   unionBox,
+  readableFormulas,
   unreadableFormulas,
 } from "./review";
 import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, type TextFor } from "./tableGrid";
@@ -670,9 +671,9 @@ export const useReview = create<ReviewState>()((set, get) => {
       const current = get().reviewed;
       if (!current) return 0;
       const read = new Map(results.filter((r) => r.latex).map((r) => [boxKey(r.page, r.bbox), r.latex!]));
-      const targets = unreadableFormulas(current.elements).filter((i) =>
-        read.has(boxKey(current.elements[i].page, current.elements[i].bbox)),
-      );
+      const targets = [...unreadableFormulas(current.elements), ...readableFormulas(current.elements)]
+        .sort((a, b) => a - b)
+        .filter((i) => read.has(boxKey(current.elements[i].page, current.elements[i].bbox)));
       if (!targets.length) return 0;
       const flag = {
         code: MODEL_READ,
@@ -680,7 +681,7 @@ export const useReview = create<ReviewState>()((set, get) => {
         message: `Read by ${model}; nobody has checked it. Compare it with the page and fix the alt text: until you check this element, the export reports it as unchecked.`,
       };
       command(
-        `${targets.length} unreadable formula${targets.length === 1 ? "" : "s"} read by ${model} (not checked)`,
+        `${targets.length} formula${targets.length === 1 ? "" : "s"} read by ${model} (not checked)`,
         (d) => {
           for (const i of targets) {
             const el = d.elements[i];
