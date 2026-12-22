@@ -137,9 +137,18 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
 const KEY = "sk-e2e-not-a-real-key";
 let ai: AiSettings;
 const aiRequests: { path: string; body: unknown }[] = [];
+/** What a local Ollama would list, with the tool's presets. */
+const ENDPOINT_MODELS = [
+  { id: "qwen3.5:9b", label: "qwen3.5:9b", images: true, preset: { family: "Qwen3.5", licence: "Apache-2.0", warning: null, figures: true } },
+  {
+    id: "qwen2.5vl:3b", label: "qwen2.5vl:3b", images: true,
+    preset: { family: "Qwen2.5-VL 3B", licence: "Qwen Research License", warning: "Non-commercial use only.", figures: true },
+  },
+  { id: "paddleocr-vl", label: "paddleocr-vl", images: true, preset: { family: "PaddleOCR-VL", licence: "Apache-2.0", warning: null, figures: false } },
+];
 function freshAi(): AiSettings {
   const p = (id: AiProvider["id"], name: string, destination: string, over: Partial<AiProvider> = {}): AiProvider => ({
-    id, name, model: "", default_model: "", base_url: "", needs_base_url: false, key_optional: false,
+    id, name, model: "", default_model: "", base_url: "", parallel: 4, needs_base_url: false, key_optional: false,
     has_key: false, destination, leaves_machine: true, unencrypted: false, ...over,
   });
   return {
@@ -149,7 +158,7 @@ function freshAi(): AiSettings {
       p("anthropic", "Claude (Anthropic)", "Anthropic", { model: "claude-opus-5-5", default_model: "claude-opus-5-5" }),
       p("openai", "OpenAI", "OpenAI"),
       p("gemini", "Google Gemini", "Google"),
-      p("openai_compatible", "OpenAI-compatible endpoint", "the endpoint you enter", { needs_base_url: true, key_optional: true }),
+      p("openai_compatible", "OpenAI-compatible endpoint", "the endpoint you enter", { needs_base_url: true, key_optional: true, parallel: 1 }),
     ],
   };
 }
@@ -164,10 +173,11 @@ async function aiRoute(
   const prov = m ? ai.providers.find((p) => p.id === m[1]) : undefined;
   if (path === "settings/ai" && method === "GET") return fulfill({ json: ai });
   if (path === "settings/ai" && method === "PUT") {
-    const b = body as { enabled?: boolean; provider?: AiProvider["id"]; providers?: Record<string, { model?: string; base_url?: string }> };
+    const b = body as { enabled?: boolean; provider?: AiProvider["id"]; providers?: Record<string, { model?: string; base_url?: string; parallel?: number }> };
     for (const [id, conf] of Object.entries(b.providers ?? {})) {
       const p = ai.providers.find((x) => x.id === id)!;
       if (conf.model !== undefined) p.model = conf.model;
+      if (conf.parallel !== undefined) p.parallel = conf.parallel;
       if (conf.base_url !== undefined) {
         p.base_url = conf.base_url.replace(/\/+$/, "");
         p.leaves_machine = !/^https?:\/\/(localhost|127\.)/.test(p.base_url);
@@ -197,8 +207,10 @@ async function aiRoute(
   if (prov && m![2] === "models")
     return fulfill({
       json: prov.has_key
-        ? { ok: true, models: [{ id: "gpt-vision", label: "gpt-vision", images: true }, { id: "gpt-text", label: "gpt-text", images: false }] }
-        : { ok: false, message: "the key was refused by OpenAI" },
+        ? { ok: true, models: prov.id === "openai_compatible" ? ENDPOINT_MODELS : [{ id: "gpt-vision", label: "gpt-vision", images: true, preset: null }, { id: "gpt-text", label: "gpt-text", images: false, preset: null }] }
+        : prov.id === "openai_compatible"
+          ? { ok: true, models: ENDPOINT_MODELS }
+          : { ok: false, message: "the key was refused by OpenAI" },
     });
   return fulfill({ status: 404, json: { detail: "not mocked" } });
 }
@@ -1485,4 +1497,34 @@ test("the right-hand cards fold away, stay folded after a reload, and unfold whe
   await page.getByRole("button", { name: /^#3 Figure, reading order 3/ }).first().click();
   await expect(page.getByRole("button", { name: /^Element inspector/, expanded: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Alternative text" })).toBeVisible();
+});
+
+test("AI settings: a local server is picked by name, its models show their licence, and requests at a time are saved", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/#/settings");
+  await page.getByRole("radio", { name: "OpenAI-compatible endpoint" }).check();
+  await page.getByRole("button", { name: "Ollama" }).click();
+  await expect(page.getByLabel("Endpoint address")).toHaveValue("http://localhost:11434/v1");
+  await expect(page.getByRole("button", { name: "Ollama" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Requests at a time")).toHaveValue("1");
+  await page.getByLabel("Requests at a time").fill("2");
+  await page.getByRole("button", { name: "Test connection and list models" }).click();
+  await expect(page.getByText("Connected: 3 models available.")).toBeVisible();
+  const put = aiRequests.find((r) => r.path === "PUT settings/ai");
+  expect(put?.body).toMatchObject({
+    providers: { openai_compatible: { base_url: "http://localhost:11434/v1", parallel: 2 } },
+  });
+
+  const model = page.getByLabel("Model");
+  await model.fill("qwen3.5:9b");
+  await expect(page.getByText("Qwen3.5: weights under Apache-2.0.")).toBeVisible();
+  await expect(page.getByText(/^Licence:/)).toHaveCount(0);
+  await model.fill("qwen2.5vl:3b");
+  await expect(page.getByRole("note").filter({ hasText: "Licence: Non-commercial use only." })).toBeVisible();
+  await model.fill("paddleocr-vl");
+  await expect(page.getByRole("note").filter({ hasText: "PaddleOCR-VL reads formulas and text only" })).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await page.getByLabel("Requests at a time").fill("40");
+  await expect(page.getByText("A whole number from 1 to 16.")).toBeVisible();
 });

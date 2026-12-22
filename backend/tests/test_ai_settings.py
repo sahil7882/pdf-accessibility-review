@@ -246,8 +246,8 @@ def test_listing_models_uses_the_stored_key_and_address(api):
     assert r == {
         "ok": True,
         "models": [
-            {"id": "m-2", "label": "Model 2", "images": True},
-            {"id": "m-1", "label": "Model 1", "images": None},
+            {"id": "m-2", "label": "Model 2", "images": True, "preset": None},
+            {"id": "m-1", "label": "Model 1", "images": None, "preset": None},
         ],
     }
     assert calls[-1] == ("openai", KEY, "")

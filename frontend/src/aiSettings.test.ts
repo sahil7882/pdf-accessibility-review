@@ -8,6 +8,7 @@ const provider = (over: Partial<AiProvider>): AiProvider => ({
   model: "claude-opus-5-5",
   default_model: "claude-opus-5-5",
   base_url: "",
+  parallel: 4,
   needs_base_url: false,
   key_optional: false,
   has_key: true,

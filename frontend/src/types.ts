@@ -305,6 +305,8 @@ export interface AiProvider {
   model: string;
   default_model: string;
   base_url: string;
+  /** Requests sent at a time in a pass (set for the OpenAI-compatible endpoint). */
+  parallel: number;
   needs_base_url: boolean;
   key_optional: boolean;
   has_key: boolean;
@@ -325,11 +327,23 @@ export interface AiSettings {
   providers: AiProvider[];
 }
 
+/** What the tool knows about an open model served by an endpoint. */
+export interface ModelPreset {
+  family: string;
+  /** The licence of the model's weights. */
+  licence: string;
+  /** A licence restriction to know before using it. */
+  warning: string | null;
+  /** False: it transcribes text and formulas but can't describe figures. */
+  figures: boolean;
+}
+
 export interface AiModel {
   id: string;
   label: string;
   /** Whether the model reads images, when the provider says. */
   images: boolean | null;
+  preset: ModelPreset | null;
 }
 
 export type AiModels = { ok: true; models: AiModel[] } | { ok: false; message: string };
@@ -337,7 +351,7 @@ export type AiModels = { ok: true; models: AiModel[] } | { ok: false; message: s
 export interface AiSettingsChange {
   enabled?: boolean;
   provider?: AiProviderId | null;
-  providers?: Partial<Record<AiProviderId, { model?: string; base_url?: string }>>;
+  providers?: Partial<Record<AiProviderId, { model?: string; base_url?: string; parallel?: number }>>;
 }
 
 /** Whether a document's proposals were made by an older version and a refresh would change them. */
