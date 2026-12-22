@@ -9,6 +9,24 @@ veraPDF.
 
 **Status: early development (pre-alpha).** Don't use it on documents you have to publish yet.
 
-- [Install and usage](https://github.com/sahil7882/pdf-accessibility-review#install)
+## Install
+
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and nothing else: it brings its
+own Python, and `setup` downloads veraPDF and, if your computer has none, Java.
+
+```bash
+uv tool install --python 3.12 --torch-backend cpu pdf-accessibility-review
+pdf-accessibility-review setup
+pdf-accessibility-review serve
+```
+
+`serve` opens the review in your browser. If something doesn't work, `pdf-accessibility-review doctor`
+says what is missing. The first PDF takes longer, because the layout models are downloaded once.
+
+Windows, Linux, or a Mac with Apple silicon and macOS 15 or later. Allow a few GB of disk space.
+
+## More
+
+- [Usage](https://github.com/sahil7882/pdf-accessibility-review#command-line-and-scripting)
 - [Documentation](https://github.com/sahil7882/pdf-accessibility-review#documentation)
 - [Report a problem](https://github.com/sahil7882/pdf-accessibility-review/issues)

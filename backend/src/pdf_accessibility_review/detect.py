@@ -29,6 +29,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_raw
+from docling.datamodel.accelerator_options import AcceleratorDevice
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import DocumentConverter, PdfFormatOption
@@ -107,6 +108,9 @@ def _converter(ocr: bool, heading_levels: bool) -> DocumentConverter:
     opts = PdfPipelineOptions()
     opts.do_ocr = ocr  # born-digital: never replace the real text layer with OCR text
     opts.do_table_structure = True
+    # Docling would pick a graphics chip when there is one, and on a Mac that can propose a
+    # different, wrong structure. Every computer must get what the quality gate checked.
+    opts.accelerator_options.device = AcceleratorDevice.CPU
     opts.heading_hierarchy_options.enabled = heading_levels
     converter = DocumentConverter(
         format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=opts)}
