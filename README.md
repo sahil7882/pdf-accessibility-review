@@ -74,7 +74,7 @@ EU businesses that have to publish accessible PDFs.
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/) (it installs Python for you), a JDK (tested with Java 24;
+You need [uv](https://docs.astral.sh/uv/) (it installs Python for you; 3.12 and 3.14 are tested), a JDK (tested with Java 24;
 the 21 and 25 LTS releases are not tested yet), Node 22 for the review UI, and
 [veraPDF](https://verapdf.org/software/) 1.30 or later for the final check.
 

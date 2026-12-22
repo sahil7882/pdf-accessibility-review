@@ -603,7 +603,7 @@ def _export_tools() -> bool:
     try:
         classpath()
         find_verapdf()
-    except WriterNotFound, VeraPdfNotFound:
+    except (WriterNotFound, VeraPdfNotFound):
         return False
     return shutil.which("java") is not None
 

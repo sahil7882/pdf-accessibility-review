@@ -194,7 +194,7 @@ def pdf_language(pdf: Path) -> str | None:
         with pikepdf.open(pdf) as doc:
             value = doc.Root.get("/Lang")
             tag = str(value).strip() if value is not None else ""
-    except pikepdf.PdfError, OSError, ValueError:
+    except (pikepdf.PdfError, OSError, ValueError):
         return None
     return tag if valid_lang(tag) else None
 

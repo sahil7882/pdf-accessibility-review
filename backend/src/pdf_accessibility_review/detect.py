@@ -59,7 +59,7 @@ def _outer_list(item: ListItem, doc) -> str | None:
                 ref, node = node.parent, up
             else:
                 break
-    except AttributeError, IndexError, ValueError:
+    except (AttributeError, IndexError, ValueError):
         pass
     return ref.cref if ref else None
 
