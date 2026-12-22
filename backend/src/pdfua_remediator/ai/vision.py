@@ -22,11 +22,13 @@ from dataclasses import dataclass
 
 from PIL import Image
 
+from pdfua_remediator.ai.presets import Preset, preset_for
 from pdfua_remediator.ai.providers import PROVIDERS, ProviderError
 
 MAX_OUTPUT = 1024  # tokens: a long display formula is a few hundred
 FIGURE_OUTPUT = 2048  # tokens: alt text plus a chart's description, and any thinking
 REQUEST_TIMEOUT = 90.0
+LOCAL_TIMEOUT = 300.0  # a model on a laptop CPU can take a minute or more per image
 PARALLEL = 4  # requests in flight during a pass
 
 FORMULA_PROMPT = (
@@ -66,7 +68,15 @@ FIGURE_CONTEXT = (
 )
 MAX_CONTEXT = 2000  # characters of nearby text
 MAX_SIDE = 1568  # pixels: larger images cost more and read no better
-_FIELD = re.compile(r"^(ALT|DETAILS)\s*:\s*", re.MULTILINE)
+# "ALT:", "alt:", "**ALT**:" and "**Alt:**" alike.
+_FIELD = re.compile(
+    r"^\s*\**(ALT|DETAILS)\**\s*:\s*\**\s*", re.MULTILINE | re.IGNORECASE
+)
+# Reasoning some models write before answering, closed or cut off.
+_THINKING = re.compile(r"<think>.*?(</think>|$)", re.DOTALL | re.IGNORECASE)
+_MATH_WRAP = re.compile(r"^(\$\$|\\\[|\\\(|\$)(.*?)(\$\$|\\\]|\\\)|\$)$", re.DOTALL)
+# The same run of text 25 times or more: a small model stuck in a loop.
+_LOOP = re.compile(r"(.{4,80}?)(?:\s*\1){24,}", re.DOTALL)
 _FENCE = re.compile(r"^```[a-zA-Z]*\s*\n?(.*?)\n?```$", re.DOTALL)
 
 
@@ -80,11 +90,21 @@ def _png(image: Image.Image) -> bytes:
     return buf.getvalue()
 
 
-def _tidy(reply: str) -> str:
-    text = reply.strip()
+def _unwrap(reply: str) -> str:
+    """The answer without reasoning blocks or a code fence."""
+    text = _THINKING.sub("", reply).strip()
     m = _FENCE.match(text)
     if m:
         text = m.group(1).strip()
+    return text
+
+
+def _tidy(reply: str) -> str:
+    text = _unwrap(reply)
+    m = _MATH_WRAP.match(text)
+    # "$a$ and $b$" is not one wrapped formula: only unwrap when the delimiters are the ends.
+    if m and not ("$" in m.group(2) and m.group(1) in ("$", "$$")):
+        text = m.group(2).strip()
     if text.upper() in ("NONE", "NONE."):
         raise ImageError("the model found no formula in the box")
     if not text:
@@ -102,10 +122,11 @@ class FigureText:
 
 
 def _figure(reply: str) -> FigureText:
-    text = reply.strip()
-    m = _FENCE.match(text)
-    if m:
-        text = m.group(1).strip()
+    text = _unwrap(reply)
+    # Prose never repeats itself 25 times. (LaTeX can: a row of zeros, so formulas rely on
+    # the output cap, where a loop ends as "cut off".)
+    if _LOOP.search(text):
+        raise ImageError("the model repeated itself instead of answering")
     word = text.upper().rstrip(".")
     if word == "DECORATIVE":
         return FigureText("", "", True)
@@ -115,7 +136,8 @@ def _figure(reply: str) -> FigureText:
     if len(parts) < 3:  # no ALT:/DETAILS: labels: take the answer as the alt text
         return FigureText(" ".join(text.split()), "", False)
     fields = {
-        parts[i]: " ".join(parts[i + 1].split()) for i in range(1, len(parts) - 1, 2)
+        parts[i].upper(): " ".join(parts[i + 1].split())
+        for i in range(1, len(parts) - 1, 2)
     }
     alt = fields.get("ALT", "")
     details = fields.get("DETAILS", "")
@@ -143,7 +165,12 @@ class AiReader:
     parallel = PARALLEL
 
     def __init__(
-        self, provider_id: str, model: str, key: str | None, base_url: str = ""
+        self,
+        provider_id: str,
+        model: str,
+        key: str | None,
+        base_url: str = "",
+        parallel: int = PARALLEL,
     ):
         if provider_id not in PROVIDERS:
             raise ProviderError("unknown provider")
@@ -151,17 +178,27 @@ class AiReader:
         self.model = model
         self.key = key or ""
         self.base_url = base_url
+        self.parallel = max(1, parallel)
         self.name = f"{model} ({PROVIDERS[provider_id].destination})"
+        # Presets describe open models people serve themselves; cloud models need none.
+        self.preset: Preset | None = None
         if provider_id == "openai_compatible":
             self.name = f"{model} (endpoint)"
+            self.preset = preset_for(model)
         self._client = None
         self._client_lock = threading.Lock()  # a pass calls from several threads
 
     def __call__(self, image: Image.Image) -> str:
-        return _tidy(self._ask(_png(image), FORMULA_PROMPT, "low", MAX_OUTPUT))
+        prompt = (self.preset and self.preset.formula_prompt) or FORMULA_PROMPT
+        return _tidy(self._ask(_png(image), prompt, "low", MAX_OUTPUT))
 
     def describe(self, image: Image.Image, context: str = "") -> FigureText:
         """Suggested alt text for a figure crop; `context` is text printed next to it."""
+        if self.preset and not self.preset.figures:
+            raise ImageError(
+                f"{self.preset.family} only transcribes text and formulas: choose a general "
+                "vision model in Settings to describe figures"
+            )
         prompt = FIGURE_PROMPT
         context = context.strip()[:MAX_CONTEXT]
         if context:
@@ -198,7 +235,9 @@ class AiReader:
         return openai.OpenAI(
             api_key=self.key or "no-key",  # local servers take any key
             base_url=self.base_url or None,
-            timeout=REQUEST_TIMEOUT,
+            timeout=LOCAL_TIMEOUT
+            if self.provider_id == "openai_compatible"
+            else REQUEST_TIMEOUT,
             max_retries=3,
         )
 
@@ -269,6 +308,11 @@ class AiReader:
             else {"max_tokens": limit}
         )
         where = "the endpoint" if self.base_url else "OpenAI"
+        if self.preset:
+            if self.preset.temperature is not None:
+                cap["temperature"] = self.preset.temperature
+            if self.preset.extra:
+                cap["extra_body"] = self.preset.extra
         try:
             r = self._client.chat.completions.create(
                 model=self.model,

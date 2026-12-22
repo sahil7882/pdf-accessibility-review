@@ -1,7 +1,7 @@
 """AI settings: which provider, which model, whether it is turned on. Keys go to the keychain.
 
     DATA/settings.json   {"ai": {"enabled", "enabled_at", "provider", "providers": {id: {"model",
-                         "base_url"}}}}; no secrets
+                         "base_url", "parallel"}}}}; no secrets
     keychain             service "pdfua-remediator", one entry per provider ("ai-key:<id>")
 
 The browser only ever learns whether a key is stored (`has_key`), never the key.
@@ -28,6 +28,8 @@ from pdfua_remediator.ai.providers import (
 )
 
 SERVICE = "pdfua-remediator"
+MAX_PARALLEL = 16  # requests at a time to a self-hosted endpoint
+CLOUD_PARALLEL = 4
 FILE = "settings.json"
 
 log = logs.get("ai")
@@ -108,7 +110,13 @@ def _defaults() -> dict:
         "enabled_at": None,
         "provider": None,
         "providers": {
-            p.id: {"model": p.default_model, "base_url": ""} for p in PROVIDERS.values()
+            p.id: {
+                "model": p.default_model,
+                "base_url": "",
+                # A model on one machine answers one image at a time; a cloud API takes more.
+                "parallel": 1 if p.needs_base_url else CLOUD_PARALLEL,
+            }
+            for p in PROVIDERS.values()
         },
     }
 
@@ -121,6 +129,10 @@ def _text_problem(value: object, what: str, limit: int) -> str | None:
     if any(ord(c) < 32 or ord(c) == 127 for c in value):
         return f"{what} has control characters"
     return None
+
+
+def _parallel_ok(n: object) -> bool:
+    return isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= MAX_PARALLEL
 
 
 class AiSettings:
@@ -151,6 +163,9 @@ class AiSettings:
                 for field in ("model", "base_url"):
                     if isinstance(conf.get(field), str):
                         data["providers"][pid][field] = conf[field]
+                n = conf.get("parallel")
+                if PROVIDERS[pid].needs_base_url and _parallel_ok(n):
+                    data["providers"][pid]["parallel"] = n
         if data["enabled"] and data["provider"] is None:
             data["enabled"] = False
         return data
@@ -180,6 +195,7 @@ class AiSettings:
                     "model": conf["model"],
                     "default_model": p.default_model,
                     "base_url": conf["base_url"],
+                    "parallel": conf["parallel"],
                     "needs_base_url": p.needs_base_url,
                     "key_optional": p.key_optional,
                     "has_key": available and bool(self.keys.get(p.id)),
@@ -203,7 +219,8 @@ class AiSettings:
     # -- changes ------------------------------------------------------------------------------
 
     def update(self, body: object) -> dict:
-        """Apply {enabled?, provider?, providers?: {id: {model?, base_url?}}}; returns public()."""
+        """Apply {enabled?, provider?, providers?: {id: {model?, base_url?, parallel?}}};
+        returns public(). `parallel` is for the OpenAI-compatible endpoint only."""
         if not isinstance(body, dict):
             raise SettingsError(["send a JSON object"])
         problems: list[str] = []
@@ -231,9 +248,24 @@ class AiSettings:
                 if pid not in PROVIDERS:
                     problems.append(f"unknown provider {pid!r}")
                     continue
-                if not isinstance(conf, dict) or set(conf) - {"model", "base_url"}:
-                    problems.append(f"{pid}: only model and base_url can be set")
+                if not isinstance(conf, dict) or set(conf) - {
+                    "model",
+                    "base_url",
+                    "parallel",
+                }:
+                    problems.append(
+                        f"{pid}: only model, base_url and parallel can be set"
+                    )
                     continue
+                if "parallel" in conf:
+                    if not PROVIDERS[pid].needs_base_url:
+                        problems.append(f"{pid}: parallel is set for an endpoint only")
+                    elif not _parallel_ok(conf["parallel"]):
+                        problems.append(
+                            f"{pid}: parallel must be a whole number from 1 to {MAX_PARALLEL}"
+                        )
+                    else:
+                        data["providers"][pid]["parallel"] = conf["parallel"]
                 if "model" in conf:
                     p = _text_problem(conf["model"], f"{pid} model", MAX_MODEL)
                     if p:
@@ -324,7 +356,9 @@ class AiSettings:
         conf = data["providers"][pid]
         if not conf["model"]:
             return None
-        return AiReader(pid, conf["model"], self.keys.get(pid), conf["base_url"])
+        return AiReader(
+            pid, conf["model"], self.keys.get(pid), conf["base_url"], conf["parallel"]
+        )
 
     def connection(self, provider_id: str) -> tuple[str | None, str]:
         """(key, base_url) for a request to this provider. Server side only."""

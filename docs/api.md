@@ -105,7 +105,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `GET /api/documents/{id}/export.pdf` | The tagged PDF | PDF |
 | `DELETE /api/documents/{id}` | Delete the document and every file kept for it | `204` |
 | `GET /api/settings/ai` | AI provider settings: providers, chosen provider and model, on or off, and whether a key is stored (never the key) | settings |
-| `PUT /api/settings/ai` | Change them: `{"enabled", "provider", "providers": {id: {"model", "base_url"}}}`, any subset | settings; `422` lists what's missing |
+| `PUT /api/settings/ai` | Change them: `{"enabled", "provider", "providers": {id: {"model", "base_url", "parallel"}}}`, any subset (`parallel`, 1–16, for `openai_compatible` only) | settings; `422` lists what's missing |
 | `PUT /api/settings/ai/{provider}/key` | Store a key in the operating system's keychain: `{"key": "..."}` | settings; `503` without a keychain |
 | `DELETE /api/settings/ai/{provider}/key` | Remove that key (turns AI off if that provider was on) | settings |
 | `POST /api/settings/ai/{provider}/models` | Test the connection: the models the stored key can use | `{"ok": true, "models": [{"id", "label", "images"}]}` or `{"ok": false, "message"}` |
@@ -233,7 +233,14 @@ llama.cpp, vLLM or a hosted gateway, at the `base_url` you give (usually ending 
   over plain `http` to another machine.
 - `POST …/models` lists models with the stored key: it checks the key and the address without
   sending any document or spending tokens. `images` is `true` or `false` when the provider says
-  whether a model reads images, and `null` when it doesn't say.
+  whether a model reads images, and `null` when it doesn't say. For an `openai_compatible`
+  endpoint the server also asks llama.cpp (its model list), LM Studio (`/api/v0/models`) or
+  Ollama (`/api/show`) about each model by name, and each model has a `preset`
+  (`{family, licence, warning, figures}`, or `null`): the licence of an open model's weights,
+  a licence restriction to know about, and `figures: false` for models that only transcribe.
+  See [Running a model on your own computer](local-models.md).
+- `parallel` is how many images a formula pass sends to the endpoint at once: 1 by default,
+  because a model on one machine answers one image at a time. The cloud providers use 4.
 - Formula reading uses it when asked: `"reader": "ai"` on `POST …/formula` and `POST …/formulas`.
 - `POST …/alt-text` asks it to describe one figure: the crop of the box and the `context` text
   are sent, nothing else. `alt` is short; `details` is a chart's or diagram's longer
