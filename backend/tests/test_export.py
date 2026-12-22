@@ -11,18 +11,18 @@ from pathlib import Path
 import pikepdf
 import pytest
 
-from pdfua_remediator.__main__ import main as cli
-from pdfua_remediator.checks import (
+from pdf_accessibility_review.__main__ import main as cli
+from pdf_accessibility_review.checks import (
     fidelity,
     structure_counts,
     structure_tree,
     tagged_text_by_page,
     tagged_text_ratio,
 )
-from pdfua_remediator.export import export
-from pdfua_remediator.finalize import MergeError, finalize, read_attestation
-from pdfua_remediator.review import attestation, promote
-from pdfua_remediator.writer import WriterNotFound, WriterReport, classpath
+from pdf_accessibility_review.export import export
+from pdf_accessibility_review.finalize import MergeError, finalize, read_attestation
+from pdf_accessibility_review.review import attestation, promote
+from pdf_accessibility_review.writer import WriterNotFound, WriterReport, classpath
 
 FONTS = [
     Path("C:/Windows/Fonts/arial.ttf"),
@@ -190,7 +190,7 @@ def test_finalize_writes_the_attestation_to_xmp(tmp_path):
     assert result.attestation_written
     att = read_attestation(
         dst
-    )  # by full namespace: a fresh reader knows no "pdfuarev" prefix
+    )  # by full namespace: a fresh reader knows no "pdfreview" prefix
     assert {
         k: att[k] for k in ("Elements", "CheckedElements", "FiguresWithoutAlt")
     } == {
@@ -199,7 +199,7 @@ def test_finalize_writes_the_attestation_to_xmp(tmp_path):
         "FiguresWithoutAlt": "1",
     }
     assert att["TablesWithoutHeaders"] == "0" and att["Edits"] == "12"
-    assert att["Tool"].startswith("PDF/UA Remediator")
+    assert att["Tool"].startswith("PDF Accessibility Review")
     statement = att["Statement"]
     assert "checked 25 of 27 elements" in statement
     assert "1 figure(s) had no alt text" in statement
@@ -242,9 +242,9 @@ def test_finalize_describes_its_xmp_schemas_in_pdfa(tmp_path):
     result = finalize(src, dst, "My title", review=REVIEW, edits=3)
 
     assert result.attestation_written
-    assert result.xmp_schemas_described == ["pdfuaid", "pdfuarev"]
+    assert result.xmp_schemas_described == ["pdfuaid", "pdfreview"]
     assert read_attestation(dst)["Edits"] == "3"
-    assert _described(dst) == [b"pdfuaid", b"pdfuarev"]
+    assert _described(dst) == [b"pdfuaid", b"pdfreview"]
     with pikepdf.open(dst) as pdf:
         meta = pdf.open_metadata()
         assert meta["pdfaid:part"] == "2" and meta["pdfuaid:part"] == "1"
@@ -256,7 +256,7 @@ def test_finalize_describes_its_xmp_schemas_in_pdfa(tmp_path):
     # Finalizing the export again describes nothing twice.
     again = tmp_path / "again.pdf"
     assert finalize(dst, again, "My title", review=REVIEW).xmp_schemas_described == []
-    assert _described(again) == [b"pdfuaid", b"pdfuarev"]
+    assert _described(again) == [b"pdfuaid", b"pdfreview"]
 
 
 def test_finalize_describes_only_pdfuaid_without_a_review(tmp_path):
@@ -517,7 +517,7 @@ def test_cli_export_of_drawn_and_overlapping_boxes(tmp_path, capsys):
 
 
 def _verapdf_available() -> bool:
-    from pdfua_remediator.verapdf import VeraPdfNotFound, find_verapdf
+    from pdf_accessibility_review.verapdf import VeraPdfNotFound, find_verapdf
 
     try:
         find_verapdf()
@@ -533,7 +533,7 @@ def test_export_of_an_edited_table_grid(tmp_path):
     box fell wholly on the other side: no box). The writer must build it with nothing dropped."""
     from reportlab.pdfgen import canvas
 
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.export import export
 
     src = tmp_path / "grid.pdf"
     font = "Helvetica"
@@ -629,7 +629,7 @@ def test_export_of_an_edited_table_grid(tmp_path):
 def test_export_of_math_turned_into_a_described_figure(tmp_path):
     """Math with no image, only characters, that the reviewer made a Figure with alt text: the
     characters go into the Figure (read as its alt text), not into a P of gibberish."""
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.export import export
 
     src = tmp_path / "math.pdf"
     make_pdf(

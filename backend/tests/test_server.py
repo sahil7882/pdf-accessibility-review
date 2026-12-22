@@ -15,10 +15,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from pdfua_remediator.server import worker as worker_mod
-from pdfua_remediator.server.app import create_app, validate_reviewed
-from pdfua_remediator.server.store import Store
-from pdfua_remediator.server.worker import Worker
+from pdf_accessibility_review.server import worker as worker_mod
+from pdf_accessibility_review.server.app import create_app, validate_reviewed
+from pdf_accessibility_review.server.store import Store
+from pdf_accessibility_review.server.worker import Worker
 
 TOKEN = "test-token"
 HOST = "testserver"
@@ -597,8 +597,8 @@ def test_delete_removes_every_file(setup):
 
 
 def _export_tools() -> bool:
-    from pdfua_remediator.verapdf import VeraPdfNotFound, find_verapdf
-    from pdfua_remediator.writer import WriterNotFound, classpath
+    from pdf_accessibility_review.verapdf import VeraPdfNotFound, find_verapdf
+    from pdf_accessibility_review.writer import WriterNotFound, classpath
 
     try:
         classpath()
@@ -666,7 +666,7 @@ def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
 STAND_IN_SERVER = """
 import multiprocessing as mp, os, sys, time
 from pathlib import Path
-from pdfua_remediator.server import worker
+from pdf_accessibility_review.server import worker
 
 if __name__ == "__main__":
     data = sys.argv[1]
@@ -727,3 +727,23 @@ def test_the_model_worker_exits_when_the_server_is_killed(tmp_path):
         f"the worker did not stop with the server.\n--- stand-in server output:\n"
         f"{out.read_text()}\n--- worker.log:\n{logged()}"
     )
+
+
+def test_export_uses_the_stored_original_after_the_data_folder_moved(
+    tmp_path, monkeypatch
+):
+    from pdf_accessibility_review import export as export_mod
+    from pdf_accessibility_review.server.app import run_export
+
+    store = Store(tmp_path / "data")
+    doc = store.create("a.pdf", b"%PDF-1.7")
+    store.write_json(doc.id, "reviewed.json", {"source": "/old/place/original.pdf"})
+    seen = []
+
+    def fake(reviewed, *args, **kwargs):
+        seen.append(reviewed["source"])
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(export_mod, "export", fake)
+    run_export(store, doc.id)
+    assert seen == [str(store.original(doc.id).resolve())]

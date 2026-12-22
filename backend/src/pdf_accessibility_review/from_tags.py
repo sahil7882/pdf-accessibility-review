@@ -24,14 +24,14 @@ from pathlib import Path
 
 import pikepdf
 
-from pdfua_remediator.existing_tags import (
+from pdf_accessibility_review.existing_tags import (
     MAX_ELEMENTS,
     _mark_name,
     _obj_text,
     _standard,
     _text,
 )
-from pdfua_remediator.lists import MAX_LEVEL, level_of, normalized
+from pdf_accessibility_review.lists import MAX_LEVEL, level_of, normalized
 
 BBox = list[float]
 

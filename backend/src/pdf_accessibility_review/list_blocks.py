@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 
 import pikepdf
 
-from pdfua_remediator.continuations import pair_parts
-from pdfua_remediator.lists import (
+from pdf_accessibility_review.continuations import pair_parts
+from pdf_accessibility_review.lists import (
     MIN_STEP,
     infer_levels,
     ladder_of,

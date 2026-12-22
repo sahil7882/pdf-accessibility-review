@@ -1,6 +1,10 @@
 """Furniture proposals: grouping repeated headers/footers and flagging ones that carry content."""
 
-from pdfua_remediator.furniture import group_key, is_substantive, propose_artifacts
+from pdf_accessibility_review.furniture import (
+    group_key,
+    is_substantive,
+    propose_artifacts,
+)
 
 NOTICE = (
     "In compliance with the Americans with Disabilities Act, individuals needing "

@@ -16,9 +16,9 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pdfua_remediator.finalize import FinalizeResult, finalize
-from pdfua_remediator.review import attestation
-from pdfua_remediator.writer import WriterReport, run_writer
+from pdf_accessibility_review.finalize import FinalizeResult, finalize
+from pdf_accessibility_review.review import attestation
+from pdf_accessibility_review.writer import WriterReport, run_writer
 
 
 @dataclass
@@ -131,7 +131,7 @@ def export(
         if isinstance(reviewed, dict)
         else json.loads(Path(reviewed).read_text(encoding="utf-8"))
     )
-    with tempfile.TemporaryDirectory(prefix="pdfua-export-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pdf-review-export-") as tmp:
         work = Path(workdir) if workdir else Path(tmp)
         work.mkdir(parents=True, exist_ok=True)
         reviewed_path = work / "reviewed.json"
@@ -175,8 +175,8 @@ def export(
             output=Path(output), writer=report, finalize=fin, review=review
         )
         if check:
-            from pdfua_remediator.checks import fidelity
-            from pdfua_remediator.verapdf import failed_rules
+            from pdf_accessibility_review.checks import fidelity
+            from pdf_accessibility_review.verapdf import failed_rules
 
             result.ua1_failed = failed_rules(result.output)
             fid = fidelity(
@@ -189,7 +189,7 @@ def export(
 def _with_character_texts(src: Path, dst: Path, characters: list[dict]) -> None:
     import pikepdf
 
-    from pdfua_remediator.unicode_map import add_unicode
+    from pdf_accessibility_review.unicode_map import add_unicode
 
     with pikepdf.open(src) as pdf:
         add_unicode(pdf, characters)

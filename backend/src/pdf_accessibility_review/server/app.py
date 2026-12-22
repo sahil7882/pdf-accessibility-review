@@ -67,25 +67,34 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 
-from pdfua_remediator import logs
-from pdfua_remediator.ai.providers import PROVIDERS, ProviderError, list_models
-from pdfua_remediator.ai.settings import AiSettings, NoKeychain, SettingsError
-from pdfua_remediator.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
-from pdfua_remediator.formulas import Recognizer, TexTeller, crop, suggest
-from pdfua_remediator.header_texts import MAX_HEADER_TEXT
-from pdfua_remediator.list_blocks import in_item_problem
-from pdfua_remediator.lists import level_problem
-from pdfua_remediator.outlines import BOOKMARK_CHOICES, count_outline
-from pdfua_remediator.proposals import FORMULA_CHOICES, LANG_SOURCES, valid_lang
-from pdfua_remediator.server import refresh as proposals_refresh
-from pdfua_remediator.server.formula_reads import Busy, FormulaReads, valid_boxes
-from pdfua_remediator.server.store import EXPORT_DONE, PROCESSING_DONE, Document, Store
-from pdfua_remediator.server.worker import Worker
-from pdfua_remediator.unicode_map import text_problem
+from pdf_accessibility_review import logs
+from pdf_accessibility_review.ai.providers import PROVIDERS, ProviderError, list_models
+from pdf_accessibility_review.ai.settings import AiSettings, NoKeychain, SettingsError
+from pdf_accessibility_review.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
+from pdf_accessibility_review.formulas import Recognizer, TexTeller, crop, suggest
+from pdf_accessibility_review.header_texts import MAX_HEADER_TEXT
+from pdf_accessibility_review.list_blocks import in_item_problem
+from pdf_accessibility_review.lists import level_problem
+from pdf_accessibility_review.outlines import BOOKMARK_CHOICES, count_outline
+from pdf_accessibility_review.proposals import FORMULA_CHOICES, LANG_SOURCES, valid_lang
+from pdf_accessibility_review.server import refresh as proposals_refresh
+from pdf_accessibility_review.server.formula_reads import (
+    Busy,
+    FormulaReads,
+    valid_boxes,
+)
+from pdf_accessibility_review.server.store import (
+    EXPORT_DONE,
+    PROCESSING_DONE,
+    Document,
+    Store,
+)
+from pdf_accessibility_review.server.worker import Worker
+from pdf_accessibility_review.unicode_map import text_problem
 
 log = logs.get("server")
 
-COOKIE = "pdfua_token"
+COOKIE = "pdf_review_token"
 MAX_UPLOAD = 200 * 1024 * 1024
 ELEMENT_TYPES = {"H", "P", "L", "Table", "Figure"}
 MAX_LATEX = 20_000
@@ -110,8 +119,8 @@ CSP = (
 )
 
 PLACEHOLDER = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>PDF/UA Remediator</title></head><body><main>
-<h1>PDF/UA Remediator</h1><p>The server is running. The review UI is not built
+<title>PDF Accessibility Review</title></head><body><main>
+<h1>PDF Accessibility Review</h1><p>The server is running. The review UI is not built
 (<code>frontend/dist</code> is missing); the API is at <code>/api</code>.</p>
 </main></body></html>"""
 
@@ -128,7 +137,7 @@ def create_app(
 ) -> FastAPI:
     origins = {f"http://{h}" for h in allowed_hosts}
     recognizer = recognizer or TexTeller()
-    exporter = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pdfua-export")
+    exporter = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pdf-review-export")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -142,7 +151,7 @@ def create_app(
     # No interactive docs pages: they load scripts from a CDN, which the CSP (and "nothing leaves
     # this computer") rules out. The spec itself is served, behind the token. Guide: docs/api.md.
     app = FastAPI(
-        title="PDF/UA Remediator",
+        title="PDF Accessibility Review",
         version=_version(),
         description=API_DESCRIPTION,
         lifespan=lifespan,
@@ -794,7 +803,7 @@ def _version() -> str:
     from importlib.metadata import PackageNotFoundError, version
 
     try:
-        return version("pdfua-remediator")
+        return version("pdf-accessibility-review")
     except PackageNotFoundError:
         return "unknown"
 
@@ -913,14 +922,17 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
 
 def run_export(store: Store, doc_id: str) -> None:
     """Writer + finalize + checks for the saved reviewed document. Recorded, never raised."""
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.export import export
 
     work = store.folder(doc_id) / "export"
     began = time.perf_counter()
     try:
         shutil.rmtree(work, ignore_errors=True)
+        reviewed = store.read_json(doc_id, "reviewed.json")
+        # Not the saved path: the data folder may have moved since.
+        reviewed["source"] = str(store.original(doc_id).resolve())
         result = export(
-            store.read_json(doc_id, "reviewed.json"),
+            reviewed,
             work / "final.pdf",
             check=True,
             workdir=work,

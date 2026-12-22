@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 
 import pikepdf
 
-from pdfua_remediator.fonts import code_width, font_dicts
+from pdf_accessibility_review.fonts import code_width, font_dicts
 
 MAX_TEXT = (
     32  # characters of text for one character code (ligatures, symbols: a few at most)

@@ -12,13 +12,13 @@ import keyring.errors
 import pytest
 from fastapi.testclient import TestClient
 
-from pdfua_remediator import logs
-from pdfua_remediator.ai import providers
-from pdfua_remediator.ai.providers import ModelChoice, ProviderError
-from pdfua_remediator.ai.settings import AiSettings, KeyStore
-from pdfua_remediator.server.app import create_app
-from pdfua_remediator.server.store import Store
-from pdfua_remediator.server.worker import Worker
+from pdf_accessibility_review import logs
+from pdf_accessibility_review.ai import providers
+from pdf_accessibility_review.ai.providers import ModelChoice, ProviderError
+from pdf_accessibility_review.ai.settings import AiSettings, KeyStore
+from pdf_accessibility_review.server.app import create_app
+from pdf_accessibility_review.server.store import Store
+from pdf_accessibility_review.server.worker import Worker
 
 TOKEN = "t" * 43
 HOST = "testserver"
@@ -106,7 +106,7 @@ def test_a_saved_key_is_kept_in_the_keychain_and_never_sent_back(api):
     r = client.put("/api/settings/ai/anthropic/key", json={"key": f"  {KEY}\n"})
     assert r.status_code == 200
     assert provider(r.json(), "anthropic")["has_key"] is True
-    assert ring.items[("pdfua-remediator", "ai-key:anthropic")] == KEY
+    assert ring.items[("pdf-accessibility-review", "ai-key:anthropic")] == KEY
     assert KEY not in r.text
     assert KEY not in client.get("/api/settings/ai").text
     client.put("/api/settings/ai", json={"provider": "anthropic"})
@@ -294,7 +294,7 @@ def test_keys_are_redacted_from_logs(tmp_path):
         assert "Bearer ***" in text and KEY not in text
     finally:
         for h in [
-            h for h in logging.getLogger().handlers if getattr(h, "_pdfua", False)
+            h for h in logging.getLogger().handlers if getattr(h, "_pdf_review", False)
         ]:
             logging.getLogger().removeHandler(h)
             h.close()

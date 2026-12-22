@@ -5,7 +5,7 @@ scripts or tools: upload PDFs, read and change the proposed structure, export ta
 the machine-check results.
 
 If you don't need a server at all (batch jobs, CI), the command line does the same steps:
-`detect`, `propose`, `export --check` (see `python -m pdfua_remediator --help`).
+`detect`, `propose`, `export --check` (see `python -m pdf_accessibility_review --help`).
 
 - [Start the server for scripting](#start-the-server-for-scripting)
 - [Authentication and the checks every request passes](#authentication-and-the-checks-every-request-passes)
@@ -19,13 +19,13 @@ If you don't need a server at all (batch jobs, CI), the command line does the sa
 
 ```bash
 cd backend
-uv run python -m pdfua_remediator serve --no-browser --port 8765
+uv run python -m pdf_accessibility_review serve --no-browser --port 8765
 ```
 
 It prints a link, then keeps running until Ctrl+C:
 
 ```text
-PDF/UA Remediator: http://127.0.0.1:8765/?token=Xy3...
+PDF Accessibility Review: http://127.0.0.1:8765/?token=Xy3...
 ```
 
 - **The token is new on every start.** Read it from that line. A script that starts the server
@@ -148,7 +148,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `merged` | Tables and lists joined across pages |
 | `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers`, `formulas_model_unchecked` (alt text a model wrote that no person checked), `formulas_left_out`, `figures_decorative` (images the reviewer marked as decorative), `characters_given_text`, `empty_header_cells` (header cells with no text and no header text, read as blank) |
 | `attestation_embedded` | Whether that record was also written into the PDF's XMP metadata |
-| `xmp_schemas_described` | In a file that claims PDF/A: the XMP schemas (`pdfuaid`, `pdfuarev`) given the extension schema description PDF/A requires for them. Empty otherwise, or when the file already describes them |
+| `xmp_schemas_described` | In a file that claims PDF/A: the XMP schemas (`pdfuaid`, `pdfreview`) given the extension schema description PDF/A requires for them. Empty otherwise, or when the file already describes them |
 | `characters_mapped`, `characters_skipped` | Characters given the reviewer's text in their font's Unicode map, and one line for each that could not be |
 | `header_texts_written`, `header_texts_skipped` | Empty header cells given the reviewer's header text (as alt text on the header cell), and one line for each that could not be |
 | `headers_linked` | Complex tables whose cells were linked to all of their header cells (Headers and IDs), one line each |

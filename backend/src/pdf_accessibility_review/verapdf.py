@@ -1,6 +1,6 @@
 """Run veraPDF (a separate process, never linked) and return its rule results.
 
-veraPDF is found via the PDFUA_VERAPDF environment variable, then the repo's tools/ folder
+veraPDF is found via the PDF_REVIEW_VERAPDF environment variable, then the repo's tools/ folder
 (development checkout), then PATH.
 """
 
@@ -22,7 +22,7 @@ class VeraPdfNotFound(RuntimeError):
 
 
 def find_verapdf() -> Path:
-    env = os.environ.get("PDFUA_VERAPDF")
+    env = os.environ.get("PDF_REVIEW_VERAPDF")
     if env:
         return Path(env)
     repo_tools = Path(__file__).resolve().parents[3] / "tools" / "verapdf" / _EXE
@@ -32,7 +32,7 @@ def find_verapdf() -> Path:
     if found:
         return Path(found)
     raise VeraPdfNotFound(
-        "veraPDF not found: set PDFUA_VERAPDF or install it into tools/verapdf"
+        "veraPDF not found: set PDF_REVIEW_VERAPDF or install it into tools/verapdf"
     )
 
 

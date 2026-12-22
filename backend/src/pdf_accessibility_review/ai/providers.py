@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from pdfua_remediator.ai.presets import preset_for
+from pdf_accessibility_review.ai.presets import preset_for
 
 TIMEOUT = 20.0  # seconds for one settings request (list models)
 MAX_BASE_URL = 500

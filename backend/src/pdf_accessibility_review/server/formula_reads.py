@@ -18,9 +18,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pdfua_remediator.ai.providers import ProviderError
-from pdfua_remediator.formulas import Recognizer, clean, crop
-from pdfua_remediator.server.store import Store
+from pdf_accessibility_review.ai.providers import ProviderError
+from pdf_accessibility_review.formulas import Recognizer, clean, crop
+from pdf_accessibility_review.server.store import Store
 
 log = logging.getLogger(__name__)
 
@@ -88,7 +88,7 @@ class FormulaReads:
         threading.Thread(
             target=self._run,
             args=(doc_id, job),
-            name=f"pdfua-formulas-{doc_id[:8]}",
+            name=f"pdf-review-formulas-{doc_id[:8]}",
             daemon=True,
         ).start()
         log.info("%s: reading %d formulas with %s", doc_id, len(boxes), job.model)
@@ -131,7 +131,7 @@ class FormulaReads:
     def _run(self, doc_id: str, job: _Pass) -> None:
         width = max(1, int(getattr(job.recognizer, "parallel", 1)))
         pool = (
-            ThreadPoolExecutor(width, thread_name_prefix="pdfua-read")
+            ThreadPoolExecutor(width, thread_name_prefix="pdf-review-read")
             if width > 1
             else None
         )

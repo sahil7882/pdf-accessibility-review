@@ -1,6 +1,6 @@
 """Docling blocks -> contract elements: mapping, list grouping, nothing dropped silently."""
 
-from pdfua_remediator.proposals import (
+from pdf_accessibility_review.proposals import (
     TYPE_MAP,
     choose_language,
     pdf_language,
@@ -201,7 +201,7 @@ def test_cli_language_choices(tmp_path, monkeypatch, capsys):
 
     import pytest
 
-    from pdfua_remediator.__main__ import main as cli
+    from pdf_accessibility_review.__main__ import main as cli
 
     pdf = _pdf_with_lang(tmp_path / "fr.pdf", "fr-FR")
     blocks = tmp_path / "blocks.json"
@@ -219,6 +219,6 @@ def test_cli_language_choices(tmp_path, monkeypatch, capsys):
         proposed("--lang", "German")
     assert stop.value.code == 2
 
-    monkeypatch.setenv("PDFUA_LANG", "not a language")
+    monkeypatch.setenv("PDF_REVIEW_LANG", "not a language")
     assert cli(["serve", "--no-browser", "--data-dir", str(tmp_path / "d")]) == 2
-    assert "PDFUA_LANG" in capsys.readouterr().err
+    assert "PDF_REVIEW_LANG" in capsys.readouterr().err

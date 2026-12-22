@@ -272,7 +272,7 @@ public final class ReviewedTagWriter {
     }
 
     /**
-     * Writes OUT.pdf.map.json for the merge step (pdfua_remediator.continuations): every built Table and L
+     * Writes OUT.pdf.map.json for the merge step (pdf_accessibility_review.continuations): every built Table and L
      * in reading order with its page, size and whether it continues the previous one of its type (and, for a
      * list, the level and label of each item built, for the nesting step). The
      * engine tags each page separately (StreamInfo has no page), so a table or list broken across pages

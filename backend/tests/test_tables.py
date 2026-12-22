@@ -1,6 +1,6 @@
 """Table proposal quality: grid repair, snapping, header inference, continuation flags."""
 
-from pdfua_remediator.tables import (
+from pdf_accessibility_review.tables import (
     improve_table,
     infer_headers,
     propose_continuations,

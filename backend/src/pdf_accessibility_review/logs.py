@@ -18,7 +18,7 @@ import logging.handlers
 import sys
 from pathlib import Path
 
-LOGGER = "pdfua_remediator"
+LOGGER = "pdf_accessibility_review"
 FORMAT = "%(asctime)s %(levelname)-7s %(processName)s %(name)s: %(message)s"
 MAX_BYTES = 2 * 1024 * 1024
 BACKUPS = 3
@@ -86,10 +86,10 @@ def setup(
     for h in handlers:
         h.setFormatter(formatter)
         h.addFilter(redact)
-        h._pdfua = True  # type: ignore[attr-defined]  # ours: replaced on the next setup
+        h._pdf_review = True  # type: ignore[attr-defined]  # ours: replaced on the next setup
 
     root = logging.getLogger()
-    for h in [h for h in root.handlers if getattr(h, "_pdfua", False)]:
+    for h in [h for h in root.handlers if getattr(h, "_pdf_review", False)]:
         root.removeHandler(h)
         h.close()
     for h in handlers:
@@ -104,7 +104,7 @@ def setup(
 
 
 def get(name: str) -> logging.Logger:
-    """A logger under the package's namespace: get("server") -> pdfua_remediator.server."""
+    """A logger under the package's namespace: get("server") -> pdf_accessibility_review.server."""
     return logging.getLogger(f"{LOGGER}.{name}")
 
 

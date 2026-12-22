@@ -9,18 +9,18 @@ import pikepdf
 import pypdfium2 as pdfium
 import pytest
 
-from pdfua_remediator.actualtext import restore_actual_text
-from pdfua_remediator.checks import fidelity
-from pdfua_remediator.finalize import finalize, read_attestation
-from pdfua_remediator.fonts import (
+from pdf_accessibility_review.actualtext import restore_actual_text
+from pdf_accessibility_review.checks import fidelity
+from pdf_accessibility_review.finalize import finalize, read_attestation
+from pdf_accessibility_review.fonts import (
     build_report,
     code_width,
     describe_characters,
     font_dicts,
 )
-from pdfua_remediator.review import attestation
-from pdfua_remediator.unicode_map import add_unicode, text_problem
-from pdfua_remediator.verapdf import RuleResult
+from pdf_accessibility_review.review import attestation
+from pdf_accessibility_review.unicode_map import add_unicode, text_problem
+from pdf_accessibility_review.verapdf import RuleResult
 
 CMAP = b"""/CIDInit /ProcSet findresource begin 12 dict begin begincmap
 /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
@@ -336,8 +336,8 @@ def test_nothing_is_put_back_when_the_text_operators_differ(tmp_path):
 
 
 def _tools_available() -> bool:
-    from pdfua_remediator.verapdf import VeraPdfNotFound, find_verapdf
-    from pdfua_remediator.writer import WriterNotFound, classpath
+    from pdf_accessibility_review.verapdf import VeraPdfNotFound, find_verapdf
+    from pdf_accessibility_review.writer import WriterNotFound, classpath
 
     try:
         classpath()
@@ -349,7 +349,7 @@ def _tools_available() -> bool:
 
 @pytest.mark.skipif(not _tools_available(), reason="writer or veraPDF not available")
 def test_export_with_character_texts_passes_the_unicode_rule(tmp_path):
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.export import export
 
     src = tmp_path / "symbols.pdf"
     make_symbols(src)

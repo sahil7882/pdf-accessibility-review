@@ -5,7 +5,7 @@ import { create } from "zustand";
 
 export type PanelId = "refresh" | "tags" | "formulas" | "inspector" | "export" | "decorative";
 
-const KEY = "pdfua-remediator.collapsed-panels";
+const KEY = "pdf-accessibility-review.collapsed-panels";
 
 function load(): PanelId[] {
   try {

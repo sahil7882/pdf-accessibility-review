@@ -7,7 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from pdfua_remediator.formulas import MODEL_ID, MODEL_REVISION, TexTeller, clean, crop
+from pdf_accessibility_review.formulas import (
+    MODEL_ID,
+    MODEL_REVISION,
+    TexTeller,
+    clean,
+    crop,
+)
 
 
 @pytest.mark.parametrize(

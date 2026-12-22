@@ -4,8 +4,8 @@ complex, the IDTree, and a table through the writer."""
 import pikepdf
 import pytest
 
-from pdfua_remediator.header_texts import grid_cells
-from pdfua_remediator.table_headers import link_headers
+from pdf_accessibility_review.header_texts import grid_cells
+from pdf_accessibility_review.table_headers import link_headers
 
 N = pikepdf.Name
 
@@ -158,7 +158,7 @@ def test_ids_already_in_the_document_are_kept_and_never_reused():
 
 
 def _writer_available() -> bool:
-    from pdfua_remediator.writer import WriterNotFound, classpath
+    from pdf_accessibility_review.writer import WriterNotFound, classpath
 
     try:
         classpath()
@@ -170,8 +170,8 @@ def _writer_available() -> bool:
 def test_a_complex_table_through_the_writer(tmp_path):
     from reportlab.pdfgen import canvas
 
-    from pdfua_remediator.checks import fidelity, structure_tree
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.checks import fidelity, structure_tree
+    from pdf_accessibility_review.export import export
 
     if not _writer_available():
         pytest.skip("Java writer not built (see gate)")

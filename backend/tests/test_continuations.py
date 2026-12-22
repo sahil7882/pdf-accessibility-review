@@ -2,7 +2,7 @@
 
 import pikepdf
 
-from pdfua_remediator.continuations import merge_continuations
+from pdf_accessibility_review.continuations import merge_continuations
 
 
 def elem(pdf, s, pg, kids=(), parent=None):
@@ -143,7 +143,7 @@ def test_chains_join_the_first_part():
 
 
 def _writer_available() -> bool:
-    from pdfua_remediator.writer import WriterNotFound, classpath
+    from pdf_accessibility_review.writer import WriterNotFound, classpath
 
     try:
         classpath()
@@ -158,8 +158,8 @@ def test_small_tables_on_one_page_join_under_one_header_row(tmp_path):
     import pytest
     from reportlab.pdfgen import canvas
 
-    from pdfua_remediator.checks import fidelity
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.checks import fidelity
+    from pdf_accessibility_review.export import export
 
     if not _writer_available():
         pytest.skip("Java writer not built (see gate)")

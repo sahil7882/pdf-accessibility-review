@@ -17,7 +17,12 @@ row). The functions below address exactly those.
 
 from __future__ import annotations
 
-from pdfua_remediator.lists import infer_levels, ladder_of, level_of, matching_level
+from pdf_accessibility_review.lists import (
+    infer_levels,
+    ladder_of,
+    level_of,
+    matching_level,
+)
 
 BOLD = 0.6  # a cell counts as bold if at least this share of its characters is bold
 BODY_BOLD_MAX = (

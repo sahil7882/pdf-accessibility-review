@@ -4,14 +4,14 @@ the sub-lists finalize builds in the structure tree."""
 import pikepdf
 import pytest
 
-from pdfua_remediator.lists import (
+from pdf_accessibility_review.lists import (
     infer_levels,
     level_problem,
     list_numbering,
     nest_lists,
     normalized,
 )
-from pdfua_remediator.tables import propose_continuations
+from pdf_accessibility_review.tables import propose_continuations
 
 
 def items(*xs):
@@ -223,7 +223,7 @@ def test_flat_lists_are_left_alone():
 
 
 def _writer_available() -> bool:
-    from pdfua_remediator.writer import WriterNotFound, classpath
+    from pdf_accessibility_review.writer import WriterNotFound, classpath
 
     try:
         classpath()
@@ -235,8 +235,8 @@ def _writer_available() -> bool:
 def test_a_nested_list_across_two_pages_through_the_writer(tmp_path):
     from reportlab.pdfgen import canvas
 
-    from pdfua_remediator.checks import fidelity, structure_tree
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.checks import fidelity, structure_tree
+    from pdf_accessibility_review.export import export
 
     if not _writer_available():
         pytest.skip("Java writer not built (see gate)")
@@ -295,7 +295,7 @@ def test_a_nested_list_across_two_pages_through_the_writer(tmp_path):
 
 
 def test_a_detected_list_gets_levels_from_its_indents_and_a_flag_to_check_them():
-    from pdfua_remediator.proposals import proposals_to_elements
+    from pdf_accessibility_review.proposals import proposals_to_elements
 
     def block(o, x, text):
         return {"order": o, "type": "list_item", "page": 1, "text": text,
@@ -311,7 +311,7 @@ def test_a_detected_list_gets_levels_from_its_indents_and_a_flag_to_check_them()
 
 
 def test_an_item_that_is_only_its_bullet_joins_the_item_after_it():
-    from pdfua_remediator.lists import join_bare_markers
+    from pdf_accessibility_review.lists import join_bare_markers
 
     its = [
         {"bbox": [72, 500, 76, 510], "text": "·"},

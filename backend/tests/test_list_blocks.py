@@ -8,7 +8,11 @@ from pathlib import Path
 import pikepdf
 import pytest
 
-from pdfua_remediator.list_blocks import in_item_problem, list_before, propose_in_item
+from pdf_accessibility_review.list_blocks import (
+    in_item_problem,
+    list_before,
+    propose_in_item,
+)
 
 
 def L(page, items, x0=72):
@@ -164,7 +168,7 @@ def test_list_before_passes_other_blocks_in_the_item():
 
 
 def _writer_available() -> bool:
-    from pdfua_remediator.writer import WriterNotFound, classpath
+    from pdf_accessibility_review.writer import WriterNotFound, classpath
 
     try:
         classpath()
@@ -206,8 +210,8 @@ def _document(src: Path) -> list[dict]:
 
 
 def test_blocks_move_into_their_items_through_the_writer(tmp_path):
-    from pdfua_remediator.checks import fidelity, structure_tree
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.checks import fidelity, structure_tree
+    from pdf_accessibility_review.export import export
 
     if not _writer_available():
         pytest.skip("Java writer not built (see gate)")
@@ -238,7 +242,7 @@ def test_blocks_move_into_their_items_through_the_writer(tmp_path):
 
 
 def test_a_block_with_no_list_before_it_stays_and_the_writer_says_so(tmp_path):
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.export import export
 
     if not _writer_available():
         pytest.skip("Java writer not built (see gate)")
@@ -258,8 +262,8 @@ def test_a_block_with_no_list_before_it_stays_and_the_writer_says_so(tmp_path):
 
 
 def test_a_paragraph_that_cannot_be_identified_stays_where_it_is(tmp_path):
-    from pdfua_remediator.finalize import finalize
-    from pdfua_remediator.writer import run_writer
+    from pdf_accessibility_review.finalize import finalize
+    from pdf_accessibility_review.writer import run_writer
 
     if not _writer_available():
         pytest.skip("Java writer not built (see gate)")

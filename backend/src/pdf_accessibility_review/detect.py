@@ -42,7 +42,7 @@ from docling_core.types.doc import (
     TableItem,
 )
 
-from pdfua_remediator.hub import cache_first, offline
+from pdf_accessibility_review.hub import cache_first, offline
 
 
 def _outer_list(item: ListItem, doc) -> str | None:

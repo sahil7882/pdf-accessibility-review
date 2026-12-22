@@ -2,7 +2,7 @@
 
 Status, December 2026: steps 1 and 2 of the plan below are built. The review UI suggests LaTeX with
 TexTeller on this computer and shows it next to the page for the reviewer to accept, edit or discard
-(`pdfua_remediator/formulas.py`, the "Formula" panel in the inspector). For documents with many
+(`pdf_accessibility_review/formulas.py`, the "Formula" panel in the inspector). For documents with many
 unreadable formulas the reviewer can also have the model read all of them in the background, or
 leave them out (the "Unreadable formulas" card; see the rule below). The rest is analysis: what
 we measured, which models and services we could use, what each would need on the user's computer,

@@ -13,7 +13,7 @@ const ID = "0123456789abcdef0123456789abcdef";
 /** The server's Content-Security-Policy, read from app.py so the UI is tested under the real one. */
 const CSP = (() => {
   const source = readFileSync(
-    fileURLToPath(new URL("../../backend/src/pdfua_remediator/server/app.py", import.meta.url)),
+    fileURLToPath(new URL("../../backend/src/pdf_accessibility_review/server/app.py", import.meta.url)),
     "utf-8",
   );
   const block = /^CSP = \(\r?\n([\s\S]*?)\r?\n\)/m.exec(source)?.[1];
@@ -122,7 +122,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
             bookmarks: ["3 bookmark(s) built from the headings (1 level(s))"],
             review: { elements: 3, checked: 1, figures_without_alt: 1, tables_without_headers: 0 },
             attestation_embedded: true,
-            xmp_schemas_described: ["pdfuaid", "pdfuarev"],
+            xmp_schemas_described: ["pdfuaid", "pdfreview"],
           },
         }),
       });

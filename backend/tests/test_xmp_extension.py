@@ -7,7 +7,12 @@ import re
 import pikepdf
 from lxml import etree
 
-from pdfua_remediator.xmp_extension import PDFUAID, SCHEMA, describe, review_schema
+from pdf_accessibility_review.xmp_extension import (
+    PDFUAID,
+    SCHEMA,
+    describe,
+    review_schema,
+)
 
 REVIEW = review_schema("https://example.org/review/", ["Tool", "Edits"])
 
@@ -38,9 +43,9 @@ def _prefixes(pdf: pikepdf.Pdf) -> list[bytes]:
 
 def test_adds_to_the_schemas_already_described_and_keeps_the_packet():
     pdf = _pdf(OTHER)
-    assert describe(pdf, [PDFUAID, REVIEW]) == ["pdfuaid", "pdfuarev"]
+    assert describe(pdf, [PDFUAID, REVIEW]) == ["pdfuaid", "pdfreview"]
     xmp = pdf.Root.Metadata.read_bytes()
-    assert _prefixes(pdf) == [b"other", b"pdfuaid", b"pdfuarev"]
+    assert _prefixes(pdf) == [b"other", b"pdfuaid", b"pdfreview"]
     assert xmp.count(b"<rdf:Bag>") == 1  # one bag of schemas, not a second one
     assert xmp.startswith(b"<?xpacket begin=") and xmp.endswith(b'<?xpacket end="w"?>')
     root = etree.fromstring(xmp)
@@ -53,8 +58,8 @@ def test_adds_to_the_schemas_already_described_and_keeps_the_packet():
 def test_describes_a_namespace_once():
     pdf = _pdf(OTHER)
     describe(pdf, [PDFUAID])
-    assert describe(pdf, [PDFUAID, REVIEW]) == ["pdfuarev"]
-    assert _prefixes(pdf) == [b"other", b"pdfuaid", b"pdfuarev"]
+    assert describe(pdf, [PDFUAID, REVIEW]) == ["pdfreview"]
+    assert _prefixes(pdf) == [b"other", b"pdfuaid", b"pdfreview"]
 
 
 def test_wraps_a_packet_that_had_no_xpacket():

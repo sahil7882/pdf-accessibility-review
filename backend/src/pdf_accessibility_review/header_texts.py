@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 import pikepdf
 
-from pdfua_remediator.continuations import (
+from pdf_accessibility_review.continuations import (
     ROW_GROUPS,
     ROWS,
     _is_elem,

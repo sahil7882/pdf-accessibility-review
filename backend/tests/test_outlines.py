@@ -8,9 +8,13 @@ import pikepdf
 import pytest
 from test_export import _writer_available, make_pdf
 
-from pdfua_remediator.__main__ import main as cli
-from pdfua_remediator.checks import fidelity
-from pdfua_remediator.outlines import SHOW_FROM_PAGES, count_outline, write_outlines
+from pdf_accessibility_review.__main__ import main as cli
+from pdf_accessibility_review.checks import fidelity
+from pdf_accessibility_review.outlines import (
+    SHOW_FROM_PAGES,
+    count_outline,
+    write_outlines,
+)
 
 
 def blank(pages: int) -> pikepdf.Pdf:
