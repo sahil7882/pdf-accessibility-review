@@ -342,7 +342,7 @@ def _tools_available() -> bool:
     try:
         classpath()
         find_verapdf()
-    except WriterNotFound, VeraPdfNotFound:
+    except (WriterNotFound, VeraPdfNotFound):
         return False
     return True
 

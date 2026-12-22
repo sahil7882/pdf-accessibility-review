@@ -149,7 +149,7 @@ class AiSettings:
             stored = json.loads(self.path.read_text(encoding="utf-8")).get("ai", {})
         except FileNotFoundError:
             return data
-        except OSError, ValueError, AttributeError:
+        except (OSError, ValueError, AttributeError):
             log.warning("settings file unreadable; using defaults")
             return data
         if isinstance(stored.get("enabled"), bool):

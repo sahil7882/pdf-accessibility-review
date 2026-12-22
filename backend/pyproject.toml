@@ -7,7 +7,7 @@ license = "Apache-2.0"
 authors = [
     { name = "Sahil", email = "sahilvaghasiya55@gmail.com" }
 ]
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 keywords = [
     "pdf", "accessibility", "a11y", "pdf-ua", "tagged-pdf", "pdf-remediation",
     "wcag", "section-508", "ada-title-ii", "screen-reader", "verapdf",
@@ -19,6 +19,8 @@ classifiers = [
     "Intended Audience :: End Users/Desktop",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Text Processing :: Markup",
 ]
 dependencies = [

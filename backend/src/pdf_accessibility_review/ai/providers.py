@@ -277,7 +277,7 @@ def _server_says(
                 caps = r.json().get("capabilities") if r.status_code == 200 else None
                 if isinstance(caps, list):
                     found[mid] = "vision" in caps
-    except httpx.HTTPError, ValueError, AttributeError:
+    except (httpx.HTTPError, ValueError, AttributeError):
         pass
     return found
 

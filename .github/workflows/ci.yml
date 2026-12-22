@@ -15,6 +15,17 @@ permissions:
 
 jobs:
   gate:
+    # The oldest Python we support and the one we develop on. `main` requires a check named exactly
+    # "gate", so the matrix must not rename it.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { python: "3.14", check: gate }
+          - { python: "3.12", check: gate-python-3.12 }
+    name: ${{ matrix.check }}
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

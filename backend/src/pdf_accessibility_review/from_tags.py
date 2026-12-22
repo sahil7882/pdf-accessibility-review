@@ -649,7 +649,7 @@ def _span(cell: pikepdf.Dictionary, key: str) -> int:
         if isinstance(a, pikepdf.Dictionary) and key in a:
             try:
                 return max(1, int(a[key]))
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 return 1
     return 1
 

@@ -125,7 +125,7 @@ class FormulaReads:
     def _save(self, doc_id: str, job: _Pass) -> None:
         try:
             self._store.write_json(doc_id, FILE, job.status())
-        except OSError, KeyError:  # the document was deleted meanwhile
+        except (OSError, KeyError):  # the document was deleted meanwhile
             job.cancel.set()
 
     def _run(self, doc_id: str, job: _Pass) -> None:
