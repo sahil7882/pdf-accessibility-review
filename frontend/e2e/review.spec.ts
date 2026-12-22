@@ -41,6 +41,7 @@ const NO_FONT_PROBLEMS: FontReport = { available: true, problems: [], expected_r
 
 async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontReport = NO_FONT_PROBLEMS): Promise<Reviewed[]> {
   const saved: Reviewed[] = [];
+  const detected = reviewed; // saves replace `reviewed`, not the proposal
   await page.route(
     (url) => url.pathname === "/" || url.pathname === "/index.html",
     async (route) => {
@@ -63,10 +64,15 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
     if (path === `documents/${ID}/original.pdf`)
       return route.fulfill({ body: PDF, contentType: "application/pdf" });
     if (path === `documents/${ID}/reviewed` && method === "GET")
-      return route.fulfill({ json: reviewed });
+      return route.fulfill({ json: reviewed, headers: { etag: `"v${version}"` } });
     if (path === `documents/${ID}/reviewed` && method === "PUT") {
-      saved.push(route.request().postDataJSON() as Reviewed);
-      return route.fulfill({ json: { saved: true } });
+      if (saveFails) return route.fulfill({ status: 500, json: { detail: "disk full" } });
+      const expected = route.request().headers()["if-match"];
+      if (expected && expected !== `"v${version}"`)
+        return route.fulfill({ status: 412, json: { detail: "the review was changed" } });
+      reviewed = route.request().postDataJSON() as Reviewed;
+      saved.push(reviewed);
+      return route.fulfill({ json: { saved: true }, headers: { etag: `"v${++version}"` } });
     }
     if (path === `documents/${ID}/fonts`) return route.fulfill({ json: fonts });
     if (path === `documents/${ID}/bookmarks`) return route.fulfill({ json: { original: originalBookmarks, pages: 3 } });
@@ -91,7 +97,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
     }
     if (path === `documents/${ID}/proposal/tags` && tagsProposal) return route.fulfill({ json: tagsProposal });
     if (path === `documents/${ID}/proposal/detected`)
-      return route.fulfill({ json: { elements: reviewed.elements, artifacts: reviewed.artifacts, notes: [] } });
+      return route.fulfill({ json: { elements: detected.elements, artifacts: detected.artifacts, notes: [] } });
     if (path === `documents/${ID}/alt-text` && method === "POST") {
       altRequests.push(route.request().postDataJSON());
       return route.fulfill({ json: { ...altAnswer, image: PIXEL } });
@@ -227,6 +233,8 @@ const CHART_ANSWER = {
 };
 let altAnswer = CHART_ANSWER;
 let existingTags: ExistingTags | null = null; // the report for an already-tagged original
+let version = 1; // of the stored review: raise it to act as another tab
+let saveFails = false;
 let originalBookmarks = 0; // how many bookmarks the original has
 let tagsProposal: Proposal | null = null;
 let refreshState: { outdated: boolean; reasons: string[]; edits: number } | null = null;
@@ -244,6 +252,8 @@ test.beforeEach(() => {
   altRequests.length = 0;
   altAnswer = CHART_ANSWER;
   existingTags = null;
+  version = 1;
+  saveFails = false;
   originalBookmarks = 0;
   tagsProposal = null;
   refreshState = null;
@@ -319,11 +329,76 @@ test("retag, undo and save send the edited contract", async ({ page }) => {
   await page.getByRole("button", { name: "Undo: #2 P retagged as H2" }).click();
   await expect(page.getByRole("button", { name: "Redo: #2 P retagged as H2" })).toBeEnabled();
   await page.getByRole("button", { name: "Redo: #2 P retagged as H2" }).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
-  expect(saved).toHaveLength(1);
-  expect(saved[0].elements[1]).toMatchObject({ type: "H", level: 2 });
-  expect(saved[0].edits).toEqual(["#2 P retagged as H2"]);
+  expect(saved.at(-1)!.elements[1]).toMatchObject({ type: "H", level: 2 });
+  expect(saved.at(-1)!.edits).toEqual(["#2 P retagged as H2"]);
+});
+
+test("edits save themselves, also when the reviewer leaves in the middle of typing", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  await page.getByRole("textbox", { name: "Title" }).fill("Typed and left alone");
+  await page.getByRole("textbox", { name: "Title" }).press("Enter");
+  await expect(page.getByText("Saving…")).toBeVisible();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.title).toBe("Typed and left alone");
+
+  // Leave through the app's own link straight after an edit, and come back.
+  await page.getByRole("textbox", { name: "Title" }).fill("Left at once");
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "On the desk" })).toBeVisible();
+  await page.getByRole("link", { name: "Workbench", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Left at once");
+  await expect.poll(() => saved.at(-1)!.title).toBe("Left at once");
+
+  // The browser's Back button leaves the field without a blur of its own.
+  await page.getByRole("textbox", { name: "Title" }).fill("Back button");
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "On the desk" })).toBeVisible();
+  await expect.poll(() => saved.at(-1)!.title).toBe("Back button");
+});
+
+test("a save that fails says so, keeps the edits and can be tried again", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  saveFails = true;
+  await page.getByRole("textbox", { name: "Title" }).fill("Kept");
+  await page.keyboard.press("Control+s"); // works inside a field too
+  await expect(page.getByRole("alert")).toContainText("Your last changes are not saved yet: disk full.");
+  await expect(page.getByText("Not saved", { exact: true })).toBeVisible();
+  await expectNoAxeViolations(page);
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await page.getByRole("link", { name: "Workbench", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Kept");
+  await expect(page.getByRole("alert")).toContainText("not saved yet");
+  saveFails = false;
+  await page.getByRole("button", { name: "Try now" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(saved.at(-1)!.title).toBe("Kept");
+});
+
+test("a review also changed in another tab is not overwritten without asking", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  version++; // the other tab saved
+  await page.getByRole("textbox", { name: "Title" }).fill("Mine");
+  await page.getByRole("textbox", { name: "Title" }).press("Enter");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("This review was also changed somewhere else");
+  expect(saved).toHaveLength(0);
+  await expectNoAxeViolations(page);
+  await alert.getByRole("button", { name: "Load the other version" }).click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue(REVIEWED.title);
+  await expect(alert).toHaveCount(0);
+
+  version++;
+  await page.getByRole("textbox", { name: "Title" }).fill("Mine after all");
+  await page.getByRole("textbox", { name: "Title" }).press("Enter");
+  await alert.getByRole("button", { name: "Keep mine" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.title).toBe("Mine after all");
 });
 
 test("a default language asks to be confirmed, and the confirmation is saved", async ({ page }) => {
@@ -338,9 +413,9 @@ test("a default language asks to be confirmed, and the confirmation is saved", a
   await expect(page.getByRole("button", { name: "Confirm language en-US" })).toHaveCount(0);
   await expect(line).toHaveCount(0);
   await expect(field).not.toHaveAttribute("aria-describedby");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
-  expect(saved[0]).toMatchObject({ lang: "en-US", lang_from: "set", edits: ["language en-US confirmed"] });
+  expect(saved.at(-1)!).toMatchObject({ lang: "en-US", lang_from: "set", edits: ["language en-US confirmed"] });
 });
 
 test("font problems in the original are explained and tied to the failed rule", async ({ page }) => {
@@ -417,10 +492,10 @@ test("the reviewer gives characters with no Unicode meaning their text", async (
   await field.press("Enter");
   await expect(fonts.getByText("1 of 1 character given a text")).toBeVisible();
   await expectNoAxeViolations(page);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
-  expect(saved[0].characters).toEqual([{ font: "ABCDEF+CMEX10", code: 20, text: "⎡" }]);
-  expect(saved[0].edits).toEqual(['character 20 of CMEX10 reads as "⎡"']);
+  expect(saved.at(-1)!.characters).toEqual([{ font: "ABCDEF+CMEX10", code: 20, text: "⎡" }]);
+  expect(saved.at(-1)!.edits).toEqual(['character 20 of CMEX10 reads as "⎡"']);
 });
 
 test("a document without font problems says so, collapsed", async ({ page }) => {
@@ -446,13 +521,13 @@ test("reading order can be changed with the keyboard alone", async ({ page }) =>
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: /^2 H1 An ordinary page/ })).toBeVisible();
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  expect(saved[0].elements.map((e) => e.text)).toEqual([
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements.map((e) => e.text)).toEqual([
     REVIEWED.elements[1].text,
     REVIEWED.elements[0].text,
     ...REVIEWED.elements.slice(2).map((e) => e.text),
   ]);
-  expect(saved[0].edits).toEqual(["reading order: #1 H1 moved to position 2"]);
+  expect(saved.at(-1)!.edits).toEqual(["reading order: #1 H1 moved to position 2"]);
 });
 
 test("export reports machine checks without claiming accessibility", async ({ page }) => {
@@ -578,9 +653,9 @@ test("an already-tagged original shows what its tags cover and asks what to do w
   await expect(panel.getByText("No open decisions")).toBeVisible();
   await expect(panel.getByRole("button", { name: "Export with the existing tags" })).toBeVisible();
   await expectNoAxeViolations(page);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
-  expect(saved[0]).toMatchObject({ tags_choice: "keep", edits: ["existing tags kept"] });
+  expect(saved.at(-1)!).toMatchObject({ tags_choice: "keep", edits: ["existing tags kept"] });
 });
 
 test("repairing starts the review from the original's own tags; tagging again swaps back", async ({ page }) => {
@@ -608,10 +683,10 @@ test("repairing starts the review from the original's own tags; tagging again sw
   const panel = page.getByRole("region", { name: "Export and checks" });
   await expect(panel.getByText("1 element the detector asks you to decide on")).toBeVisible();
   await expectNoAxeViolations(page);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
-  expect(saved[0]).toMatchObject({ tags_choice: "repair", elements_from: "tags", edits: ["review started from the existing tags"] });
-  expect(saved[0].elements.map((e) => e.text)).toEqual(["Annual report", "Tagged text here", "Loose words"]);
+  expect(saved.at(-1)!).toMatchObject({ tags_choice: "repair", elements_from: "tags", edits: ["review started from the existing tags"] });
+  expect(saved.at(-1)!.elements.map((e) => e.text)).toEqual(["Annual report", "Tagged text here", "Loose words"]);
 
   // Tagging again swaps the layout model's elements back in.
   await card.getByRole("radio", { name: /^Tag it again/ }).click();
@@ -644,7 +719,7 @@ test("unreadable formulas can all be read by the model at once, marked as not ch
   await expect(card.getByRole("group", { name: "Which model reads them?" })).toHaveCount(0);
   await expectNoAxeViolations(page);
 
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
   const last = saved.at(-1)!;
   expect(last.formulas_choice).toBe("model");
@@ -680,7 +755,7 @@ test("bookmarks come from the headings; an original's own are kept unless the re
   const choice = page.getByRole("group", { name: "The original has 12 bookmarks" });
   await expect(choice.getByRole("radio", { name: "Keep them" })).toBeChecked();
   await choice.getByRole("radio", { name: "Replace them with 3 bookmarks from the headings" }).check();
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
   expect(saved.at(-1)?.bookmarks).toBe("headings");
   expect(saved.at(-1)?.edits).toEqual(["bookmarks: built from the headings"]);
@@ -781,9 +856,9 @@ test("table and text over the same words: the reviewer keeps one reading", async
   await choice.getByRole("button", { name: "Keep the text" }).click();
   await expect(page.getByText("#3 · P · p1")).toBeVisible();
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  expect(saved[0].elements.map((e) => e.type)).toEqual([REVIEWED.elements[0].type, "P", "P"]);
-  expect(saved[0].edits).toEqual(["overlap on page 1: kept #4 P, removed #2 Table"]);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements.map((e) => e.type)).toEqual([REVIEWED.elements[0].type, "P", "P"]);
+  expect(saved.at(-1)!.edits).toEqual(["overlap on page 1: kept #4 P, removed #2 Table"]);
 });
 
 test("table headers are set by pattern, previewed as a real table and saved", async ({ page }) => {
@@ -818,11 +893,11 @@ test("table headers are set by pattern, previewed as a real table and saved", as
   await inspector.getByRole("group", { name: "Header columns at the left" }).getByRole("button", { name: "1" }).click();
   await expect(preview.getByRole("rowheader")).toHaveText(["Ada", "Alan"]);
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  const t = saved[0].elements[1];
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const t = saved.at(-1)!.elements[1];
   expect(t.cells!.map((c) => c.header)).toEqual(["column", "column", "row", null, "row", null]);
   expect(t.review).toBeUndefined();
-  expect(saved[0].edits).toEqual([
+  expect(saved.at(-1)!.edits).toEqual([
     "#2 Table headers: 1 header row, 0 header columns",
     "#2 Table headers: 1 header row, 1 header column",
   ]);
@@ -862,9 +937,9 @@ test("the reviewer marks elements as checked, one by one or by page", async ({ p
   await expect(page.getByRole("region", { name: "Export and checks" }).getByText("Elements checked by you: 4 of 4")).toBeVisible();
 
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  expect(saved[0].elements.map((e) => e.confirmed)).toEqual([true, true, true, true]);
-  expect(saved[0].edits).toEqual(["#2 H3 checked", "page 1: 3 elements checked"]);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements.map((e) => e.confirmed)).toEqual([true, true, true, true]);
+  expect(saved.at(-1)!.edits).toEqual(["#2 H3 checked", "page 1: 3 elements checked"]);
 });
 
 test("list items are joined, a missed item is added, and a false list becomes paragraphs", async ({ page }) => {
@@ -895,10 +970,10 @@ test("list items are joined, a missed item is added, and a false list becomes pa
   await inspector.getByRole("button", { name: "Not a list: make 3 paragraphs" }).click();
   await expect(page.getByRole("button", { name: /^#4 P, reading order 4/ })).toBeVisible();
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  expect(saved[0].elements.map((e) => e.type)).toEqual([REVIEWED.elements[0].type, "P", "P", "P"]);
-  expect(saved[0].elements[1].bbox).toEqual([100, 505, 450, 560]);
-  expect(saved[0].edits).toEqual([
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements.map((e) => e.type)).toEqual([REVIEWED.elements[0].type, "P", "P", "P"]);
+  expect(saved.at(-1)!.elements[1].bbox).toEqual([100, 505, 450, 560]);
+  expect(saved.at(-1)!.edits).toEqual([
     "#3 P added to #2 L as item 4",
     "#2 L items 1 and 2 merged",
     "#2 L turned into 3 paragraphs",
@@ -935,9 +1010,9 @@ test("list items are indented into a nested list and back, by keyboard", async (
   await inspector.getByRole("button", { name: "Outdent item 3" }).click();
   await expect(items.nth(2)).not.toContainText("in item");
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  expect(saved[0].elements[1].items!.map((it) => it.level ?? 0)).toEqual([0, 1, 0, 0]);
-  expect(saved[0].edits).toEqual([
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements[1].items!.map((it) => it.level ?? 0)).toEqual([0, 1, 0, 0]);
+  expect(saved.at(-1)!.edits).toEqual([
     "#2 L item 2 indented to level 2",
     "#2 L item 3 indented to level 2",
     "#2 L item 3 outdented to level 1",
@@ -967,10 +1042,10 @@ test("a paragraph is read inside the list item above it, and the list goes on af
   expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
 
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  expect(saved[0].elements[2].in_item).toBe(true);
-  expect(saved[0].elements[3].continues).toBe(true);
-  expect(saved[0].edits).toEqual([
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements[2].in_item).toBe(true);
+  expect(saved.at(-1)!.elements[3].continues).toBe(true);
+  expect(saved.at(-1)!.edits).toEqual([
     "#3 P read as part of item 1 of #2 L",
     "#4 L joined to #2 L, past the text in its last item",
   ]);
@@ -1041,8 +1116,8 @@ test("boxes are drawn, dragged and typed, and take the text they cover", async (
   expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
 
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  const els = saved[0].elements;
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const els = saved.at(-1)!.elements;
   expect(els[3]).toMatchObject({ type: "Figure", page: 1, alt: "" });
   expect(els[3].bbox.map(Math.round)).toEqual([100, 150, 300, 300]);
   const p = els[1];
@@ -1050,9 +1125,9 @@ test("boxes are drawn, dragged and typed, and take the text they cover", async (
   expect(p.text).toMatch(/^Paragraph 1\. This paragraph/);
   expect(p.text!.length).toBeLessThan(REVIEWED.elements[1].text!.length);
   expect(els[4]).toMatchObject({ type: "H", bbox: [72, 535.86, 220, 554.36], text: "A rotated page" });
-  expect(saved[0].edits[0]).toBe("#4 Figure added on page 1 at [100, 150, 300, 300]");
-  expect(saved[0].edits[1]).toMatch(/^#2 P box changed to /);
-  expect(saved[0].edits.slice(2)).toEqual([
+  expect(saved.at(-1)!.edits[0]).toBe("#4 Figure added on page 1 at [100, 150, 300, 300]");
+  expect(saved.at(-1)!.edits[1]).toMatch(/^#2 P box changed to /);
+  expect(saved.at(-1)!.edits.slice(2)).toEqual([
     "#5 H1 box changed to [72, 535.86, 100, 554.36]",
     "#5 H1 box changed to [72, 535.86, 220, 554.36]",
     "#8 H1 box changed to [72, 715.86, 215, 734.36]",
@@ -1099,8 +1174,8 @@ test("the table grid is fixed by rows, columns and merged cells, reading the pag
 
   await page.getByRole("button", { name: /^#2 Table, reading order 2/ }).focus();
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  const t = saved[0].elements[1];
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const t = saved.at(-1)!.elements[1];
   expect([t.rows, t.cols]).toEqual([3, 3]);
   expect(t.cells!.map((c) => [c.row, c.col, c.row_span, c.col_span])).toEqual([
     [0, 0, 1, 1], [0, 1, 1, 1], [0, 2, 1, 1],
@@ -1111,7 +1186,7 @@ test("the table grid is fixed by rows, columns and merged cells, reading the pag
   // no edit touched (old row 4, column 1) keeps its text.
   expect(t.cells!.filter((c) => /^r\dc\d$/.test(c.text)).map((c) => [c.row, c.col, c.text])).toEqual([[2, 0, "r3c0"]]);
   expect(t.cells!.map((c) => c.text).join(" ")).toMatch(/Paragraph 1/);
-  expect(saved[0].edits).toEqual([
+  expect(saved.at(-1)!.edits).toEqual([
     "#2 Table rows 2 and 3 merged: now 3×2",
     "#2 Table merged cell at row 1, column 1 split: now 3×2",
     "#2 Table column 2 split in two: now 3×3",
@@ -1146,13 +1221,13 @@ test("unreadable math becomes a described figure, and a figure can become text a
   await tags.getByRole("button", { name: "P, paragraph" }).click();
   await page.getByRole("button", { name: /^#2 P, reading order 2/ }).focus();
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  const p = saved[0].elements[1];
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const p = saved.at(-1)!.elements[1];
   expect(p.type).toBe("P");
   expect(p.alt).toBeUndefined();
   expect(p.review).toBeUndefined();
   expect(p.text).toMatch(/^Paragraph 1\. This paragraph is long enough to wrap/);
-  expect(saved[0].edits).toEqual(["#2 P retagged as Figure", "#2 Figure alt text set", "#2 Figure retagged as P"]);
+  expect(saved.at(-1)!.edits).toEqual(["#2 P retagged as Figure", "#2 Figure alt text set", "#2 Figure retagged as P"]);
 });
 
 test("a formula suggestion is checked against the page, corrected, accepted and used as alt text", async ({ page }) => {
@@ -1175,7 +1250,8 @@ test("a formula suggestion is checked against the page, corrected, accepted and 
   await expect(rendered.locator(".katex")).toBeVisible();
   expect(formulaRequests).toEqual([{ page: elements[1].page, bbox: elements[1].bbox, reader: "local" }]);
   // Nothing is stored until the reviewer accepts.
-  await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved).toHaveLength(0);
 
   const field = inspector.getByLabel("LaTeX", { exact: true });
   await field.fill("E = mc^{2");
@@ -1186,7 +1262,6 @@ test("a formula suggestion is checked against the page, corrected, accepted and 
   expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
   await inspector.getByRole("button", { name: "Accept LaTeX" }).click();
   await expect(inspector.getByText("LaTeX accepted")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save changes" })).toBeVisible();
   await expect(inspector.getByRole("group", { name: "Accepted formula, rendered" }).locator(".katex")).toBeVisible();
 
   // Read aloud only as a described figure.
@@ -1196,9 +1271,9 @@ test("a formula suggestion is checked against the page, corrected, accepted and 
 
   await page.getByRole("button", { name: /^#2 Figure, reading order 2/ }).focus();
   await page.keyboard.press("Control+s");
-  await expect.poll(() => saved.length).toBe(1);
-  expect(saved[0].elements[1]).toMatchObject({ type: "Figure", latex: "E = mc^{2}", alt: "E = mc^{2}" });
-  expect(saved[0].edits).toEqual([
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements[1]).toMatchObject({ type: "Figure", latex: "E = mc^{2}", alt: "E = mc^{2}" });
+  expect(saved.at(-1)!.edits).toEqual([
     "#2 P formula LaTeX set",
     "#2 P retagged as Figure",
     "#2 Figure alt text set",
@@ -1233,12 +1308,12 @@ test("an empty header cell gets the header it stands for, or becomes a data cell
   await expect(inspector.getByRole("table", { name: "Preview" }).getByRole("columnheader").first()).toContainText("(Program)");
   await expectNoAxeViolations(page);
 
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
-  const cells = saved[0].elements[1].cells!;
+  const cells = saved.at(-1)!.elements[1].cells!;
   expect(cells[0]).toMatchObject({ header: "column", header_text: "Program" });
   expect(cells[2]).toMatchObject({ header: null });
-  expect(saved[0].edits).toEqual([
+  expect(saved.at(-1)!.edits).toEqual([
     '#2 Table row 1, column 1: header text "Program"',
     "#2 Table row 1, column 3: data cell, not a header",
   ]);
@@ -1268,12 +1343,12 @@ test("a small table without headers joins the table above it and reads with its 
 
   await expect(inspector.getByText("Joined to table #1: read as one table, with its header row.")).toBeVisible();
   await expect(page.getByRole("list", { name: "Reading order elements" }).getByRole("listitem")).toHaveCount(2);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
-  const joined = saved[0].elements[1];
+  const joined = saved.at(-1)!.elements[1];
   expect(joined).toMatchObject({ type: "Table", continues: true, rows: 3 });
   expect(joined.cells![0]).toMatchObject({ row: 0, col_span: 2, text: "Unit 2" });
-  expect(saved[0].edits).toEqual(["#3 Table joined to #1, read with its header row (1 line of text between became rows)"]);
+  expect(saved.at(-1)!.edits).toEqual(["#3 Table joined to #1, read with its header row (1 line of text between became rows)"]);
 });
 
 test("AI settings: store a key, list models, turn a cloud provider on, and the top bar says so", async ({ page }) => {
@@ -1322,7 +1397,7 @@ test("AI settings: store a key, list models, turn a cloud provider on, and the t
   expect(results.violations).toEqual([]);
 
   // The documents screen no longer claims that nothing leaves the computer.
-  await page.getByRole("link", { name: "Documents" }).click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await expect(page.getByText("Nothing leaves your computer")).toHaveCount(0);
   await expect(page.getByText(/AI is on: page crops can go to the provider/)).toBeVisible();
 
@@ -1391,7 +1466,7 @@ test("an old document's proposals are refreshed, and readable formulas can be re
 
   const card = page.getByRole("region", { name: "Proposals out of date" });
   await expect(card.getByText("1 formula without text")).toBeVisible();
-  await expect(card.getByText("Refreshing replaces your review (1 saved change).")).toBeVisible();
+  await expect(card.getByText(/Refreshing replaces your review \(1 change\)\./)).toBeVisible();
   await expect(page.getByRole("region", { name: /^Unreadable formulas/ })).toHaveCount(0);
   await expectNoAxeViolations(page);
   await card.getByRole("button", { name: "Refresh the proposals" }).click();
@@ -1439,7 +1514,7 @@ test("with an AI provider on, a figure's alt text can be suggested, checked and 
     `Bar chart: enrolment rose every year. ${CHART_ANSWER.details}`,
   );
   await expect(inspector.getByRole("button", { name: "Mark as checked" })).toHaveAttribute("aria-pressed", "false");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
   expect(saved.at(-1)?.edits).toEqual(["#3 Figure alt text set from claude-opus-5-5 (Anthropic)'s suggestion"]);
   expect(saved.at(-1)?.elements[2].confirmed).toBeFalsy();

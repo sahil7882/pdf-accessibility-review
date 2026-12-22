@@ -355,6 +355,33 @@ def test_saving_a_review_validates_it_and_keeps_the_server_source(setup):
     assert Path(saved["source"]) == store.original(doc["id"]).resolve()
 
 
+def test_a_save_based_on_an_older_version_is_refused(setup):
+    client, _, _, tmp_path = setup
+    doc = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )
+    url = f"/api/documents/{doc['id']}/reviewed"
+    first = client.get(url)
+    tag, reviewed = first.headers["etag"], first.json()
+
+    def save(title, **headers):
+        return client.put(url, json=dict(reviewed, title=title), headers=headers)
+
+    one = save("Tab one", **{"If-Match": tag})
+    assert one.status_code == 200 and one.headers["etag"] != tag
+    two = save("Tab two", **{"If-Match": tag})  # made from the first version
+    assert two.status_code == 412
+    now = client.get(url)
+    assert now.json()["title"] == "Tab one"
+    assert now.headers["etag"] == one.headers["etag"]
+
+    # The next save in the same tab uses the tag its last save returned.
+    assert save("Tab one again", **{"If-Match": one.headers["etag"]}).status_code == 200
+    # Without the header a save replaces what is there: scripts, or "keep my version".
+    assert save("Forced").status_code == 200
+    assert client.get(url).json()["title"] == "Forced"
+
+
 def test_formula_suggestion_reads_the_box_on_this_computer(setup):
     import base64
     import io

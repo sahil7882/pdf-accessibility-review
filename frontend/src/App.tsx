@@ -4,6 +4,7 @@ import { ReviewScreen } from "./components/ReviewScreen";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { Toaster } from "./components/Shell";
 import { useAi } from "./aiSettings";
+import { commitField, hasUnsaved } from "./saving";
 
 /** Hash routes: "#/" the document list, "#/doc/<id>" the review workbench, "#/settings". */
 function route(): { docId: string | null; settings: boolean } {
@@ -18,9 +19,20 @@ export function App() {
     void loadAi();
   }, [loadAi]);
   useEffect(() => {
-    const onHash = () => setRoute(route());
+    const onHash = () => {
+      commitField(); // the browser's Back button leaves a field without a blur
+      setRoute(route());
+    };
+    const onUnload = (e: BeforeUnloadEvent) => {
+      commitField();
+      if (hasUnsaved()) e.preventDefault();
+    };
     window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("beforeunload", onUnload);
+    };
   }, []);
 
   return (

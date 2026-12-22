@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pager, pageSlice } from "./Pager";
 import { api } from "../api";
 import { privacyLine, useAi } from "../aiSettings";
+import { forgetReview } from "../saving";
 import { toast } from "../toasts";
 import type { DocumentInfo } from "../types";
 import { TopNav } from "./Shell";
@@ -180,6 +181,7 @@ export function DocumentList() {
   async function onDelete(doc: DocumentInfo) {
     try {
       await api.remove(doc.id);
+      forgetReview(doc.id);
       setDocs((prev) => (prev ?? []).filter((d) => d.id !== doc.id));
       toast(`${doc.name} deleted.`, "info");
     } catch (e) {

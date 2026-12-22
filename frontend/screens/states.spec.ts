@@ -259,7 +259,7 @@ test("16 review, saved", async ({ page }) => {
   await openReview(page);
   await box(page, 2).click();
   await page.getByRole("button", { name: "H2, heading level 2" }).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.keyboard.press("Control+s");
   await page.getByText("Review saved.").waitFor();
   await shot(page, "16-review-saved");
 });
@@ -269,8 +269,8 @@ test("17 review, save failed", async ({ page }) => {
   await openReview(page);
   await box(page, 2).click();
   await page.getByRole("button", { name: "H2, heading level 2" }).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await page.getByText("Could not save").waitFor();
+  await page.keyboard.press("Control+s");
+  await page.getByText("not saved yet").waitFor();
   await shot(page, "17-review-save-failed");
 });
 

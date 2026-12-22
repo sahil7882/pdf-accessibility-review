@@ -13,6 +13,7 @@ Every process (API threads, the model worker) opens its own connection; SQLite s
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import sqlite3
@@ -128,6 +129,14 @@ class Store:
     def read_json(self, doc_id: str, name: str) -> dict | None:
         path = self.folder(doc_id) / name
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+    def version(self, doc_id: str, name: str) -> str | None:
+        """A tag for the file's content (an HTTP ETag): it changes when the content does, so
+        a save can tell whether someone else saved in between."""
+        path = self.folder(doc_id) / name
+        if not path.exists():
+            return None
+        return f'"{hashlib.sha256(path.read_bytes()).hexdigest()[:32]}"'
 
     def write_json(self, doc_id: str, name: str, data: dict) -> None:
         path = self.folder(doc_id) / name

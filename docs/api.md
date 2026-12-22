@@ -89,8 +89,8 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `GET /api/documents/{id}` | One document's status | the document |
 | `GET /api/documents/{id}/events` | Status changes as server-sent events; ends when processing and export are finished | `text/event-stream` |
 | `GET /api/documents/{id}/original.pdf` | The uploaded PDF, untouched | PDF |
-| `GET /api/documents/{id}/reviewed` | The reviewed document | reviewed JSON |
-| `PUT /api/documents/{id}/reviewed` | Save a reviewed document (the whole thing) | `{"saved": true}` |
+| `GET /api/documents/{id}/reviewed` | The reviewed document | reviewed JSON; its `ETag` header names this version |
+| `PUT /api/documents/{id}/reviewed` | Save a reviewed document (the whole thing). Send the version you changed as `If-Match` (its `ETag`) so that a review saved by someone else in between is not overwritten; without the header the save replaces what is there | `{"saved": true}` and the new `ETag`; `412` when the review was changed since |
 | `GET /api/documents/{id}/fonts` | Font problems in the original that tagging can't fix | font report |
 | `GET /api/documents/{id}/existing-tags` | Whether the original was already tagged: share of text in tags, element counts, the programs that made it, the PDF/UA-1 rules it fails | existing-tags report |
 | `GET /api/documents/{id}/bookmarks` | How many bookmarks (outline items, at every level) the original has, and its page count | `{"original", "pages"}` |
@@ -281,6 +281,7 @@ Errors answer with a status code and `{"detail": "..."}`:
 | `401` / `403` / `421` | Token, origin or host check failed (see above) |
 | `404` | No such document or provider |
 | `409` | Not possible in this state: the document isn't `ready` yet, an export is running, nothing exported yet, or deleting while busy |
+| `412` | The review was saved by someone else since the version in `If-Match`: get it again before saving |
 | `413` / `415` | The upload is larger than 200 MB, or not a PDF |
 | `422` | The input is wrong. A refused save answers `{"detail": {"problems": ["element #3: page 9 is not in 1..2", ...]}}` |
 | `503` | Formula recognition could not run (for example, the model download failed), or there is no keychain to keep an AI key in |

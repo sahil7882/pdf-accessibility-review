@@ -329,6 +329,7 @@ textarea { width: 100%; resize: vertical; font-size: 0.85rem; }
   flex-shrink: 0; display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 1.25rem; font-size: 0.82rem; font-weight: 600;
 }
 .banner span { flex: 1; }
+.banner .btn { flex-shrink: 0; }
 .banner-error { background: var(--bad-tint); color: var(--bad-ink); border-bottom: 1px solid rgb(225 29 72 / 0.3); }
 .banner .icon-button { width: 1.7rem; height: 1.7rem; background: transparent; border-color: transparent; color: var(--bad-ink); }
 

@@ -30,7 +30,8 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+/** The answer, once it is known to be a success; otherwise an ApiError with the server's reason. */
+async function send(path: string, init?: RequestInit): Promise<Response> {
   const r = await fetch(`api/${path}`, { credentials: "same-origin", ...init });
   if (!r.ok) {
     let detail = r.statusText;
@@ -45,6 +46,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(r.status, detail);
   }
+  return r;
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await send(path, init);
   return (r.status === 204 ? undefined : await r.json()) as T;
 }
 
@@ -57,17 +63,25 @@ export const api = {
     return call<DocumentInfo>("documents", { method: "POST", body: form });
   },
   remove: (id: string) => call<void>(`documents/${id}`, { method: "DELETE" }),
-  reviewed: (id: string) => call<Reviewed>(`documents/${id}/reviewed`),
+  /** The review and the tag of its version (see `save`). */
+  reviewed: async (id: string) => {
+    const r = await send(`documents/${id}/reviewed`);
+    return { reviewed: (await r.json()) as Reviewed, etag: r.headers.get("etag") };
+  },
   fonts: (id: string) => call<FontReport>(`documents/${id}/fonts`),
   existingTags: (id: string) => call<ExistingTags>(`documents/${id}/existing-tags`),
   bookmarks: (id: string) => call<OriginalBookmarks>(`documents/${id}/bookmarks`),
   proposal: (id: string, source: ElementSource) => call<Proposal>(`documents/${id}/proposal/${source}`),
-  save: (id: string, reviewed: Reviewed) =>
-    call<{ saved: boolean }>(`documents/${id}/reviewed`, {
+  /** Saves, and returns the new version's tag. With `etag`, the version the edits were made to,
+   * the server refuses (412) when the review was saved somewhere else since. */
+  save: async (id: string, reviewed: Reviewed, etag: string | null) => {
+    const r = await send(`documents/${id}/reviewed`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(etag ? { "If-Match": etag } : {}) },
       body: JSON.stringify(reviewed),
-    }),
+    });
+    return r.headers.get("etag");
+  },
   /** LaTeX for a box: read by the model on this computer (seconds; the first use downloads it), or,
    * with reader "ai", by the provider turned on in Settings (only the box's crop is sent). */
   suggestFormula: (id: string, page: number, bbox: BBox, reader: FormulaReader = "local") =>
