@@ -1,6 +1,7 @@
 import { Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
+import { loadServerVersion } from "../saving";
 import { useReview } from "../store";
 import { toast } from "../toasts";
 import type { RefreshCheck } from "../types";
@@ -11,8 +12,8 @@ import { CollapsibleCard } from "./CollapsibleCard";
  * proposals from the stored layout result. A refresh replaces the review, so ask first when the
  * reviewer has made changes. */
 export function RefreshPanel({ docId }: { docId: string }) {
-  const dirty = useReview((s) => s.dirty);
-  const load = useReview((s) => s.load);
+  // Counted here, not by the server when the page opened: edits are saved as they are made.
+  const edits = useReview((s) => s.reviewed?.edits.length ?? 0);
   const [found, setFound] = useState<RefreshCheck | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,14 +35,14 @@ export function RefreshPanel({ docId }: { docId: string }) {
   }, [confirming]);
 
   if (!found?.outdated) return null;
-  const changes = found.edits > 0 || dirty;
+  const changes = edits > 0;
 
   async function run() {
     setBusy(true);
     setError(null);
     try {
       const r = await api.refresh(docId, true);
-      load(await api.reviewed(docId));
+      await loadServerVersion(docId);
       setFound(r);
       setConfirming(false);
       toast(`Proposals refreshed: ${r.filled ?? 0} block${r.filled === 1 ? "" : "s"} given the page's text.`);
@@ -65,9 +66,7 @@ export function RefreshPanel({ docId }: { docId: string }) {
       </ul>
       {changes && (
         <p className="notice small" role="note">
-          Refreshing replaces your review
-          {found.edits > 0 ? ` (${found.edits} saved change${found.edits === 1 ? "" : "s"})` : ""}
-          {dirty ? ", and the changes you haven't saved" : ""}. The title and language are kept.
+          Refreshing replaces your review ({edits} change{edits === 1 ? "" : "s"}). The title and language are kept.
         </p>
       )}
       {!confirming ? (

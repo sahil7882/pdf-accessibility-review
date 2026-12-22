@@ -349,10 +349,14 @@ def create_app(
         return doc
 
     @app.get("/api/documents/{doc_id}/reviewed", summary="The reviewed document")
-    def get_reviewed(doc_id: str = DocId) -> dict:
+    async def get_reviewed(response: Response, doc_id: str = DocId) -> dict:
         """The structure to review (reading order, tags, alt text, tables, title, language), in
-        the format described in docs/architecture.md. 409 until the document is ready."""
+        the format described in docs/architecture.md. 409 until the document is ready. The
+        `ETag` header names this version: send it back as `If-Match` when saving."""
         ready(doc_id)
+        # Not in a thread: a save can't land between the tag and the content.
+        if tag := store.version(doc_id, "reviewed.json"):
+            response.headers["ETag"] = tag
         return store.read_json(doc_id, "reviewed.json")
 
     @app.put(
@@ -365,16 +369,28 @@ def create_app(
             }
         },
     )
-    async def put_reviewed(request: Request, doc_id: str = DocId) -> dict:
+    async def put_reviewed(
+        request: Request, response: Response, doc_id: str = DocId
+    ) -> dict:
         """Replaces the reviewed document. 422 with `detail.problems` (a list of sentences) when
-        its shape is wrong; `source` is always set by the server. Clears any earlier export."""
-        doc = ready(doc_id)
-        if doc.export_status == "exporting":
-            raise HTTPException(409, "an export is running")
+        its shape is wrong; `source` is always set by the server. Clears any earlier export.
+        With an `If-Match` header (the `ETag` of the version the changes were made to), 412
+        when the review was changed since, for example in another tab; without it, the save
+        replaces whatever is there. The answer's `ETag` names the saved version."""
+        ready(doc_id)
         try:
             body = await request.json()
         except ValueError as e:
             raise HTTPException(400, "body is not JSON") from e
+        # Checked after the body arrived; nothing below waits, so no other save gets between.
+        doc = ready(doc_id)
+        if doc.export_status == "exporting":
+            raise HTTPException(409, "an export is running")
+        expected = request.headers.get("if-match")
+        if expected not in (None, "*", store.version(doc_id, "reviewed.json")):
+            raise HTTPException(
+                412, "the review was changed since these changes were started"
+            )
         problems = validate_reviewed(body, doc.pages or 0)
         if problems:
             log.warning("%s: save refused, %d problems", doc_id, len(problems))
@@ -389,6 +405,7 @@ def create_app(
             len(body["elements"]),
             len(body.get("edits") or []),
         )
+        response.headers["ETag"] = store.version(doc_id, "reviewed.json")
         return {"saved": True}
 
     @app.get("/api/documents/{doc_id}/fonts", summary="Font report of the original")

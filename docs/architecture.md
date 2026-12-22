@@ -528,6 +528,13 @@ its WebAssembly image decoders; JavaScript eval stays blocked.
 
 React 19 + TypeScript + Vite, built to static files the server serves; no third-party requests.
 
+- **Saving:** (`src/saving.ts`) edits are saved by themselves 1.5 s after the last one and when the
+  reviewer leaves the document; Ctrl+S saves now. Saves run one at a time. A save that fails is
+  tried again every 10 s, and edits left unsaved on leaving are kept in memory and restored when the
+  document is opened again; closing the window asks first while there are any. Each save carries
+  the version it was made to (`If-Match`): a review saved elsewhere since, such as in another tab,
+  stops autosave until the reviewer loads that version or keeps their own. No autosave runs during
+  an export; a save after one removes the exported file, which no longer matches the review.
 - **Page:** pdfjs-dist renders a bitmap only (no text or annotation layer). An **SVG** overlay in
   displayed-page points draws one box per element; boxes are focusable buttons (arrow keys move in
   reading order, Enter selects) with names that give type, position and text. Furniture

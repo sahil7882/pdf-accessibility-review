@@ -50,9 +50,11 @@ export interface ReviewState {
   undoStack: Entry[];
   redoStack: Entry[];
 
-  load: (reviewed: Reviewed) => void;
+  /** `unsaved`: it holds edits the server doesn't have yet. */
+  load: (reviewed: Reviewed, unsaved?: boolean) => void;
   select: (index: number | null) => void;
-  markSaved: () => void;
+  /** `version` was saved; edits made while it was being saved are still unsaved. */
+  markSaved: (version: Reviewed) => void;
   undo: () => void;
   redo: () => void;
 
@@ -211,10 +213,10 @@ export const useReview = create<ReviewState>()((set, get) => {
     undoStack: [],
     redoStack: [],
 
-    load: (reviewed) =>
-      set({ reviewed, selected: null, dirty: false, undoStack: [], redoStack: [] }),
+    load: (reviewed, unsaved = false) =>
+      set({ reviewed, selected: null, dirty: unsaved, undoStack: [], redoStack: [] }),
     select: (index) => set({ selected: index }),
-    markSaved: () => set({ dirty: false }),
+    markSaved: (version) => set((s) => (s.reviewed === version ? { dirty: false } : {})),
 
     undo: () => {
       const { reviewed, undoStack } = get();

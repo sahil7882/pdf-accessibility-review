@@ -13,15 +13,14 @@ import {
   SquareDashedMousePointer,
   Redo2,
   RotateCcw,
-  Save,
   Undo2,
-  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "../api";
 import { boxText } from "../pageText";
 import { openPdf } from "../pdf";
+import { commitField, fetchReview, leaveReview, loadServerVersion, openReview, RETRY_AFTER, save, SAVE_AFTER, useSaving } from "../saving";
 import { notesFor, openDecisions } from "../review";
 import { useReview } from "../store";
 import { toast } from "../toasts";
@@ -96,7 +95,6 @@ export function ReviewScreen({ docId }: { docId: string }) {
   const [drawing, setDrawing] = useState(false);
   const endDraw = useCallback(() => setDrawing(false), []);
   const [pane, setPane] = useState<Pane>("page");
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [confirmExport, setConfirmExport] = useState(false);
   const s = useReview();
@@ -106,18 +104,19 @@ export function ReviewScreen({ docId }: { docId: string }) {
     let closed = false;
     let loaded: PDFDocumentProxy | null = null;
     setError(null);
-    Promise.all([api.get(docId), api.reviewed(docId), openPdf(api.originalUrl(docId))])
-      .then(([info, reviewed, opened]) => {
+    Promise.all([api.get(docId), fetchReview(docId), openPdf(api.originalUrl(docId))])
+      .then(([info, found, opened]) => {
         loaded = opened;
         if (closed) return void opened.loadingTask.destroy();
         setDoc(info);
-        useReview.getState().load(reviewed);
+        openReview(docId, found);
         setPdf(opened);
         rememberDoc(docId);
       })
       .catch((e: Error) => !closed && setError(e.message));
     return () => {
       closed = true;
+      leaveReview(docId);
       void loaded?.loadingTask.destroy();
     };
   }, [docId, attempt]);
@@ -128,22 +127,19 @@ export function ReviewScreen({ docId }: { docId: string }) {
     if (selectedPage) setPage(selectedPage);
   }, [selectedPage]);
 
-  const save = useCallback(async (): Promise<boolean> => {
-    const { reviewed, dirty, markSaved } = useReview.getState();
-    if (!reviewed || !dirty) return true;
-    try {
-      await api.save(docId, reviewed);
-      markSaved();
-      setSaveError(null);
-      // The server drops an earlier export when the review changes.
-      setDoc((d) => d && { ...d, export_status: "none", export_result: null });
-      toast("Review saved.");
-      return true;
-    } catch (e) {
-      setSaveError((e as Error).message);
-      return false;
-    }
-  }, [docId]);
+  const saving = useSaving();
+  // The server drops an earlier export when the review changes.
+  useEffect(() => {
+    if (!saving.saves) return;
+    if (doc?.export_status === "exported") toast("The review changed, so the earlier export was removed.", "info");
+    setDoc((d) => d && { ...d, export_status: "none", export_result: null });
+  }, [saving.saves]); // eslint-disable-line react-hooks/exhaustive-deps -- once per save
+
+  // Keep the version saved elsewhere; that save may have dropped or made an export too.
+  const loadOther = async () => {
+    await loadServerVersion(docId);
+    setDoc(await api.get(docId));
+  };
 
   // Export: save first, start, then follow progress until it finishes.
   const exporting = doc?.export_status === "exporting";
@@ -170,35 +166,39 @@ export function ReviewScreen({ docId }: { docId: string }) {
     } catch (e) {
       setExportError((e as Error).message);
     }
-  }, [docId, save, onExportChange]);
+  }, [docId, onExportChange]);
+
+  // Save by itself: shortly after the last edit, and again after a failure. Not during an export,
+  // which the server would refuse; a conflict waits for the reviewer.
+  useEffect(() => {
+    if (!s.dirty || exporting || saving.status === "saving" || saving.status === "conflict") return;
+    const timer = setTimeout(() => void save(), saving.status === "error" ? RETRY_AFTER : SAVE_AFTER);
+    return () => clearTimeout(timer);
+  }, [s.reviewed, s.dirty, exporting, saving.status]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "s") {
+        e.preventDefault();
+        commitField()?.focus();
+        // Always answered, also when the edit was saved already.
+        void save().then((ok) => ok && toast("Review saved."));
+        return;
+      }
       const target = e.target as HTMLElement;
       if (target.closest("input, textarea, select")) return; // native undo inside fields
-      const key = e.key.toLowerCase();
       if (key === "z" && !e.shiftKey) {
         e.preventDefault();
         useReview.getState().undo();
       } else if ((key === "z" && e.shiftKey) || key === "y") {
         e.preventDefault();
         useReview.getState().redo();
-      } else if (key === "s") {
-        e.preventDefault();
-        void save();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save]);
-
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (useReview.getState().dirty) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
   const elements = s.reviewed?.elements ?? [];
@@ -353,24 +353,48 @@ export function ReviewScreen({ docId }: { docId: string }) {
               <Redo2 size={15} aria-hidden="true" />
             </button>
           </div>
-          {s.dirty ? (
-            <button type="button" className="btn btn-amber btn-sm" onClick={() => void save()} title="Save (Ctrl+S)">
-              <Save size={14} aria-hidden="true" /> Save changes
-            </button>
+          {/* Not a live region: it changes with every edit. A failure is an alert, below. */}
+          {saving.error || saving.status === "conflict" ? (
+            <span className="pill pill-warn">
+              <AlertTriangle size={13} aria-hidden="true" /> Not saved
+            </span>
+          ) : s.dirty ? (
+            <span className="pill">
+              <Loader2 size={13} className="spin" aria-hidden="true" /> Saving…
+            </span>
           ) : (
-            <span className="pill pill-ok">
+            <span className="pill pill-ok" title="Changes are saved as you make them (Ctrl+S saves now)">
               <CheckCircle2 size={13} aria-hidden="true" /> Saved
             </span>
           )}
         </div>
       </div>
 
-      {saveError && (
+      {saving.error && saving.status !== "conflict" && (
         <div className="banner banner-error" role="alert">
           <AlertCircle size={16} aria-hidden="true" />
-          <span>Could not save: {saveError}</span>
-          <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setSaveError(null)}>
-            <X size={14} aria-hidden="true" />
+          <span>Your last changes are not saved yet: {saving.error}. Trying again every few seconds.</span>
+          <button type="button" className="btn btn-light btn-sm" onClick={() => void save()}>
+            Try now
+          </button>
+        </div>
+      )}
+      {saving.status === "conflict" && (
+        <div className="banner banner-error" role="alert">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>
+            This review was also changed somewhere else, such as another tab. Your changes here are not saved. Which
+            version do you want to keep?
+          </span>
+          <button
+            type="button"
+            className="btn btn-light btn-sm"
+            onClick={() => void loadOther().catch((e: Error) => toast(`Could not load it: ${e.message}`, "error"))}
+          >
+            Load the other version
+          </button>
+          <button type="button" className="btn btn-danger btn-sm" onClick={() => void save(true)}>
+            Keep mine
           </button>
         </div>
       )}
