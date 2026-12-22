@@ -34,7 +34,7 @@ PDF Accessibility Review: http://127.0.0.1:8765/?token=Xy3...
   which.
 - **Local only.** The server listens on 127.0.0.1 only. Other machines can't reach it, and documents
   never leave the computer unless you turn on a cloud [AI provider](#ai-providers). The other settings (data folder, default language, logs) are in
-  the README's Configuration section.
+  [the configuration page](configuration.md).
 
 ## Authentication and the checks every request passes
 
