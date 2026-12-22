@@ -9,6 +9,8 @@ way: the writer tags the untouched original again from these boxes.
 What cannot be carried over is reported, never dropped silently: tags without content on the
 pages, headings without a level, lists nested deeper than the contract's levels (read as one
 item). Lists nested in list items keep their depth as item levels.
+Text inside a figure tag is not read when the figure has alt text, so text the original tagged
+there becomes elements of its own after the figure.
 Text that the original's tags leave out entirely is filled in from the layout model's proposal
 by `fill_untagged`, each marked for the reviewer to decide.
 """
@@ -42,6 +44,13 @@ HEADING_LEVELS = {"H": None, **{f"H{n}": n for n in range(1, 7)}}
 FIGURES = {"Figure", "Formula"}
 # Children that become their own elements, wherever they appear.
 OWN_ELEMENTS = {"Figure", "Formula", "Table", "L", *HEADING_LEVELS}
+# Inside a figure, tags that only mark words up; anything else there is text in its own right.
+INLINE = {"Span", "Em", "Strong", "Sub", "Lbl", "Link", "Reference", "Annot", *GROUPING}
+# Untagged words in a figure that has alt text are labels up to this many characters.
+MAX_LABELS = 500
+# Raised when the elements read from the same tags change, so that stored proposals made by older
+# rules can be told apart (`server/refresh.py`).
+RULES = 2
 
 
 @dataclass
@@ -60,6 +69,8 @@ class Located:
 
     bbox: BBox
     text: str
+    art: BBox | None = None  # its images and drawings only
+    words: BBox | None = None  # its text only
 
 
 @dataclass
@@ -69,6 +80,7 @@ class TagsProposal:
         int, list[BBox]
     ]  # 1-based page -> boxes of text in no tag (not decoration)
     notes: list[str]
+    figure_text: int = 0  # characters found inside figure tags
 
 
 def elements_from_tags(pdf_path: Path) -> TagsProposal:
@@ -90,7 +102,7 @@ def elements_from_tags(pdf_path: Path) -> TagsProposal:
     notes = builder.notes()
     if not builder.elements:
         notes.insert(0, "None of the tags point at content on the pages.")
-    return TagsProposal(builder.elements, untagged, notes)
+    return TagsProposal(builder.elements, untagged, notes, builder.figure_text)
 
 
 # --- the structure tree ----------------------------------------------------------------------
@@ -204,6 +216,9 @@ class _Builder:
         self.split = 0  # paragraphs and headings that continue on the next page
         self.no_level = 0
         self.too_deep = 0
+        self.figures_with_text = 0  # figures whose text became elements of its own
+        self.figure_text = 0  # characters inside figures
+        self.inside_figure = False
         self.unknown: Counter[str] = Counter()
 
     def notes(self) -> list[str]:
@@ -236,6 +251,12 @@ class _Builder:
                 f"{self.too_deep} list{'s' if self.too_deep != 1 else ''} nested more than "
                 f"{MAX_LEVEL + 1} levels deep {'are' if self.too_deep != 1 else 'is'} read as "
                 "one item."
+            )
+        if self.figures_with_text:
+            many = self.figures_with_text != 1
+            out.append(
+                f"{self.figures_with_text} figure{'s' if many else ''} had text inside, which "
+                "became elements of its own: check them."
             )
         if self.unknown:
             names = ", ".join(sorted(self.unknown))
@@ -303,7 +324,13 @@ class _Builder:
             self.split += 1
         for page in sorted(pages):
             hits = pages[page]
-            e = {"type": kind, "page": page + 1, "bbox": _union(h.bbox for h in hits)}
+            e = {
+                "type": kind,
+                "page": page + 1,
+                "bbox": _text_box(hits)
+                if self.inside_figure
+                else _union(h.bbox for h in hits),
+            }
             e["text"] = _join(h.text for h in hits)
             for k, v in extra.items():
                 if v is not None:
@@ -315,16 +342,99 @@ class _Builder:
         if not pages:
             self.empty += 1
             return
-        alt = _text(n.obj.get("/Alt")) or _text(n.obj.get("/ActualText")) or ""
-        for page in sorted(pages):
-            self.elements.append(
-                {
-                    "type": "Figure",
-                    "page": page + 1,
-                    "bbox": _union(h.bbox for h in pages[page]),
-                    "alt": alt,
-                }
+        alt = _alt(n)
+        text = self._words(_mcids(n))
+        loose = self._words(_loose(n))
+        self.figure_text += len(text)
+        if n.kind != "Formula" and (
+            self._holds_elements(n)
+            or (
+                loose and not _says(alt, loose) and (not alt or len(loose) > MAX_LABELS)
             )
+        ):
+            self._open_figure(n, alt)
+            return
+        review = [_labels(text)] if text and alt and not _says(alt, text) else None
+        for page in sorted(pages):
+            self._add_figure(page, (h.bbox for h in pages[page]), alt, review)
+
+    def _add_figure(self, page: int, boxes, alt: str, review: list | None) -> None:
+        e = {"type": "Figure", "page": page + 1, "bbox": _union(boxes), "alt": alt}
+        if review:
+            e["review"] = review
+        self.elements.append(e)
+
+    def _words(self, content) -> str:
+        return _join(self.located[c].text for c in content if c in self.located)
+
+    def _holds_elements(self, n: Node) -> bool:
+        """Whether text in the figure has a tag of its own (a paragraph, a caption, a list), or a
+        figure in it has its own alt text."""
+        for c in n.children:
+            if c.kind == "Artifact":
+                continue
+            if (
+                c.kind in FIGURES
+                and _alt(c)
+                and any(m in self.located for m in _mcids(c))
+            ):
+                return True
+            if c.kind not in INLINE | FIGURES and self._words(_mcids(c)):
+                return True
+            if self._holds_elements(c):
+                return True
+        return False
+
+    def _open_figure(self, n: Node, alt: str) -> None:
+        """The figure's images and drawings as the figure, then the text inside it as elements.
+        The writer gives text to text elements first, so their boxes may lie on the figure."""
+        art = {
+            page: [h.art for h in hits if h.art]
+            for page, hits in self._by_page(_mcids(n, FIGURES | {"Table"})).items()
+        }
+        start = len(self.elements)
+        for page in sorted(p for p, boxes in art.items() if boxes):
+            self._add_figure(page, art[page], alt, None)
+        figures = self.elements[start:]
+        first = len(self.elements)
+        outer, self.inside_figure = self.inside_figure, True
+        self._inside(n)
+        self.inside_figure = outer
+        inside = self.elements[first:]
+        if not any(e["type"] != "Figure" for e in inside):
+            return
+        self.figures_with_text += 1
+        if figures:
+            figures[0]["review"] = [_TEXT_FOLLOWS]
+        elif alt:  # nothing but text: say what the tag's description was
+            inside[0]["review"] = [*inside[0].get("review", []), _was_figure(alt)]
+
+    def _inside(self, n: Node) -> None:
+        run: list[tuple[int, int]] = []
+
+        def flush() -> None:
+            if self._words(run):
+                self._emit_text("P", self._by_page(run), n)
+            run.clear()
+
+        for page, ref in n.content:
+            if page >= 0:
+                run.append((page, ref))
+                continue
+            child = n.children[ref]
+            if child.kind in INLINE:
+                if self._holds_elements(child) or _descendants(child, FIGURES):
+                    flush()
+                    self._inside(child)
+                else:
+                    run.extend(_mcids(child))
+            elif child.kind in FIGURES or self._words(_mcids(child)):
+                flush()
+                self.walk(child)
+            elif _descendants(child, FIGURES):  # a paragraph that only holds a figure
+                flush()
+                self._inside(child)
+        flush()
 
     def _list_items(self, n: Node, level: int, parts: dict[int, list[dict]]) -> None:
         """The items of list `n` and of the lists nested in them, each at its depth."""
@@ -482,6 +592,57 @@ _NO_LEVEL = [
 ]
 
 
+_TEXT_FOLLOWS = {
+    "code": "figure-text-follows",
+    "level": "confirm",
+    "message": "The original has text inside this figure's tag, which screen readers skip when the "
+    "figure has alternative text. That text now follows the figure as its own elements. Remove "
+    "any that are only labels of the picture: they become part of the figure again.",
+}
+
+
+def _was_figure(alt: str) -> dict:
+    return {
+        "code": "was-figure",
+        "level": "confirm",
+        "message": "The original tags this text as a figure, but there is no image in it. Its "
+        f"alternative text was: “{_short(alt)}”",
+    }
+
+
+def _labels(text: str) -> dict:
+    return {
+        "code": "figure-has-text",
+        "level": "confirm",
+        "message": f"Screen readers skip the text inside this figure: “{_short(text)}” Check that "
+        "the alternative text says what matters in it.",
+    }
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= 200 else text[:200].rstrip() + "…"
+
+
+def _alt(n: Node) -> str:
+    return _text(n.obj.get("/Alt")) or _text(n.obj.get("/ActualText")) or ""
+
+
+def _says(alt: str, text: str) -> bool:
+    """Whether the alt text already contains the text."""
+    return "".join(text.split()).casefold() in "".join(alt.split()).casefold()
+
+
+def _loose(n: Node) -> list[tuple[int, int]]:
+    """The figure's content that has no tag of its own, apart from inline ones."""
+    out = []
+    for page, ref in n.content:
+        if page >= 0:
+            out.append((page, ref))
+        elif n.children[ref].kind in INLINE | FIGURES:
+            out.extend(_loose(n.children[ref]))
+    return out
+
+
 def _span(cell: pikepdf.Dictionary, key: str) -> int:
     attrs = cell.get("/A")
     for a in list(attrs) if isinstance(attrs, pikepdf.Array) else [attrs]:
@@ -513,6 +674,12 @@ def _union(boxes) -> BBox:
         round(max(b[2] for b in boxes), 2),
         round(max(b[3] for b in boxes), 2),
     ]
+
+
+def _text_box(hits: list[Located]) -> BBox:
+    """The box of the words, without an image or background marked with them: a paragraph's box
+    must not cover its neighbours' text."""
+    return _union(h.words or h.bbox for h in hits if h.text.strip())
 
 
 def _join(texts) -> str:
@@ -547,8 +714,15 @@ def _locate(
                 )  # fmt: skip
             texts = _texts(textpage, owners, raw)
             for mcid, parts in found.items():
-                text = texts.get(mcid) or _join(t for _, t in parts)
-                located[(index, mcid)] = Located(_union(b for b, _ in parts), text)
+                text = texts.get(mcid) or _join(t for _, t, _ in parts)
+                art = [b for b, _, is_text in parts if not is_text]
+                words = [b for b, t, _ in parts if t.strip()]
+                located[(index, mcid)] = Located(
+                    _union(b for b, _, _ in parts),
+                    text,
+                    _union(art) if art else None,
+                    _union(words) if words else None,
+                )
             if loose:
                 untagged[index + 1] = loose
             textpage.close()
@@ -620,7 +794,7 @@ def _visit(
         n = raw.FPDFTextObj_GetText(obj, textpage.raw, None, 0)
         text = _obj_text(obj, textpage, n, raw)
     if isinstance(state, int) and state in referenced:
-        found[state].append((box, text))
+        found[state].append((box, text, is_text))
         if is_text:
             owners[ctypes.cast(obj, ctypes.c_void_p).value or 0] = state
     elif is_text and text.strip():
@@ -703,7 +877,12 @@ def fill_untagged(
         if not any(_contains(d["bbox"], _middle(b)) for b in loose):
             continue
         if any(
-            e["page"] == d["page"] and _overlap(d["bbox"], e["bbox"]) > 0.5 for e in out
+            e["page"] == d["page"]
+            and _overlap(d["bbox"], e["bbox"]) > 0.5
+            and (
+                e["type"] != "Figure" or d["type"] == "Figure"
+            )  # a figure is not read as text
+            for e in out
         ):
             continue
         e = {**d, "review": [*d.get("review", []), _LEFT_OUT]}

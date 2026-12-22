@@ -419,9 +419,15 @@ follow the RoleMap: H1–H6 (`H` becomes level 1, flagged to confirm), L/LI (a l
 becomes the items after it, one level deeper), Table/TR/TH/TD (RowSpan/ColSpan attributes; TH scope from `Scope`,
 else the header pattern), Figure/Formula with `Alt`/`ActualText`, grouping types walked, other
 types become P. Elements on several pages become one element per page (tables and lists with
-`continues`). Tags without content, and paragraphs without text, are left out and counted.
+`continues`). Screen readers skip what is inside a figure that has alt text, so text with a tag of
+its own inside a figure (paragraph, heading, list, table, caption) becomes elements after the
+figure, whose box is then its images and drawings (`figure-text-follows`, confirm). Words with no
+tag of their own stay in a figure with alt text as its labels, quoted for the reviewer
+(`figure-has-text`, confirm), unless there are more than 500 characters or no alt text. The writer
+gives text to text elements before figures, so the boxes may overlap; an element the reviewer
+removes goes back into the figure. Tags without content, and paragraphs without text, are left out and counted.
 `fill_untagged` adds the layout model's elements that cover text in no tag (flag
-`not-in-original-tags`, decide) where they don't overlap a tag element; detected headers and
+`not-in-original-tags`, decide) where they don't overlap a tag element (a figure doesn't count: its text isn't read); detected headers and
 footers stay unless a tag element covers them. The worker stores `proposal_detected.json` and
 `proposal_tags.json` (`GET …/proposal/{detected|tags}`, with `notes`); the UI swaps them in one
 undoable command and sets `elements_from`.

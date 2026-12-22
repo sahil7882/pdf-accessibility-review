@@ -8,6 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from test_server import HOST, TOKEN, fake_detect, upload, wait_for
 
+from pdfua_remediator.from_tags import TagsProposal
+from pdfua_remediator.server import refresh as refresh_mod
 from pdfua_remediator.server import worker as worker_mod
 from pdfua_remediator.server.app import create_app
 from pdfua_remediator.server.store import Store
@@ -90,3 +92,37 @@ def test_a_current_document_is_not_outdated(tmp_path, monkeypatch):
             "reasons": [],
             "edits": 0,
         }
+
+
+def test_a_repair_review_that_lost_text_in_figures_is_refreshed(client, monkeypatch):
+    c, store, doc_id = client
+    url = f"/api/documents/{doc_id}/refresh"
+    c.post(url, json={"replace_review": True})  # the formula: nothing left to refresh
+    figure = {"type": "Figure", "page": 1, "bbox": [0, 0, 600, 700], "alt": "Page"}
+    old = {"elements": [figure], "artifacts": [], "notes": []}
+    reviewed = store.read_json(doc_id, "reviewed.json")
+    found = [120]
+    read = []
+
+    def tags(pdf):
+        read.append(pdf)
+        return TagsProposal([figure], {}, [], figure_text=found[0])
+
+    monkeypatch.setattr(refresh_mod, "elements_from_tags", tags)
+
+    def reasons(**choice):
+        store.write_json(doc_id, "reviewed.json", {**reviewed, **choice})
+        return c.get(url).json()["reasons"]
+
+    store.write_json(doc_id, "proposal_tags.json", old)
+    lost = reasons(tags_choice="repair", elements_from="tags")
+    assert len(lost) == 1 and "text inside figures" in lost[0]
+    assert reasons(tags_choice=None, elements_from="detected") == lost
+    # The review doesn't come from the tags, and the reviewer chose that.
+    assert reasons(tags_choice="retag", elements_from="detected") == []
+
+    found[0] = 0  # nothing was lost: the tags are read once, not at every visit
+    read.clear()
+    assert reasons(tags_choice="repair", elements_from="tags") == []
+    assert reasons(tags_choice="repair", elements_from="tags") == []
+    assert len(read) == 1
