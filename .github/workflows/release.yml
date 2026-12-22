@@ -13,6 +13,7 @@ on:
       - scripts/build_package.py
       - scripts/smoke_test_install.py
       - backend/pyproject.toml
+      - backend/src/pdf_accessibility_review/detect.py
       - backend/src/pdf_accessibility_review/locations.py
       - backend/src/pdf_accessibility_review/tools.py
   workflow_dispatch:
@@ -91,7 +92,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7  # for the sample PDF and the test script only
+      - uses: actions/checkout@v7  # for the test script and its sample PDF only
 
       - uses: astral-sh/setup-uv@v10.4.2
         with:
@@ -109,7 +110,7 @@ jobs:
           uv tool dir --bin >> "$GITHUB_PATH"
 
       - name: Set up, tag a sample, open the review UI
-        run: uv run --no-project --python 3.12 python scripts/smoke_test_install.py spikes/samples/budget_embedded_untagged.pdf
+        run: uv run --no-project --python 3.12 python scripts/smoke_test_install.py
 
   pypi:
     if: startsWith(github.ref, 'refs/tags/v')

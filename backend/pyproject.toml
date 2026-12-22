@@ -5,7 +5,7 @@ description = "Free, open-source PDF accessibility remediation: tag PDFs for scr
 readme = "README.md"
 license = "Apache-2.0"
 authors = [
-    { name = "Sahil", email = "sahilvaghasiya55@gmail.com" }
+    { name = "Sahil" }
 ]
 requires-python = ">=3.12"
 keywords = [

@@ -49,5 +49,5 @@ the Release page of the Actions tab. On your own computer:
 cd backend
 uv run python ../scripts/build_package.py
 uv tool install --python 3.12 --torch-backend cpu ../dist/*.whl
-python ../scripts/smoke_test_install.py ../spikes/samples/budget_embedded_untagged.pdf
+python ../scripts/smoke_test_install.py
 ```

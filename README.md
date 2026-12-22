@@ -62,7 +62,7 @@ EU businesses that have to publish accessible PDFs.
 ## System requirements
 
 - Windows, Linux, or a Mac with Apple silicon and macOS 15 or later; tested on Windows 11.
-- CPU only; no GPU needed. We suggest at least 8 GB of RAM, and 16 GB for long documents.
+- No GPU needed: detection always runs on the CPU, so every computer gets the same result. We suggest at least 8 GB of RAM, and 16 GB for long documents.
 - A few GB of disk for the Python environment (PyTorch, Docling) and Docling's models, which
   download once on first use. After that it works offline: models load from the local cache
   without contacting Hugging Face, which goes online only to download a model that is missing
