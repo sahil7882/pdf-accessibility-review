@@ -286,7 +286,8 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                 r.review.tables_without_headers > 0 ||
                 Boolean(r.review.empty_header_cells) ||
                 Boolean(r.review.formulas_model_unchecked) ||
-                Boolean(r.review.formulas_left_out)) && (
+                Boolean(r.review.formulas_left_out) ||
+                Boolean(r.review.figures_decorative)) && (
                 <ul className="rule-list">
                   {r.review.figures_without_alt > 0 && (
                     <li>
@@ -316,6 +317,12 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                     <li>
                       {r.review.formulas_left_out} unreadable formula{r.review.formulas_left_out === 1 ? " was" : "s were"}{" "}
                       left out as decoration.
+                    </li>
+                  )}
+                  {Boolean(r.review.figures_decorative) && (
+                    <li>
+                      You marked {r.review.figures_decorative} image{r.review.figures_decorative === 1 ? "" : "s"} as
+                      decorative: screen readers skip {r.review.figures_decorative === 1 ? "it" : "them"}.
                     </li>
                   )}
                 </ul>

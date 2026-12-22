@@ -230,7 +230,14 @@ Rules:
   in a file that claims PDF/A, finalize also adds `pdfaExtension:schemas` descriptions for
   `pdfuaid` and `pdfuarev` (`xmp_extension.py`); descriptions already there are kept and
   not repeated (`export_result.xmp_schemas_described`).
-- **`artifacts`** (informational; the writer ignores it): Docling's furniture (running headers,
+- **Decorative images:** marking a Figure as decorative moves it from `elements` to `artifacts` as
+  `{"kind": "decorative", "page", "bbox", "text", "alt"}`: `text` is what is printed inside it (the
+  reviewer is told that it is skipped too), `alt` the alt text it had, if any. Like anything not
+  in `elements`, the image and that text become an Artifact. Keeping it listed makes the decision
+  visible and reversible after the undo history is gone, and the attestation counts it
+  (`figures_decorative`, XMP `FiguresDecorative`). Plain removal is for boxes that should not exist
+  and is not counted.
+- **`artifacts`** (informational; the writer ignores it): besides decorative images, Docling's furniture (running headers,
   footers, page numbers) from `pdfua_remediator/furniture.py`, so the UI can show what will be
   skipped instead of hiding it. `group` is the text with digits as `#`; a fragment of a longer
   group's text joins that group (Docling splits a footer into lines on some pages). The first

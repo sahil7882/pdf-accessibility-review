@@ -335,6 +335,36 @@ test("retag, undo and save send the edited contract", async ({ page }) => {
   expect(saved.at(-1)!.edits).toEqual(["#2 P retagged as H2"]);
 });
 
+test("an image is marked as decorative, listed with the text it contains, and brought back", async ({ page }) => {
+  // The box lies over a line of the page's own text.
+  const figure: Element = { type: "Figure", page: 1, bbox: REVIEWED.elements[1].bbox, alt: "" };
+  const saved = await mockApi(page, { ...REVIEWED, elements: [REVIEWED.elements[0], figure, REVIEWED.elements[2]], artifacts: [] });
+  await openReview(page);
+  const card = page.getByRole("region", { name: /^Decorative images/ });
+  await expect(card).toHaveCount(0);
+  await page.getByRole("button", { name: /^#2 Figure, reading order 2/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  const words = REVIEWED.elements[1].text!.split(" ").slice(0, 3).join(" ");
+  await expect(inspector.getByText("It contains text that would be skipped too")).toContainText(words);
+  await expectNoAxeViolations(page);
+  await inspector.getByRole("button", { name: "Mark as decorative" }).click();
+
+  await expect(card.getByRole("listitem")).toHaveCount(1);
+  await expect(card.getByText(/Text inside, also skipped/)).toContainText(words);
+  await expect(page.getByRole("button", { name: /^#2 Figure/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: /^Headers and footers/ }).getByText("No headers or footers detected.")).toBeVisible();
+  await expectNoAxeViolations(page);
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.artifacts).toMatchObject([{ kind: "decorative", page: 1, bbox: figure.bbox }]);
+
+  await page.reload(); // no undo any more
+  await card.getByRole("button", { name: "Not decorative (image 1, page 1)" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^#2 Figure, reading order 2/ })).toBeVisible();
+  await expect(inspector.getByRole("textbox", { name: "Alternative text" })).toBeVisible();
+});
+
 test("edits save themselves, also when the reviewer leaves in the middle of typing", async ({ page }) => {
   const saved = await mockApi(page);
   await openReview(page);

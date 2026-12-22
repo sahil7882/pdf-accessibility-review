@@ -76,8 +76,8 @@ export function AltSuggestPanel({ index, docId }: { index: number; docId: string
           </div>
           {suggestion.decorative ? (
             <p className="note decide small">
-              {suggestion.model} thinks this figure is decorative: it conveys nothing. If you agree, remove it from
-              the structure below so screen readers skip it. If it does convey something, write the alt text
+              {suggestion.model} thinks this figure is decorative: it conveys nothing. If you agree, mark it
+              as decorative below so screen readers skip it. If it does convey something, write the alt text
               yourself.
             </p>
           ) : (

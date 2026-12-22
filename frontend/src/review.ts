@@ -198,7 +198,7 @@ function computeNotes(elements: Element[]): Note[][] {
         code: "figure-no-alt",
         level: "decide",
         message:
-          "No alternative text. Describe what the figure shows, or remove it from the structure if it is decoration.",
+          "No alternative text. Describe what the figure shows, or mark it as decorative if it tells the reader nothing.",
       });
     }
     // A joined part reads with the header row of the table it continues.
@@ -289,9 +289,13 @@ export interface FurnitureGroup {
   review: ReviewFlag[];
 }
 
+/** An image the reviewer marked as decorative; every other artifact is a header, footer or number. */
+export const isDecorative = (a: Artifact) => a.kind === "decorative";
+
 export function furnitureGroups(artifacts: Artifact[]): FurnitureGroup[] {
   const groups = new Map<string, FurnitureGroup>();
   artifacts.forEach((a, i) => {
+    if (isDecorative(a)) return;
     const key = a.group ?? `${a.kind}:${a.text.trim()}`;
     const g = groups.get(key);
     if (g) {

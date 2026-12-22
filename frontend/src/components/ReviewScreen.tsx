@@ -25,6 +25,7 @@ import { notesFor, openDecisions } from "../review";
 import { useReview } from "../store";
 import { toast } from "../toasts";
 import type { DocumentInfo } from "../types";
+import { DecorativeCard } from "./Decorative";
 import { ExistingTagsPanel } from "./ExistingTagsPanel";
 import { ExportPanel } from "./ExportPanel";
 import { FormulaBulkPanel } from "./FormulaBulkPanel";
@@ -549,6 +550,12 @@ export function ReviewScreen({ docId }: { docId: string }) {
             }}
           />
           <FontsPanel docId={docId} report={fontReport} />
+          <DecorativeCard
+            onShowPage={(n) => {
+              setPage(n);
+              setPane("page");
+            }}
+          />
           <Furniture />
         </aside>
       </main>

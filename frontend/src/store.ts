@@ -17,6 +17,7 @@ import {
   subtreeEnd,
   tableJoin,
   unionBox,
+  isDecorative,
   readableFormulas,
   unreadableFormulas,
 } from "./review";
@@ -66,6 +67,11 @@ export interface ReviewState {
   setLatex: (index: number, latex: string) => void;
   move: (from: number, to: number) => void;
   remove: (index: number) => void;
+  /** A figure that conveys nothing: it leaves the structure and is listed (and counted) as the
+   * reviewer's decision. `text`: what is printed inside it, skipped with it. */
+  markDecorative: (index: number, text?: string) => void;
+  /** A decorative image is a figure after all: back into the reading order. */
+  restoreFigure: (artifactIndex: number) => void;
   /** Keep one reading of text that two elements cover: remove `drop` in one step, select `keep`. */
   keepReading: (keep: number, drop: number[]) => void;
   /** Record that a reviewer checked (or un-checked) elements; `label` names a batch. */
@@ -312,6 +318,41 @@ export const useReview = create<ReviewState>()((set, get) => {
           d.elements.splice(index, 1);
         },
         n === 0 ? null : Math.min(index, n - 1),
+      );
+    },
+
+    markDecorative: (index, text = "") => {
+      const e = get().reviewed?.elements[index];
+      if (e?.type !== "Figure") return;
+      const left = get().reviewed!.elements.length - 1;
+      command(
+        `${describe(e, index)} on page ${e.page} marked as decorative`,
+        (d) => {
+          d.elements.splice(index, 1);
+          d.artifacts.push({
+            kind: "decorative",
+            page: e.page,
+            bbox: [...e.bbox],
+            text,
+            ...(e.alt?.trim() ? { alt: e.alt } : {}),
+          });
+        },
+        left === 0 ? null : Math.min(index, left - 1),
+      );
+    },
+
+    restoreFigure: (artifactIndex) => {
+      const r = get().reviewed;
+      const a = r?.artifacts[artifactIndex];
+      if (!r || !a || !isDecorative(a)) return;
+      const at = promoteIndex(r.elements, a);
+      command(
+        `decorative image on page ${a.page} is a figure again (#${at + 1})`,
+        (d) => {
+          d.elements.splice(at, 0, { type: "Figure", page: a.page, bbox: [...a.bbox], alt: a.alt ?? "" });
+          d.artifacts.splice(artifactIndex, 1);
+        },
+        at,
       );
     },
 
