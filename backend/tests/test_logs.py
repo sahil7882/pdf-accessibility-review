@@ -6,7 +6,7 @@ import logging
 
 import pytest
 
-from pdfua_remediator import logs
+from pdf_accessibility_review import logs
 
 SECRET = "tok-3f9a8c1e-very-secret"
 
@@ -15,7 +15,7 @@ SECRET = "tok-3f9a8c1e-very-secret"
 def ours():
     yield
     root = logging.getLogger()
-    for h in [h for h in root.handlers if getattr(h, "_pdfua", False)]:
+    for h in [h for h in root.handlers if getattr(h, "_pdf_review", False)]:
         root.removeHandler(h)
         h.close()
 
@@ -27,9 +27,9 @@ def test_setup_writes_to_the_data_folder_and_replaces_its_own_handlers(tmp_path,
     logs.get("test").info("hello %s", "there")
     text = path.read_text(encoding="utf-8")
     assert text.count("hello there") == 1
-    assert "INFO" in text and "pdfua_remediator.test" in text
+    assert "INFO" in text and "pdf_accessibility_review.test" in text
     handler = next(
-        h for h in logging.getLogger().handlers if getattr(h, "_pdfua", False)
+        h for h in logging.getLogger().handlers if getattr(h, "_pdf_review", False)
     )
     assert handler.maxBytes == logs.MAX_BYTES and handler.backupCount == logs.BACKUPS
 

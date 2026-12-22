@@ -1,4 +1,4 @@
-/* PDF/UA Remediator — warm editorial theme.
+/* PDF Accessibility Review — warm editorial theme.
    Text colours are at least 4.5:1 on their backgrounds; box outlines and focus rings at least 3:1.
    Fonts are bundled locally (see main.tsx). */
 
@@ -191,12 +191,18 @@ textarea { width: 100%; resize: vertical; font-size: 0.85rem; }
   padding: 0 1.25rem; border-bottom: 1px solid var(--line);
   background: rgb(245 239 230 / 0.92); backdrop-filter: blur(8px);
 }
-.top-nav-left { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.top-nav-left { display: flex; align-items: center; gap: 0.75rem; }
 .top-nav-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .brand { display: inline-flex; align-items: baseline; gap: 0.35rem; text-decoration: none; color: var(--ink); white-space: nowrap; }
 .brand-mark { font-family: var(--font-display); font-size: 1.1rem; letter-spacing: -0.02em; }
 .brand-name { font-family: var(--font-editorial); font-style: italic; font-size: 1.3rem; }
 .brand-star { color: #925c10; font-size: 0.85rem; }
+@media (max-width: 760px) {
+  .brand { flex-direction: column; gap: 0; line-height: 1.05; }
+  .brand-mark { font-size: 0.8rem; }
+  .brand-name { font-size: 1rem; }
+  .brand-star { display: none; }
+}
 .local-pill {
   display: inline-flex; align-items: center; gap: 0.4rem; border-radius: 999px; border: 1px solid var(--line);
   background: var(--panel); padding: 0.25rem 0.7rem; font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted);

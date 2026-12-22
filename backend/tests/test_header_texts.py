@@ -7,14 +7,14 @@ from pathlib import Path
 import pikepdf
 import pytest
 
-from pdfua_remediator.finalize import finalize, read_attestation
-from pdfua_remediator.header_texts import (
+from pdf_accessibility_review.finalize import finalize, read_attestation
+from pdf_accessibility_review.header_texts import (
     apply_header_texts,
     empty_header_cells,
     grid_cells,
     header_texts_of,
 )
-from pdfua_remediator.review import attestation
+from pdf_accessibility_review.review import attestation
 
 
 def cell(row, col, text="", header=None, **extra):
@@ -158,7 +158,7 @@ def test_finalize_attests_empty_header_cells(tmp_path):
 
 
 def _writer_available() -> bool:
-    from pdfua_remediator.writer import WriterNotFound, classpath
+    from pdf_accessibility_review.writer import WriterNotFound, classpath
 
     try:
         classpath()
@@ -171,7 +171,7 @@ def _writer_available() -> bool:
 def test_export_writes_the_header_text_or_a_data_cell(tmp_path):
     from reportlab.pdfgen import canvas
 
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.export import export
 
     src = tmp_path / "parks.pdf"
     c = canvas.Canvas(str(src), pagesize=(612, 792))

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { privacyLine, useAi } from "../aiSettings";
 import { useToasts } from "../toasts";
 
-const LAST_DOC = "pdfua.lastDoc";
+const LAST_DOC = "pdf-accessibility-review.last-doc";
 
 export function rememberDoc(id: string) {
   try {
@@ -29,7 +29,7 @@ export function TopNav({ view, actions }: { view: "documents" | "workbench" | "s
     <header className="top-nav">
       <div className="top-nav-left">
         <a className="brand" href="#/">
-          <span className="brand-mark">PDF/UA</span> <span className="brand-name">Remediator</span>
+          <span className="brand-mark">PDF Accessibility</span> <span className="brand-name">Review</span>
           <span className="brand-star" aria-hidden="true">
             ✦
           </span>

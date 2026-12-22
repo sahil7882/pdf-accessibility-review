@@ -93,7 +93,7 @@ def build() -> None:
 
 
 def propose() -> None:
-    cli = [sys.executable, "-m", "pdfua_remediator"]
+    cli = [sys.executable, "-m", "pdf_accessibility_review"]
     with tempfile.TemporaryDirectory() as tmp:
         blocks = Path(tmp) / "blocks.json"
         subprocess.run([*cli, "detect", str(PDF), "-o", str(blocks)], check=True)

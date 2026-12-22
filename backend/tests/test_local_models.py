@@ -10,10 +10,10 @@ from PIL import Image
 from test_ai_formulas import chat_completion
 from test_ai_settings import MemoryKeyring
 
-from pdfua_remediator.ai.presets import preset_for
-from pdfua_remediator.ai.providers import list_models
-from pdfua_remediator.ai.settings import AiSettings, KeyStore, SettingsError
-from pdfua_remediator.ai.vision import (
+from pdf_accessibility_review.ai.presets import preset_for
+from pdf_accessibility_review.ai.providers import list_models
+from pdf_accessibility_review.ai.settings import AiSettings, KeyStore, SettingsError
+from pdf_accessibility_review.ai.vision import (
     FIGURE_PROMPT,
     FORMULA_PROMPT,
     AiReader,

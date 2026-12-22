@@ -7,8 +7,8 @@ from pathlib import Path
 import pikepdf
 import pytest
 
-from pdfua_remediator.existing_tags import existing_tags
-from pdfua_remediator.export import export
+from pdf_accessibility_review.existing_tags import existing_tags
+from pdf_accessibility_review.export import export
 
 CONTENT = b"""
 /H1 <</MCID 0>> BDC BT /F1 18 Tf 72 720 Td (Annual report) Tj ET EMC
@@ -142,7 +142,7 @@ def test_keeping_the_tags_finalizes_the_original_structure_unchanged(tmp_path):
 
 
 def test_keeping_the_tags_passes_the_fidelity_check(tmp_path):
-    from pdfua_remediator.checks import fidelity
+    from pdf_accessibility_review.checks import fidelity
 
     src = tagged_pdf(tmp_path / "t.pdf")
     reviewed = {
@@ -159,7 +159,7 @@ def test_keeping_the_tags_passes_the_fidelity_check(tmp_path):
 
 @pytest.mark.parametrize("choice", [None, "retag", "repair", "keep"])
 def test_tags_choice_is_validated_on_save(choice):
-    from pdfua_remediator.server.app import validate_reviewed
+    from pdf_accessibility_review.server.app import validate_reviewed
 
     ok = {
         "title": "t",
@@ -182,10 +182,10 @@ def test_an_already_tagged_upload_asks_the_reviewer_to_choose(tmp_path, monkeypa
     from fastapi.testclient import TestClient
     from test_server import HOST, TOKEN, fake_detect, wait_for
 
-    from pdfua_remediator.server import worker as worker_mod
-    from pdfua_remediator.server.app import create_app
-    from pdfua_remediator.server.store import Store
-    from pdfua_remediator.server.worker import Worker
+    from pdf_accessibility_review.server import worker as worker_mod
+    from pdf_accessibility_review.server.app import create_app
+    from pdf_accessibility_review.server.store import Store
+    from pdf_accessibility_review.server.worker import Worker
 
     monkeypatch.setattr(
         worker_mod,

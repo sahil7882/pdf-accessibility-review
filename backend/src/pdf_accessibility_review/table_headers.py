@@ -27,8 +27,8 @@ from dataclasses import dataclass, field
 
 import pikepdf
 
-from pdfua_remediator.continuations import _is_elem, _kids, _walk
-from pdfua_remediator.header_texts import _span, grid_cells
+from pdf_accessibility_review.continuations import _is_elem, _kids, _walk
+from pdf_accessibility_review.header_texts import _span, grid_cells
 
 
 @dataclass

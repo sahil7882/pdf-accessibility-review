@@ -10,7 +10,7 @@ per glyph and per use (e.g. a font that has a ToUnicode map but lacks entries fo
 or a font used only in a form field's appearance), which a re-implementation would miss. The
 contexts it returns name the font, page and kind of content; pikepdf adds what the font is.
 
-Usage: python -m pdfua_remediator fonts INPUT.pdf [--json]
+Usage: python -m pdf_accessibility_review fonts INPUT.pdf [--json]
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pikepdf
 
-from pdfua_remediator.verapdf import RuleResult, validate
+from pdf_accessibility_review.verapdf import RuleResult, validate
 
 STANDARD_14 = {
     "Times-Roman",

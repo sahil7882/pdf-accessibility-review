@@ -1,13 +1,13 @@
 """Command-line entry point.
 
-python -m pdfua_remediator detect INPUT.pdf [-o blocks.json] [--ocr]
-python -m pdfua_remediator fonts INPUT.pdf [--json]
-python -m pdfua_remediator tags INPUT.pdf [--json]
-python -m pdfua_remediator propose BLOCKS.json INPUT.pdf -o reviewed.json [--lang de-DE]
-python -m pdfua_remediator export REVIEWED.json -o OUT.pdf [--check] [--workdir DIR]
-python -m pdfua_remediator validate FILE.pdf [--flavour ua1 ...]
-python -m pdfua_remediator inspect TAGGED.pdf [--original ORIGINAL.pdf]
-python -m pdfua_remediator serve [--port N] [--data-dir DIR] [--no-browser] [--verbose] [--lang de-DE]
+python -m pdf_accessibility_review detect INPUT.pdf [-o blocks.json] [--ocr]
+python -m pdf_accessibility_review fonts INPUT.pdf [--json]
+python -m pdf_accessibility_review tags INPUT.pdf [--json]
+python -m pdf_accessibility_review propose BLOCKS.json INPUT.pdf -o reviewed.json [--lang de-DE]
+python -m pdf_accessibility_review export REVIEWED.json -o OUT.pdf [--check] [--workdir DIR]
+python -m pdf_accessibility_review validate FILE.pdf [--flavour ua1 ...]
+python -m pdf_accessibility_review inspect TAGGED.pdf [--original ORIGINAL.pdf]
+python -m pdf_accessibility_review serve [--port N] [--data-dir DIR] [--no-browser] [--verbose] [--lang de-DE]
 
 Exit codes: 0 done; 1 done but a check failed (export --check, validate, inspect --original),
 or the export was refused (a merge it could not do safely, a writer failure); 2 bad usage.
@@ -23,7 +23,7 @@ from pathlib import Path
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="pdfua-remediator")
+    parser = argparse.ArgumentParser(prog="pdf-accessibility-review")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("detect", help="propose layout blocks for a PDF (Docling)")
@@ -102,13 +102,13 @@ def _parser() -> argparse.ArgumentParser:
         "--lang",
         type=_lang_tag,
         help="language for documents that don't declare one, e.g. de-DE "
-        "(default: PDFUA_LANG, else en-US); the reviewer is asked to check it",
+        "(default: PDF_REVIEW_LANG, else en-US); the reviewer is asked to check it",
     )
     return parser
 
 
 def _lang_tag(value: str) -> str:
-    from pdfua_remediator.proposals import valid_lang
+    from pdf_accessibility_review.proposals import valid_lang
 
     if not valid_lang(value):
         raise argparse.ArgumentTypeError(
@@ -132,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _detect(args: argparse.Namespace) -> int:
-    from pdfua_remediator.detect import detect
+    from pdf_accessibility_review.detect import detect
 
     result = detect(args.pdf, ocr=args.ocr, heading_levels=not args.no_heading_levels)
     payload = json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
@@ -150,7 +150,7 @@ def _detect(args: argparse.Namespace) -> int:
 
 
 def _tags(args: argparse.Namespace) -> int:
-    from pdfua_remediator.existing_tags import existing_tags
+    from pdf_accessibility_review.existing_tags import existing_tags
 
     report = existing_tags(args.pdf)
     if args.json:
@@ -161,7 +161,7 @@ def _tags(args: argparse.Namespace) -> int:
 
 
 def _fonts(args: argparse.Namespace) -> int:
-    from pdfua_remediator.fonts import font_report
+    from pdf_accessibility_review.fonts import font_report
 
     report = font_report(args.pdf)
     if args.json:
@@ -172,7 +172,7 @@ def _fonts(args: argparse.Namespace) -> int:
 
 
 def _propose(args: argparse.Namespace) -> int:
-    from pdfua_remediator.proposals import choose_language, propose
+    from pdf_accessibility_review.proposals import choose_language, propose
 
     blocks = json.loads(args.blocks.read_text(encoding="utf-8"))["blocks"]
     if args.lang:
@@ -201,9 +201,9 @@ def _propose(args: argparse.Namespace) -> int:
 
 
 def _export(args: argparse.Namespace) -> int:
-    from pdfua_remediator.export import export
-    from pdfua_remediator.finalize import MergeError
-    from pdfua_remediator.writer import WriterFailed
+    from pdf_accessibility_review.export import export
+    from pdf_accessibility_review.finalize import MergeError
+    from pdf_accessibility_review.writer import WriterFailed
 
     try:
         result = export(
@@ -231,7 +231,7 @@ def _export(args: argparse.Namespace) -> int:
 
 
 def _validate(args: argparse.Namespace) -> int:
-    from pdfua_remediator.verapdf import validate
+    from pdf_accessibility_review.verapdf import validate
 
     failed_any = False
     for flavour in args.flavour:
@@ -247,12 +247,16 @@ def _validate(args: argparse.Namespace) -> int:
 
 
 def _inspect(args: argparse.Namespace) -> int:
-    from pdfua_remediator.checks import fidelity, structure_tree, tagged_text_ratio
+    from pdf_accessibility_review.checks import (
+        fidelity,
+        structure_tree,
+        tagged_text_ratio,
+    )
 
     tree = structure_tree(args.pdf)
     print("\n".join(tree) if tree else "(no structure tree)")
     print(f"\ntagged text ratio: {tagged_text_ratio(args.pdf):.1%}")
-    from pdfua_remediator.finalize import read_attestation
+    from pdf_accessibility_review.finalize import read_attestation
 
     review = read_attestation(args.pdf)
     print(
@@ -273,13 +277,13 @@ def _inspect(args: argparse.Namespace) -> int:
 
 
 def _serve(args: argparse.Namespace) -> int:
-    from pdfua_remediator.proposals import valid_lang
-    from pdfua_remediator.server.run import serve
+    from pdf_accessibility_review.proposals import valid_lang
+    from pdf_accessibility_review.server.run import serve
 
-    lang = args.lang or os.environ.get("PDFUA_LANG")
+    lang = args.lang or os.environ.get("PDF_REVIEW_LANG")
     if lang and not valid_lang(lang):
         print(
-            f"error: PDFUA_LANG={lang!r} is not a language tag such as en-US, de-DE or fr",
+            f"error: PDF_REVIEW_LANG={lang!r} is not a language tag such as en-US, de-DE or fr",
             file=sys.stderr,
         )
         return 2

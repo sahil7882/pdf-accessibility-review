@@ -28,8 +28,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from pdfua_remediator import logs
-from pdfua_remediator.server.store import PROCESSING_DONE, Store
+from pdf_accessibility_review import logs
+from pdf_accessibility_review.server.store import PROCESSING_DONE, Store
 
 log = logs.get("worker")
 
@@ -38,7 +38,7 @@ DetectFn = Callable[[Path], dict]
 
 
 def docling_detect(pdf: Path) -> dict:
-    from pdfua_remediator.detect import detect
+    from pdf_accessibility_review.detect import detect
 
     return detect(pdf).to_dict()
 
@@ -122,8 +122,8 @@ def make_proposals(
     """blocks.json -> proposal_detected.json, proposal_tags.json (already-tagged originals) and
     a fresh reviewed.json. `keep`: a review whose title and language stay (a refresh).
     Returns (reviewed, existing-tags report)."""
-    from pdfua_remediator.existing_tags import existing_tags
-    from pdfua_remediator.proposals import choose_language, propose
+    from pdf_accessibility_review.existing_tags import existing_tags
+    from pdf_accessibility_review.proposals import choose_language, propose
 
     original = store.original(doc_id)
     doc = store.get(doc_id)
@@ -161,7 +161,7 @@ def _propose_from_tags(
 ) -> None:
     """The repair proposal: elements from the original's own tags, with text they leave out
     added from the layout model's proposal. A failure here only means no repair option."""
-    from pdfua_remediator.from_tags import (
+    from pdf_accessibility_review.from_tags import (
         RULES,
         artifacts_outside,
         elements_from_tags,
@@ -204,8 +204,8 @@ def _original_checks(original: Path) -> tuple[dict, dict[str, str] | None]:
     """One veraPDF PDF/UA-1 run on the original: (font report, {failed rule: description}).
 
     The failed rules say how good existing tags are; None when veraPDF is missing."""
-    from pdfua_remediator.fonts import build_report, inventory
-    from pdfua_remediator.verapdf import VeraPdfNotFound, validate
+    from pdf_accessibility_review.fonts import build_report, inventory
+    from pdf_accessibility_review.verapdf import VeraPdfNotFound, validate
 
     try:
         results = validate(original)
@@ -297,7 +297,7 @@ class Worker:
                     self._verbose,
                     self._default_lang,
                 ),
-                name="pdfua-model-worker",
+                name="pdf-review-model-worker",
                 daemon=True,
             )
         else:
@@ -310,7 +310,7 @@ class Worker:
                     self._detect,
                     self._default_lang,
                 ),
-                name="pdfua-worker",
+                name="pdf-review-worker",
                 daemon=True,
             )
         self._runner.start()

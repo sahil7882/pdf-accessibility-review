@@ -3,7 +3,7 @@
 PDF/A allows only the XMP schemas its own standard names, plus schemas the file describes itself
 in `pdfaExtension:schemas`: for each schema its namespace URI, prefix and every property with
 its value type. The PDF/UA identification (`pdfuaid:part`, ISO 14289-1 came after PDF/A) and the
-review record (`pdfuarev:`) are neither, so a file that claims PDF/A gets their descriptions next
+review record (`pdfreview:`) are neither, so a file that claims PDF/A gets their descriptions next
 to the properties. Descriptions the file already has are kept, and a namespace that is already
 described is not described again.
 """
@@ -78,9 +78,9 @@ def review_schema(uri: str, properties: list[str]) -> Schema:
         ),
     }
     return Schema(
-        "PDF/UA Remediator review record",
+        "PDF Accessibility Review review record",
         uri,
-        "pdfuarev",
+        "pdfreview",
         tuple(
             (p, *descriptions[p][:1], "external", descriptions[p][1])
             for p in properties

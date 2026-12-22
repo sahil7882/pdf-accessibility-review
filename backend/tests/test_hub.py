@@ -3,7 +3,7 @@
 import pytest
 from huggingface_hub import constants
 
-from pdfua_remediator import hub
+from pdf_accessibility_review import hub
 
 
 def test_a_cached_model_never_goes_online():
@@ -21,7 +21,7 @@ def test_a_missing_model_is_downloaded_once(caplog):
             raise FileNotFoundError("not in the cache")
         return "model"
 
-    with caplog.at_level("INFO", logger="pdfua_remediator.hub"):
+    with caplog.at_level("INFO", logger="pdf_accessibility_review.hub"):
         assert hub.cache_first(load, "Layout") == "model"
     assert calls == [True, False]
     assert "Layout: not fully downloaded yet (FileNotFoundError)" in caplog.text

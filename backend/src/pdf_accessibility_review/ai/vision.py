@@ -22,8 +22,8 @@ from dataclasses import dataclass
 
 from PIL import Image
 
-from pdfua_remediator.ai.presets import Preset, preset_for
-from pdfua_remediator.ai.providers import PROVIDERS, ProviderError
+from pdf_accessibility_review.ai.presets import Preset, preset_for
+from pdf_accessibility_review.ai.providers import PROVIDERS, ProviderError
 
 MAX_OUTPUT = 1024  # tokens: a long display formula is a few hundred
 FIGURE_OUTPUT = 2048  # tokens: alt text plus a chart's description, and any thinking
@@ -389,6 +389,6 @@ class AiReader:
 
 
 def _is_transport(e: Exception) -> bool:
-    from pdfua_remediator.ai.providers import _transport_errors
+    from pdf_accessibility_review.ai.providers import _transport_errors
 
     return isinstance(e, (OSError, *_transport_errors()))

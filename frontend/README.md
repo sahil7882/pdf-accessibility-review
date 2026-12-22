@@ -1,7 +1,7 @@
 # Review UI
 
-The browser interface of PDF/UA Remediator. It is built to static files that the local server
-(`python -m pdfua_remediator serve`) serves on 127.0.0.1; it makes no third-party requests. Design
+The browser interface of PDF Accessibility Review. It is built to static files that the local server
+(`python -m pdf_accessibility_review serve`) serves on 127.0.0.1; it makes no third-party requests. Design
 notes are in [`docs/architecture.md`](../docs/architecture.md#review-ui-frontend).
 
 Requirements: Node 22 and pnpm (`corepack enable`; the version is pinned in `package.json`).
@@ -18,13 +18,13 @@ access token, so open the Vite URL rather than the server's link:
 
 ```bash
 # terminal 1, from backend/: prints a link ending in ?token=<TOKEN>
-uv run python -m pdfua_remediator serve --port 8765 --no-browser
+uv run python -m pdf_accessibility_review serve --port 8765 --no-browser
 
 # terminal 2, from frontend/
-PDFUA_TOKEN=<TOKEN> pnpm dev          # PowerShell: $env:PDFUA_TOKEN="<TOKEN>"; pnpm dev
+PDF_REVIEW_TOKEN=<TOKEN> pnpm dev          # PowerShell: $env:PDF_REVIEW_TOKEN="<TOKEN>"; pnpm dev
 ```
 
-`PDFUA_API` changes the API address (default `http://127.0.0.1:8765`).
+`PDF_REVIEW_API` changes the API address (default `http://127.0.0.1:8765`).
 
 ## Tests
 
@@ -45,7 +45,7 @@ only from the app's own origin. KaTeX renders formula suggestions and is a separ
 only when a formula is shown.
 
 The end-to-end tests attach the server's real Content-Security-Policy (read from
-`backend/src/pdfua_remediator/server/app.py`) and fail on any CSP violation.
+`backend/src/pdf_accessibility_review/server/app.py`) and fail on any CSP violation.
 
 `tests/fixtures/layout.pdf` and `layout.reviewed.json` are synthetic: an ordinary page, a
 `/Rotate 90` page and an offset-MediaBox page, with the structure the real pipeline proposed.

@@ -1,4 +1,4 @@
-# PDF/UA Remediator
+# PDF Accessibility Review
 
 An open-source, local, human-in-the-loop tool that makes untagged PDFs accessible to screen
 readers: free PDF accessibility remediation (PDF tagging) for PDF/UA-1, WCAG 2.1 AA,
@@ -119,23 +119,23 @@ javac -encoding UTF-8 -cp tools/accessure/accessure-0.1.14-shaded.jar -d writer/
 ```
 
 veraPDF: install [veraPDF](https://verapdf.org/software/) (1.30 or later) into `tools/verapdf/`,
-or put it on `PATH`, or set `PDFUA_VERAPDF` to its launcher.
+or put it on `PATH`, or set `PDF_REVIEW_VERAPDF` to its launcher.
 
 ## Usage
 
 From `backend/`:
 
 ```bash
-uv run python -m pdfua_remediator fonts   IN.pdf                        # font problems tagging can't fix
-uv run python -m pdfua_remediator tags    IN.pdf                        # tags the PDF already has, and how much text they cover
-uv run python -m pdfua_remediator detect  IN.pdf -o blocks.json         # layout proposals
-uv run python -m pdfua_remediator propose blocks.json IN.pdf -o reviewed.json
+uv run python -m pdf_accessibility_review fonts   IN.pdf                        # font problems tagging can't fix
+uv run python -m pdf_accessibility_review tags    IN.pdf                        # tags the PDF already has, and how much text they cover
+uv run python -m pdf_accessibility_review detect  IN.pdf -o blocks.json         # layout proposals
+uv run python -m pdf_accessibility_review propose blocks.json IN.pdf -o reviewed.json
 #   ... review / edit reviewed.json (or use the review UI: `serve`) ...
-uv run python -m pdfua_remediator export  reviewed.json -o OUT.pdf --check
-uv run python -m pdfua_remediator inspect OUT.pdf --original IN.pdf     # tree with text + fidelity
-uv run python -m pdfua_remediator validate OUT.pdf --flavour ua1
+uv run python -m pdf_accessibility_review export  reviewed.json -o OUT.pdf --check
+uv run python -m pdf_accessibility_review inspect OUT.pdf --original IN.pdf     # tree with text + fidelity
+uv run python -m pdf_accessibility_review validate OUT.pdf --flavour ua1
 
-uv run python -m pdfua_remediator serve       # local review server on 127.0.0.1 (prints a private link)
+uv run python -m pdf_accessibility_review serve       # local review server on 127.0.0.1 (prints a private link)
 ```
 
 `serve` opens the review UI in your browser: upload a PDF, check and fix the proposed structure
@@ -159,13 +159,13 @@ The UI sets each document's title and language. Everything else is set when you 
 | Setting | How | Default |
 |---|---|---|
 | Port | `--port N` | a random free port on 127.0.0.1 |
-| Where documents and logs are kept | `--data-dir DIR` or `PDFUA_DATA_DIR` | `%LOCALAPPDATA%\pdfua-remediator` (Windows), `~/Library/Application Support/pdfua-remediator` (macOS), `$XDG_DATA_HOME/pdfua-remediator` (Linux) |
+| Where documents and logs are kept | `--data-dir DIR` or `PDF_REVIEW_DATA_DIR` | `%LOCALAPPDATA%\pdf-accessibility-review` (Windows), `~/Library/Application Support/pdf-accessibility-review` (macOS), `$XDG_DATA_HOME/pdf-accessibility-review` (Linux) |
 | Open the browser | `--no-browser` to only print the link | opens it |
 | Show the log in the terminal | `--verbose` | log files only |
-| Language of documents that don't state one | `--lang de-DE` or `PDFUA_LANG` | `en-US` |
-| The built UI | `PDFUA_UI_DIR` | `frontend/dist` |
-| veraPDF | `PDFUA_VERAPDF` (its launcher) | `tools/verapdf/`, then `PATH` |
-| Accessure jar, compiled writer | `PDFUA_ACCESSURE`, `PDFUA_WRITER_CLASSES` | `tools/accessure/`, `writer/build` |
+| Language of documents that don't state one | `--lang de-DE` or `PDF_REVIEW_LANG` | `en-US` |
+| The built UI | `PDF_REVIEW_UI_DIR` | `frontend/dist` |
+| veraPDF | `PDF_REVIEW_VERAPDF` (its launcher) | `tools/verapdf/`, then `PATH` |
+| Accessure jar, compiled writer | `PDF_REVIEW_ACCESSURE`, `PDF_REVIEW_WRITER_CLASSES` | `tools/accessure/`, `writer/build` |
 | Model cache (Docling, TexTeller) | Hugging Face's `HF_HOME`; `HF_HUB_OFFLINE=1` to never go online, not even to download a missing model | `~/.cache/huggingface` |
 
 A document's language comes from the PDF when it states one. Otherwise the default above is

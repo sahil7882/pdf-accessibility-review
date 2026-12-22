@@ -20,9 +20,9 @@ that Accessure's free tier leaves out.
   `actualtext`
 - write the text a reviewer gave characters with no Unicode meaning into their fonts' ToUnicode
   maps; see `unicode_map` (the one change to extracted text, made on purpose)
-- the reviewer's attestation in XMP (`pdfuarev:`): counts of what a person checked, and what
+- the reviewer's attestation in XMP (`pdfreview:`): counts of what a person checked, and what
   went out unresolved, with a statement that it is a record of review, not a conformance claim.
-  In files that claim PDF/A, `pdfuaid` and `pdfuarev` also get the extension schema
+  In files that claim PDF/A, `pdfuaid` and `pdfreview` also get the extension schema
   descriptions PDF/A requires for properties outside its own schemas; see `xmp_extension`.
 
 None of these change rendered pixels, and only the reviewer's character texts change extracted
@@ -37,18 +37,18 @@ from pathlib import Path
 
 import pikepdf
 
-from pdfua_remediator.actualtext import restore_actual_text
-from pdfua_remediator.continuations import merge_continuations, pair_parts
-from pdfua_remediator.header_texts import apply_header_texts
-from pdfua_remediator.list_blocks import attach_blocks, find_targets
-from pdfua_remediator.lists import nest_lists
-from pdfua_remediator.outlines import write_outlines
-from pdfua_remediator.table_headers import link_headers
-from pdfua_remediator.unicode_map import add_unicode
-from pdfua_remediator.xmp_extension import PDFUAID, describe, review_schema
+from pdf_accessibility_review.actualtext import restore_actual_text
+from pdf_accessibility_review.continuations import merge_continuations, pair_parts
+from pdf_accessibility_review.header_texts import apply_header_texts
+from pdf_accessibility_review.list_blocks import attach_blocks, find_targets
+from pdf_accessibility_review.lists import nest_lists
+from pdf_accessibility_review.outlines import write_outlines
+from pdf_accessibility_review.table_headers import link_headers
+from pdf_accessibility_review.unicode_map import add_unicode
+from pdf_accessibility_review.xmp_extension import PDFUAID, describe, review_schema
 
 PDFUAID_NS = "http://www.aiim.org/pdfua/ns/id/"
-REVIEW_NS = "https://github.com/sahil7882/pdfua-remediator/ns/review/1.0/"
+REVIEW_NS = "https://github.com/sahil7882/pdf-accessibility-review/ns/review/1.0/"
 REVIEW_FIELDS = {  # attestation key -> XMP property
     "elements": "Elements",
     "checked": "CheckedElements",
@@ -66,9 +66,9 @@ def tool_name() -> str:
     from importlib.metadata import PackageNotFoundError, version
 
     try:
-        return f"PDF/UA Remediator {version('pdfua-remediator')}"
+        return f"PDF Accessibility Review {version('pdf-accessibility-review')}"
     except PackageNotFoundError:
-        return "PDF/UA Remediator"
+        return "PDF Accessibility Review"
 
 
 def read_attestation(pdf_path: Path) -> dict[str, str] | None:
@@ -269,16 +269,16 @@ def finalize(
             claims_pdfa = bool(meta.get("pdfaid:part"))
             written = []
             if review:
-                meta.register_xml_namespace(REVIEW_NS, "pdfuarev")
-                meta["pdfuarev:Tool"] = tool_name()
+                meta.register_xml_namespace(REVIEW_NS, "pdfreview")
+                meta["pdfreview:Tool"] = tool_name()
                 written.append("Tool")
                 for key, prop in REVIEW_FIELDS.items():
-                    meta[f"pdfuarev:{prop}"] = str(int(review.get(key, 0)))
+                    meta[f"pdfreview:{prop}"] = str(int(review.get(key, 0)))
                     written.append(prop)
                 if edits is not None:
-                    meta["pdfuarev:Edits"] = str(edits)
+                    meta["pdfreview:Edits"] = str(edits)
                     written.append("Edits")
-                meta["pdfuarev:Statement"] = attestation_statement(review)
+                meta["pdfreview:Statement"] = attestation_statement(review)
                 written.append("Statement")
                 result.attestation_written = True
         if claims_pdfa:

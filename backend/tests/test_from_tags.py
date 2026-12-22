@@ -9,7 +9,7 @@ import pikepdf
 import pytest
 from test_existing_tags import tagged_pdf
 
-from pdfua_remediator.from_tags import (
+from pdf_accessibility_review.from_tags import (
     artifacts_outside,
     elements_from_tags,
     fill_untagged,
@@ -324,7 +324,7 @@ def test_untagged_text_over_a_figure_is_filled_in():
 
 
 def _writer_available() -> bool:
-    from pdfua_remediator.writer import WriterNotFound, classpath
+    from pdf_accessibility_review.writer import WriterNotFound, classpath
 
     try:
         classpath()
@@ -335,8 +335,8 @@ def _writer_available() -> bool:
 
 @pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
 def test_repaired_tags_export_like_a_review(tmp_path):
-    from pdfua_remediator.checks import fidelity, structure_tree
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.checks import fidelity, structure_tree
+    from pdf_accessibility_review.export import export
 
     src = tagged_pdf(tmp_path / "t.pdf")
     elements = elements_from_tags(src).elements
@@ -361,8 +361,8 @@ def test_repaired_tags_export_like_a_review(tmp_path):
 
 @pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
 def test_text_from_inside_a_figure_is_read_in_the_export(tmp_path):
-    from pdfua_remediator.checks import fidelity, structure_tree
-    from pdfua_remediator.export import export
+    from pdf_accessibility_review.checks import fidelity, structure_tree
+    from pdf_accessibility_review.export import export
 
     src, out = _article_in_a_figure(tmp_path / "a.pdf"), tmp_path / "out.pdf"
     reviewed = {

@@ -6,14 +6,14 @@ How the pipeline is built, and the reviewed-document format every component shar
 
 ```
 original.pdf
-   │  backend: python -m pdfua_remediator detect      (Docling heron, OCR off, heading levels on)
+   │  backend: python -m pdf_accessibility_review detect      (Docling heron, OCR off, heading levels on)
    ▼
 blocks.json            proposals: type, level, page, bbox, text, order, artifact
-   │  pdfua_remediator.proposals.propose()  → unreviewed reviewed.json
+   │  pdf_accessibility_review.proposals.propose()  → unreviewed reviewed.json
    │  a person reviews and corrects it in the review UI (frontend/, below)
    ▼
 reviewed.json          THE CONTRACT (below)
-   │  python -m pdfua_remediator export  (export.py: the two steps below, in a work folder)
+   │  python -m pdf_accessibility_review export  (export.py: the two steps below, in a work folder)
    │  writer: java pdfua.writer.ReviewedTagWriter      (writer.py runs it; Accessure extraction + tagAsIs)
    ▼
 tagged.pdf (+ .map.json)  StructTreeRoot, MCIDs, ParentTree, Artifacts, Figure /Alt, TH/Scope
@@ -113,7 +113,7 @@ Rules:
 - `text` is informational (debugging and diffs); the writer uses bboxes, not text.
 - **Language:** `lang` is a BCP 47 tag; it becomes the catalog's `/Lang`. `lang_from` says where it
   came from: `pdf` (the original declares it; untagged PDFs often still do), `default` (the
-  server's `--lang` / `PDFUA_LANG`, else `en-US`; nobody has checked it) or `set` (a person chose
+  server's `--lang` / `PDF_REVIEW_LANG`, else `en-US`; nobody has checked it) or `set` (a person chose
   or confirmed it). The UI counts a `default` as an open decision until the reviewer confirms or
   changes it. Saving refuses a malformed tag.
 - **Already-tagged originals:** `tags_choice` is present only when the original already has a
@@ -140,7 +140,7 @@ Rules:
   XMP `EmptyHeaderCells`). The engine derives `Scope` from the
   pattern (a fully-header row → Column; a header in column 0 among data → Row; the top-left cell of a
   header row → Both). Spans become `RowSpan`/`ColSpan`. Uncovered grid slots become empty `TD`s.
-- **Table proposals** (`pdfua_remediator/tables.py`, run by `proposals.propose`): overlapping cells are
+- **Table proposals** (`pdf_accessibility_review/tables.py`, run by `proposals.propose`): overlapping cells are
   repaired (same rule as the writer), cell boxes are snapped to row/column bands so wrapped lines
   fall inside their cell (a row reaches down to the next row's text; skipped if Docling's rows
   overlap > 2 pt), and headers are proposed from bold styling when Docling has none or puts them
@@ -199,7 +199,7 @@ Rules:
   lets the reviewer clear it, and asks before exporting while "decide" items remain.
 - **`latex`** (optional, H/P/Figure; the writer ignores it): the formula in this box as LaTeX,
   accepted by the reviewer from a suggestion (`POST /api/documents/{id}/formula`, TexTeller on this
-  computer: `pdfua_remediator/formulas.py`) or typed. It is a record and a starting point for the
+  computer: `pdf_accessibility_review/formulas.py`) or typed. It is a record and a starting point for the
   alt text, never spoken itself: a screen reader hears the Figure's `alt`, which the reviewer
   writes or copies from it. Suggestions are never stored until accepted: a model's guess is not a
   reviewer's decision.
@@ -225,10 +225,10 @@ Rules:
   checked, and formulas left out went out, and how many characters the reviewer gave a text
   (`characters_given_text`, XMP `CharactersGivenText`). The CLI summary prints the
   same counts, and the server returns them as `export_result.review`. `finalize` also writes them
-  into the PDF's XMP (`pdfuarev:` namespace; `finalize.read_attestation`, shown by
+  into the PDF's XMP (`pdfreview:` namespace; `finalize.read_attestation`, shown by
   `inspect`). PDF/A allows only the XMP schemas it names plus those a file describes itself, so
   in a file that claims PDF/A, finalize also adds `pdfaExtension:schemas` descriptions for
-  `pdfuaid` and `pdfuarev` (`xmp_extension.py`); descriptions already there are kept and
+  `pdfuaid` and `pdfreview` (`xmp_extension.py`); descriptions already there are kept and
   not repeated (`export_result.xmp_schemas_described`).
 - **Decorative images:** marking a Figure as decorative moves it from `elements` to `artifacts` as
   `{"kind": "decorative", "page", "bbox", "text", "alt"}`: `text` is what is printed inside it (the
@@ -238,7 +238,7 @@ Rules:
   (`figures_decorative`, XMP `FiguresDecorative`). Plain removal is for boxes that should not exist
   and is not counted.
 - **`artifacts`** (informational; the writer ignores it): besides decorative images, Docling's furniture (running headers,
-  footers, page numbers) from `pdfua_remediator/furniture.py`, so the UI can show what will be
+  footers, page numbers) from `pdf_accessibility_review/furniture.py`, so the UI can show what will be
   skipped instead of hiding it. `group` is the text with digits as `#`; a fragment of a longer
   group's text joins that group (Docling splits a footer into lines on some pages). The first
   occurrence of a group with 8+ words gets `furniture-has-content` (decide): a notice in a
@@ -316,12 +316,12 @@ on any WARNING, and on any real text left as Artifact.
    can't span pages). The writer checks a table part has the same column count as the part it
    continues and writes `OUT.pdf.map.json` (every built Table/L: index, type, page, rows/items,
    continues; for a list also `levels` and `labels`, the level and label of each item built).
-   After the merge, `pdfua_remediator/lists.py` (`nest_lists`) moves every deeper item into a new
+   After the merge, `pdf_accessibility_review/lists.py` (`nest_lists`) moves every deeper item into a new
    L inside the LBody of the item before it, which is how PDF expresses a nested list, and gives
    each list a ListNumbering from its own labels (Decimal, LowerAlpha, LowerRoman, Disc, …; the
    engine derives one for the whole flat list). Only structure elements move, so the ParentTree
    is unchanged. If the items in the tree don't match the recorded levels, the list stays flat
-   and the export says so. `pdfua_remediator/continuations.py` merges after tagging (run by finalize when the
+   and the export says so. `pdf_accessibility_review/continuations.py` merges after tagging (run by finalize when the
    map exists): matched by type+page+order, sizes verified, TR/LI moved, parts removed, ParentTree
    refs fixed. Any mismatch → nothing merged, finalize raises `MergeError` and export writes nothing.
 6. `DocumentProcessor.setIDs` / `setIndexesForDocumentContents`, then
@@ -372,7 +372,7 @@ ActualText does not help here: veraPDF's 7.21.7 checks only the ToUnicode value.
 
 Fonts that aren't embedded, or that have no Unicode mapping, can't be fixed by tagging without
 changing the page, so the report says so before review.
-`python -m pdfua_remediator fonts IN.pdf [--json]` → `FontReport`. veraPDF ua1 on the
+`python -m pdf_accessibility_review fonts IN.pdf [--json]` → `FontReport`. veraPDF ua1 on the
 **original**; only clause 7.21 is kept. Each check context is parsed for font name
 (`/font[n](NAME)` or `/usedGlyphs[n](NAME NAME CODE …)`), page (`/pages[i]`, 0-based → 1-based)
 and whether it's inside an annotation/form-field appearance (`/annots[`). Problems are grouped
@@ -396,7 +396,7 @@ that are still left.
 
 ## Existing tags (before review)
 
-`python -m pdfua_remediator tags IN.pdf [--json]` → `ExistingTags` (`existing_tags.py`): whether
+`python -m pdf_accessibility_review tags IN.pdf [--json]` → `ExistingTags` (`existing_tags.py`): whether
 the original has a structure tree, `MarkInfo /Marked`, a PDF/UA claim (`pdfuaid:part`), the
 programs that made it (Info or XMP), and the tree's element counts (RoleMap resolved; custom names
 listed; stops at 500,000 elements). Coverage is counted in non-space characters with pdfium: text
@@ -432,10 +432,10 @@ footers stay unless a tag element covers them. The worker stores `proposal_detec
 `proposal_tags.json` (`GET …/proposal/{detected|tags}`, with `notes`); the UI swaps them in one
 undoable command and sets `elements_from`.
 
-## Local server (`python -m pdfua_remediator serve`)
+## Local server (`python -m pdf_accessibility_review serve`)
 
 Documents never leave the computer unless the person turns on a cloud AI provider (below).
-`pdfua_remediator/server/`: a FastAPI app bound to **127.0.0.1 only**, on a random free port by
+`pdf_accessibility_review/server/`: a FastAPI app bound to **127.0.0.1 only**, on a random free port by
 default, with a fresh token per launch. Endpoints, authentication and a scripting example:
 [api.md](api.md); the OpenAPI spec is served at `/api/openapi.json` (behind the token, no
 interactive docs page, since that would load scripts from a CDN).
@@ -446,7 +446,7 @@ interactive docs page, since that would load scripts from a CDN).
   header, when present, its own origin. Responses carry a strict Content-Security-Policy and
   `Cache-Control: no-store`.
 - **Store** (`store.py`): SQLite for status, one folder per document under the per-user data
-  directory (`PDFUA_DATA_DIR` overrides): `original.pdf` (never modified), `blocks.json`,
+  directory (`PDF_REVIEW_DATA_DIR` overrides): `original.pdf` (never modified), `blocks.json`,
   `fonts.json`, `existing_tags.json`, `proposal_detected.json`, `proposal_tags.json` (already-tagged
   originals only), `reviewed.json`, `export/`. Deleting a document removes the folder.
 - **Model worker** (`worker.py`): one long-lived *spawned* process runs detect → propose → font
@@ -485,14 +485,14 @@ interactive docs page, since that would load scripts from a CDN).
   `data:` URL. A bad page or box is a 422; a model that can't run (download, memory) is a 503
   with the reason. Nothing is saved: the UI stores `latex` only when the reviewer accepts it.
 
-- **AI providers** (`pdfua_remediator/ai/`, `GET/PUT /api/settings/ai`): optional. The person
+- **AI providers** (`pdf_accessibility_review/ai/`, `GET/PUT /api/settings/ai`): optional. The person
   chooses Claude (`anthropic` SDK), OpenAI (`openai`), Gemini (`google-genai`) or an
   OpenAI-compatible endpoint (the `openai` SDK with their `base_url`: Ollama, LM Studio,
   llama.cpp, vLLM, a hosted gateway), and a model. Turning it on (`enabled`) is the consent for
   every document: the settings page says what is sent where, and the top bar changes from "Local
   only" to "AI on · page crops can go to …" while a provider off this computer is on. An endpoint
   on `localhost` keeps everything here. Keys are stored in the OS keychain (`keyring`, service
-  `pdfua-remediator`, one entry per provider), never in `settings.json`, the database, a
+  `pdf-accessibility-review`, one entry per provider), never in `settings.json`, the database, a
   response or the logs (a saved key is added to the log filter). Testing a connection lists the
   provider's models: it checks the key and address without sending a document or spending tokens.
   Whatever a model returns is a suggestion for the reviewer and is counted unchecked until a

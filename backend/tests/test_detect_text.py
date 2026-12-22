@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from test_export import make_pdf
 
-from pdfua_remediator.detect import Block, _fill_missing_text, clean_text
+from pdf_accessibility_review.detect import Block, _fill_missing_text, clean_text
 
 
 def test_clean_text_marks_unmapped_characters_and_drops_invisible_ones():

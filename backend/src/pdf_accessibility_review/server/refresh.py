@@ -12,11 +12,11 @@ from __future__ import annotations
 
 from collections import Counter
 
-from pdfua_remediator import logs
-from pdfua_remediator.detect import fill_missing_text, missing_text
-from pdfua_remediator.from_tags import RULES, elements_from_tags
-from pdfua_remediator.server.store import Store
-from pdfua_remediator.server.worker import make_proposals
+from pdf_accessibility_review import logs
+from pdf_accessibility_review.detect import fill_missing_text, missing_text
+from pdf_accessibility_review.from_tags import RULES, elements_from_tags
+from pdf_accessibility_review.server.store import Store
+from pdf_accessibility_review.server.worker import make_proposals
 
 log = logs.get("server")
 

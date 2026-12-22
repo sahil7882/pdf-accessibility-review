@@ -4,8 +4,8 @@ The writer is a separate JVM per document: Accessure's engine is static and sync
 document per JVM), so parallelise with processes. It writes OUT.pdf, and OUT.pdf.map.json when
 tables or lists were built (the input of the merge in `finalize`).
 
-The Accessure jar is found via PDFUA_ACCESSURE, then the repo's tools/ folder; the compiled
-writer classes via PDFUA_WRITER_CLASSES, then the repo's writer/build/.
+The Accessure jar is found via PDF_REVIEW_ACCESSURE, then the repo's tools/ folder; the compiled
+writer classes via PDF_REVIEW_WRITER_CLASSES, then the repo's writer/build/.
 """
 
 from __future__ import annotations
@@ -42,12 +42,12 @@ def _locate(env: str, default: Path, what: str) -> Path:
 
 def classpath() -> str:
     jar = _locate(
-        "PDFUA_ACCESSURE",
+        "PDF_REVIEW_ACCESSURE",
         _REPO / "tools" / "accessure" / f"accessure-{ACCESSURE_VERSION}-shaded.jar",
         "Accessure jar",
     )
     classes = _locate(
-        "PDFUA_WRITER_CLASSES",
+        "PDF_REVIEW_WRITER_CLASSES",
         _REPO / "writer" / "build",
         "compiled tag writer (javac writer/src/main/java)",
     )

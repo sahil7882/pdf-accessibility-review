@@ -12,10 +12,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from pdfua_remediator.furniture import propose_artifacts
-from pdfua_remediator.list_blocks import propose_in_item
-from pdfua_remediator.lists import infer_levels, join_bare_markers
-from pdfua_remediator.tables import improve_table, propose_continuations
+from pdf_accessibility_review.furniture import propose_artifacts
+from pdf_accessibility_review.list_blocks import propose_in_item
+from pdf_accessibility_review.lists import infer_levels, join_bare_markers
+from pdf_accessibility_review.tables import improve_table, propose_continuations
 
 TYPE_MAP = {
     "title": "H",

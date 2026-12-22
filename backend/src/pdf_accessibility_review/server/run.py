@@ -15,20 +15,20 @@ _REPO = Path(__file__).resolve().parents[4]
 
 def default_data_dir() -> Path:
     """Per-user application data; documents stay on this machine."""
-    if os.environ.get("PDFUA_DATA_DIR"):
-        return Path(os.environ["PDFUA_DATA_DIR"])
+    if os.environ.get("PDF_REVIEW_DATA_DIR"):
+        return Path(os.environ["PDF_REVIEW_DATA_DIR"])
     if sys.platform == "win32":
         base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     elif sys.platform == "darwin":
         base = Path.home() / "Library" / "Application Support"
     else:
         base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-    return base / "pdfua-remediator"
+    return base / "pdf-accessibility-review"
 
 
 def default_ui_dir() -> Path:
-    """The built review UI: PDFUA_UI_DIR, else the development checkout's frontend/dist."""
-    return Path(os.environ.get("PDFUA_UI_DIR", _REPO / "frontend" / "dist"))
+    """The built review UI: PDF_REVIEW_UI_DIR, else the development checkout's frontend/dist."""
+    return Path(os.environ.get("PDF_REVIEW_UI_DIR", _REPO / "frontend" / "dist"))
 
 
 def serve(
@@ -39,21 +39,21 @@ def serve(
     verbose: bool = False,
     lang: str | None = None,
 ) -> None:
-    """`lang`: the language for documents that don't declare one (else PDFUA_LANG, else en-US)."""
+    """`lang`: the language for documents that don't declare one (else PDF_REVIEW_LANG, else en-US)."""
     import platform
 
     import uvicorn
 
-    from pdfua_remediator import logs
-    from pdfua_remediator.proposals import DEFAULT_LANG, valid_lang
-    from pdfua_remediator.server.app import _version, create_app
-    from pdfua_remediator.server.store import Store
-    from pdfua_remediator.server.worker import Worker
+    from pdf_accessibility_review import logs
+    from pdf_accessibility_review.proposals import DEFAULT_LANG, valid_lang
+    from pdf_accessibility_review.server.app import _version, create_app
+    from pdf_accessibility_review.server.store import Store
+    from pdf_accessibility_review.server.worker import Worker
 
-    lang = lang or os.environ.get("PDFUA_LANG") or DEFAULT_LANG
+    lang = lang or os.environ.get("PDF_REVIEW_LANG") or DEFAULT_LANG
     if not valid_lang(lang):
         raise ValueError(
-            f"{lang!r} is not a language tag such as en-US, de-DE or fr (--lang or PDFUA_LANG)"
+            f"{lang!r} is not a language tag such as en-US, de-DE or fr (--lang or PDF_REVIEW_LANG)"
         )
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", port))  # never 0.0.0.0: other machines must not reach it
@@ -81,7 +81,7 @@ def serve(
         static_dir=static_dir,
     )
     url = f"http://127.0.0.1:{port}/?token={token}"
-    print(f"PDF/UA Remediator: {url}", flush=True)
+    print(f"PDF Accessibility Review: {url}", flush=True)
     print(f"documents are kept in {store.data_dir}", flush=True)
     print(f"logs: {log_file.parent}", flush=True)
     print(

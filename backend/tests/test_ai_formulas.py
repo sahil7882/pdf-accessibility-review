@@ -13,13 +13,13 @@ from PIL import Image
 from test_ai_settings import KEY, MemoryKeyring
 from test_server import fake_detect, upload, wait_for
 
-from pdfua_remediator.ai.providers import ProviderError
-from pdfua_remediator.ai.settings import AiSettings, KeyStore
-from pdfua_remediator.ai.vision import FORMULA_PROMPT, AiReader, ImageError
-from pdfua_remediator.server import worker as worker_mod
-from pdfua_remediator.server.app import create_app
-from pdfua_remediator.server.store import Store
-from pdfua_remediator.server.worker import Worker
+from pdf_accessibility_review.ai.providers import ProviderError
+from pdf_accessibility_review.ai.settings import AiSettings, KeyStore
+from pdf_accessibility_review.ai.vision import FORMULA_PROMPT, AiReader, ImageError
+from pdf_accessibility_review.server import worker as worker_mod
+from pdf_accessibility_review.server.app import create_app
+from pdf_accessibility_review.server.store import Store
+from pdf_accessibility_review.server.worker import Worker
 
 TOKEN = "test-token"
 IMAGE = Image.new("RGB", (40, 20), "white")

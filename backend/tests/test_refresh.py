@@ -8,12 +8,12 @@ import pytest
 from fastapi.testclient import TestClient
 from test_server import HOST, TOKEN, fake_detect, upload, wait_for
 
-from pdfua_remediator.from_tags import TagsProposal
-from pdfua_remediator.server import refresh as refresh_mod
-from pdfua_remediator.server import worker as worker_mod
-from pdfua_remediator.server.app import create_app
-from pdfua_remediator.server.store import Store
-from pdfua_remediator.server.worker import Worker
+from pdf_accessibility_review.from_tags import TagsProposal
+from pdf_accessibility_review.server import refresh as refresh_mod
+from pdf_accessibility_review.server import worker as worker_mod
+from pdf_accessibility_review.server.app import create_app
+from pdf_accessibility_review.server.store import Store
+from pdf_accessibility_review.server.worker import Worker
 
 
 def old_detect(pdf):

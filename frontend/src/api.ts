@@ -1,4 +1,4 @@
-// The local server's API (backend/src/pdfua_remediator/server/app.py). Same origin: the access
+// The local server's API (backend/src/pdf_accessibility_review/server/app.py). Same origin: the access
 // cookie the server set when the launch link was opened goes with every request.
 
 import type {

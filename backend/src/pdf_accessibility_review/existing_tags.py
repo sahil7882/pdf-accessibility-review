@@ -13,7 +13,7 @@ the existing tags, or keep them and only finalize. This report is what they deci
 - **Source:** the producing programs from the document info and XMP. They name what made the
   file, which is usually, but not always, what tagged it.
 
-Usage: python -m pdfua_remediator tags IN.pdf [--json]
+Usage: python -m pdf_accessibility_review tags IN.pdf [--json]
 """
 
 from __future__ import annotations

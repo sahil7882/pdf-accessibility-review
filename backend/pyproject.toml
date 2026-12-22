@@ -1,7 +1,7 @@
 [project]
-name = "pdfua-remediator"
+name = "pdf-accessibility-review"
 version = "0.1.0"
-description = "Human-in-the-loop PDF/UA accessibility remediator (backend + CLI)"
+description = "PDF accessibility remediation with human review: propose tags, review them, validate PDF/UA-1"
 readme = "README.md"
 license = "Apache-2.0"
 authors = [

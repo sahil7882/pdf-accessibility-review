@@ -24,8 +24,8 @@ import json
 import sys
 from pathlib import Path
 
-from pdfua_remediator.proposals import propose, union
-from pdfua_remediator.review import promote
+from pdf_accessibility_review.proposals import propose, union
+from pdf_accessibility_review.review import promote
 
 
 def find(elements, text_start):

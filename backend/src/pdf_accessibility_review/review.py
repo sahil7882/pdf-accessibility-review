@@ -4,7 +4,7 @@ element's fields. The review UI calls these; spikes/make_reviewed.py uses them t
 
 from __future__ import annotations
 
-from pdfua_remediator.header_texts import empty_header_cells
+from pdf_accessibility_review.header_texts import empty_header_cells
 
 
 def promote(reviewed: dict, artifact: dict) -> int:

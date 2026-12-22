@@ -6,7 +6,7 @@ Checks, in order (stops at the first failing stage unless --keep-going):
   3. java      the tag writer compiles against the pinned Accessure jar; its self-test passes
   4. pipeline  for every sample in GATE_SAMPLES:
                  detect (CLI) -> reviewed JSON (proposals + the sample's simulated reviewer
-                 edits, spikes/make_reviewed.py) -> export (pdfua_remediator.export: writer +
+                 edits, spikes/make_reviewed.py) -> export (pdf_accessibility_review.export: writer +
                  finalize); then: no dropped blocks, no writer warnings, no text left as Artifact, veraPDF PDF/UA-1 failures must be within the sample's allow-list,
                  every page must render pixel-identical, the characters must be identical,
                  and the font report on the original must predict the font rules that fail
@@ -156,12 +156,16 @@ def gate_java() -> None:
 
 def gate_pipeline() -> None:
     # The pipeline itself is the package's; the gate only adds per-sample expectations.
-    from pdfua_remediator.checks import fidelity, structure_counts, tagged_text_by_page
-    from pdfua_remediator.export import export
-    from pdfua_remediator.finalize import MergeError
-    from pdfua_remediator.fonts import font_report
-    from pdfua_remediator.verapdf import failed_rules
-    from pdfua_remediator.writer import WriterFailed
+    from pdf_accessibility_review.checks import (
+        fidelity,
+        structure_counts,
+        tagged_text_by_page,
+    )
+    from pdf_accessibility_review.export import export
+    from pdf_accessibility_review.finalize import MergeError
+    from pdf_accessibility_review.fonts import font_report
+    from pdf_accessibility_review.verapdf import failed_rules
+    from pdf_accessibility_review.writer import WriterFailed
 
     stage("pipeline")
     OUT.mkdir(parents=True, exist_ok=True)
@@ -178,7 +182,15 @@ def gate_pipeline() -> None:
         final = OUT / f"{stem}.final.pdf"
         n = len(failures)
         run(
-            [*py, "-m", "pdfua_remediator", "detect", str(src), "-o", str(blocks)],
+            [
+                *py,
+                "-m",
+                "pdf_accessibility_review",
+                "detect",
+                str(src),
+                "-o",
+                str(blocks),
+            ],
             BACKEND,
             f"{name}: detect",
         )

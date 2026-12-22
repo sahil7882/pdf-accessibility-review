@@ -176,7 +176,7 @@ class TexTeller:
 
         from transformers import RobertaTokenizerFast, VisionEncoderDecoderModel
 
-        from pdfua_remediator.hub import cache_first
+        from pdf_accessibility_review.hub import cache_first
 
         log = logging.getLogger(__name__)
         log.info("loading %s (revision %s)", MODEL_ID, MODEL_REVISION[:12])

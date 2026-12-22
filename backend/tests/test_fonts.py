@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from pdfua_remediator.fonts import (
+from pdf_accessibility_review.fonts import (
     AUTO_FIXED,
     FONT_DATA,
     NOT_EMBEDDED,
@@ -16,7 +16,7 @@ from pdfua_remediator.fonts import (
     kind_of,
     parse_context,
 )
-from pdfua_remediator.verapdf import RuleResult, VeraPdfNotFound, find_verapdf
+from pdf_accessibility_review.verapdf import RuleResult, VeraPdfNotFound, find_verapdf
 
 SAMPLES = Path(__file__).resolve().parents[2] / "spikes" / "samples"
 

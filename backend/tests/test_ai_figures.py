@@ -17,7 +17,7 @@ from test_ai_formulas import (  # noqa: F401  (server is a fixture)
 )
 from test_ai_settings import KEY
 
-from pdfua_remediator.ai.vision import (
+from pdf_accessibility_review.ai.vision import (
     FIGURE_PROMPT,
     MAX_SIDE,
     AiReader,

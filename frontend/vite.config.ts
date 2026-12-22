@@ -2,11 +2,11 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// Development: `pnpm dev` proxies /api to a running `python -m pdfua_remediator serve --port 8765`.
-// The proxy adds the server's access token (PDFUA_TOKEN, printed by `serve`) and drops the browser's
+// Development: `pnpm dev` proxies /api to a running `python -m pdf_accessibility_review serve --port 8765`.
+// The proxy adds the server's access token (PDF_REVIEW_TOKEN, printed by `serve`) and drops the browser's
 // Origin header, which the server would otherwise refuse as cross-origin (Vite runs on its own port).
-const api = process.env.PDFUA_API ?? "http://127.0.0.1:8765";
-const token = process.env.PDFUA_TOKEN ?? "";
+const api = process.env.PDF_REVIEW_API ?? "http://127.0.0.1:8765";
+const token = process.env.PDF_REVIEW_TOKEN ?? "";
 
 export default defineConfig({
   plugins: [react()],

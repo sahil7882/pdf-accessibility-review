@@ -2,7 +2,7 @@
 
     DATA/settings.json   {"ai": {"enabled", "enabled_at", "provider", "providers": {id: {"model",
                          "base_url", "parallel"}}}}; no secrets
-    keychain             service "pdfua-remediator", one entry per provider ("ai-key:<id>")
+    keychain             service "pdf-accessibility-review", one entry per provider ("ai-key:<id>")
 
 The browser only ever learns whether a key is stored (`has_key`), never the key.
 """
@@ -17,8 +17,8 @@ from pathlib import Path
 import keyring
 import keyring.errors
 
-from pdfua_remediator import logs
-from pdfua_remediator.ai.providers import (
+from pdf_accessibility_review import logs
+from pdf_accessibility_review.ai.providers import (
     MAX_KEY,
     MAX_MODEL,
     PROVIDERS,
@@ -27,7 +27,7 @@ from pdfua_remediator.ai.providers import (
     unencrypted,
 )
 
-SERVICE = "pdfua-remediator"
+SERVICE = "pdf-accessibility-review"
 MAX_PARALLEL = 16  # requests at a time to a self-hosted endpoint
 CLOUD_PARALLEL = 4
 FILE = "settings.json"
@@ -346,7 +346,7 @@ class AiSettings:
 
     def reader(self):
         """An AiReader for the provider that is on, or None while AI is off."""
-        from pdfua_remediator.ai.vision import AiReader
+        from pdf_accessibility_review.ai.vision import AiReader
 
         with self._lock:
             data = self._load()
