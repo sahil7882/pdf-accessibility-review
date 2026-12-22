@@ -437,8 +437,11 @@ undoable command and sets `elements_from`.
 One wheel with the built UI (without source maps, with the licences of what is in it) and the tag
 writer compiled for Java 21 and later, in `pdf_accessibility_review/bundled/`. The build works on a
 copy, so a checkout never holds bundled files that could go stale. `locations.py` decides where the app
-finds its parts: environment variables first, then the checkout, then the package. The Accessure jar
-is not in the wheel: `setup` (`tools.py`) downloads the pinned release and verifies its checksum.
+finds its parts: environment variables first, then the checkout, then the package. The Accessure jar,
+veraPDF and Java are not in the wheel: `setup` (`tools.py`) downloads pinned releases from their
+publishers and verifies the checksums. veraPDF is its command-line jar from Maven Central, run with
+the same Java as the writer. Java is downloaded only when `find_java` has none of version 21 or later
+to offer. `doctor` starts each tool and reports what works.
 The Docling packages are pinned exactly in `pyproject.toml`, because an install does not use
 `uv.lock` and another release proposes different headings and tables.
 

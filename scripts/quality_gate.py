@@ -18,6 +18,7 @@ Exit code 0 = all gates passed.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -117,6 +118,8 @@ def gate_java() -> None:
     run(
         [
             "javac",
+            "--release",
+            "21",  # as in build_package.py: what `setup` downloads must run it
             "-encoding",
             "UTF-8",
             "-cp",
@@ -136,14 +139,15 @@ def gate_java() -> None:
     if tests and n == len(failures):
         cp = f"{ACCESSURE}{CP_SEP}{build}"
         run(
-            ["javac", "-encoding", "UTF-8", "-cp", cp, "-d", str(test_build), *tests],
+            ["javac", "--release", "21", "-encoding", "UTF-8", "-cp", cp]
+            + ["-d", str(test_build), *tests],
             ROOT,
             "javac (tests)",
         )
         if len(failures) == n:
             p = run(
                 [
-                    "java",
+                    os.environ.get("PDF_REVIEW_JAVA", "java"),
                     "-cp",
                     f"{cp}{CP_SEP}{test_build}",
                     "pdfua.writer.WriterSelfTest",

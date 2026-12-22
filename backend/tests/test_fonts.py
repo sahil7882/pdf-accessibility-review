@@ -161,7 +161,7 @@ def test_inventory_on_samples():
 
 def _has_verapdf() -> bool:
     try:
-        return find_verapdf().exists()
+        return bool(find_verapdf())
     except VeraPdfNotFound:
         return False
 
