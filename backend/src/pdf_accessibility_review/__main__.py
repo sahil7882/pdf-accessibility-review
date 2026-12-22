@@ -26,6 +26,13 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pdf-accessibility-review")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    p = sub.add_parser(
+        "setup", help="download the pinned tagging engine (once; checksum verified)"
+    )
+    p.add_argument(
+        "--tools-dir", type=Path, help="where to put it (default: where the app looks)"
+    )
+
     p = sub.add_parser("detect", help="propose layout blocks for a PDF (Docling)")
     p.add_argument("pdf", type=Path)
     p.add_argument(
@@ -128,7 +135,19 @@ def main(argv: list[str] | None = None) -> int:
         "validate": _validate,
         "inspect": _inspect,
         "serve": _serve,
+        "setup": _setup,
     }[args.command](args)
+
+
+def _setup(args: argparse.Namespace) -> int:
+    from pdf_accessibility_review.tools import DownloadFailed, setup
+
+    try:
+        setup(args.tools_dir)
+    except DownloadFailed as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def _detect(args: argparse.Namespace) -> int:

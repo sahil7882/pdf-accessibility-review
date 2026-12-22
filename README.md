@@ -84,7 +84,7 @@ the 21 and 25 LTS releases are not tested yet), Node 22 for the review UI, and
 git clone https://github.com/sahil7882/pdf-accessibility-review.git
 cd pdf-accessibility-review/backend
 uv sync                                   # Docling downloads its models on first use
-uv run python ../scripts/fetch_tools.py   # pinned Accessure jar -> tools/ (checksum verified)
+uv run python -m pdf_accessibility_review setup   # pinned Accessure jar -> tools/ (checksum verified)
 cd ..
 ```
 
@@ -199,6 +199,7 @@ Principles:
 cd backend
 uv run python ../scripts/quality_gate.py                   # lint, tests, Java build + self-test, full pipeline on samples
 uv run python ../scripts/quality_gate.py --skip-pipeline   # fast loop
+uv run python ../scripts/build_package.py                  # one installable wheel -> dist/
 ```
 
 - Every change must keep the gate green: no new veraPDF failures on the sample PDFs, no pixel or

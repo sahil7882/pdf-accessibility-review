@@ -107,7 +107,7 @@ def gate_java() -> None:
     stage("java")
     if not ACCESSURE.exists():
         failures.append(
-            f"java: {ACCESSURE} missing (run: uv run python ../scripts/fetch_tools.py)"
+            f"java: {ACCESSURE} missing (run: uv run python -m pdf_accessibility_review setup)"
         )
         return
     src = sorted(

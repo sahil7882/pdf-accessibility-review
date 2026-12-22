@@ -14,6 +14,9 @@ The UI sets each document's title and language. Everything else is set when you 
 | Accessure jar, compiled writer | `PDF_REVIEW_ACCESSURE`, `PDF_REVIEW_WRITER_CLASSES` | `tools/accessure/`, `writer/build` |
 | Model cache (Docling, TexTeller) | Hugging Face's `HF_HOME`; `HF_HUB_OFFLINE=1` to never go online, not even to download a missing model | `~/.cache/huggingface` |
 
+These are the defaults in a copy of the repository. An installed package has the UI and the compiled
+writer inside, and keeps downloaded tools in `tools/` in the data folder.
+
 A document's language comes from the PDF when it states one. Otherwise the default above is
 used, and the review asks you to confirm it before export.
 
