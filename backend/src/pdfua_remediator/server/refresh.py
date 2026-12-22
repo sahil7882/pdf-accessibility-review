@@ -14,6 +14,7 @@ from collections import Counter
 
 from pdfua_remediator import logs
 from pdfua_remediator.detect import fill_missing_text, missing_text
+from pdfua_remediator.from_tags import RULES, elements_from_tags
 from pdfua_remediator.server.store import Store
 from pdfua_remediator.server.worker import make_proposals
 
@@ -38,11 +39,38 @@ def check(store: Store, doc_id: str) -> dict:
             f"{', '.join(parts)} without text: a refresh reads the page's text under them "
             "and flags them for review"
         )
+    if _figure_text_missing(store, doc_id, reviewed):
+        reasons.append(
+            "text inside figures of the original's tags was left out: a refresh adds it for review"
+        )
     return {
         "outdated": bool(reasons),
         "reasons": reasons,
         "edits": len(reviewed.get("edits") or []),
     }
+
+
+def _figure_text_missing(store: Store, doc_id: str, reviewed: dict) -> bool:
+    """Whether the review made from the original's tags lost text inside figures (rules before 2).
+
+    Only where that review is used or can still be chosen. The tags are read once: a proposal that
+    lost nothing is marked as made by the current rules."""
+    if reviewed.get("elements_from") != "tags" and (
+        "tags_choice" not in reviewed or reviewed["tags_choice"] is not None
+    ):
+        return False
+    proposal = store.read_json(doc_id, "proposal_tags.json")
+    if not proposal or proposal.get("rules", 1) >= RULES:
+        return False
+    if any(e["type"] == "Figure" for e in proposal["elements"]):
+        try:
+            if elements_from_tags(store.original(doc_id)).figure_text:
+                return True
+        except Exception:  # an odd structure tree: there is nothing to offer
+            log.exception("%s: could not read the existing tags", doc_id)
+            return False
+    store.write_json(doc_id, "proposal_tags.json", {**proposal, "rules": RULES})
+    return False
 
 
 def refresh(store: Store, doc_id: str, default_lang: str | None = None) -> dict:

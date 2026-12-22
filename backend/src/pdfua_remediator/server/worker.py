@@ -162,6 +162,7 @@ def _propose_from_tags(
     """The repair proposal: elements from the original's own tags, with text they leave out
     added from the layout model's proposal. A failure here only means no repair option."""
     from pdfua_remediator.from_tags import (
+        RULES,
         artifacts_outside,
         elements_from_tags,
         fill_untagged,
@@ -188,6 +189,7 @@ def _propose_from_tags(
             "elements": elements,
             "artifacts": artifacts_outside(reviewed["artifacts"], elements),
             "notes": notes,
+            "rules": RULES,
         },
     )
     log.info(

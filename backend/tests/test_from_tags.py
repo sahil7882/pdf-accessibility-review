@@ -222,6 +222,107 @@ def test_tags_without_content_say_so(tmp_path):
     assert r.notes[0] == "None of the tags point at content on the pages."
 
 
+def _art(mcid: int, box: str = "300 450 100 80") -> bytes:
+    return f"/Figure <</MCID {mcid}>> BDC 0 0 1 rg {box} re f EMC\n".encode()
+
+
+def _seen(r):
+    return [(e["type"], e.get("text", e.get("alt"))) for e in r.elements]
+
+
+def _codes(e):
+    return [f["code"] for f in e.get("review", [])]
+
+
+def _article_in_a_figure(path: Path) -> Path:
+    """A page laid out inside one figure tag: background, heading, text, list, captioned photo."""
+    content = b"".join(
+        [
+            _art(0, "50 300 500 450"),
+            _line(1, 720, "Campus news", "H1"),
+            _line(2, 690, "The library opens on Sunday."),
+            _line(3, 670, "Bring your card"),
+            _art(4, "300 450 100 80"),
+            _line(5, 430, "The new reading room", "Caption"),
+        ]
+    )
+
+    def build(pdf, doc, elem):
+        fig = elem("Figure", doc, Alt="Newsletter page")
+        lst = elem("L", fig)
+        lst.K = pikepdf.Array([elem("LI", lst, 3)])
+        photo = elem("Figure", fig, 4, Alt="Students reading")
+        kids = [0, elem("H1", fig, 1), elem("P", fig, 2), lst, photo]
+        fig.K = pikepdf.Array([*kids, elem("Caption", fig, 5)])
+        return [fig]
+
+    return _pdf(path, content, build)
+
+
+def test_text_tagged_inside_a_figure_becomes_elements_after_it(tmp_path):
+    r = elements_from_tags(_article_in_a_figure(tmp_path / "a.pdf"))
+    assert _seen(r) == [
+        ("Figure", "Newsletter page"),
+        ("H", "Campus news"),
+        ("P", "The library opens on Sunday."),
+        ("L", "Bring your card"),
+        ("Figure", "Students reading"),
+        ("P", "The new reading room"),
+    ]
+    assert r.elements[1]["level"] == 1
+    assert _codes(r.elements[0]) == ["figure-text-follows"]
+    assert r.elements[0]["bbox"] == pytest.approx([50, 300, 550, 750], abs=0.5)
+    assert any("1 figure had text inside" in n for n in r.notes)
+
+
+@pytest.mark.parametrize(
+    ("alt", "label", "expected", "codes"),
+    [
+        # Labels of a described picture stay in it, and the reviewer is told.
+        ("Sales by year", "2024 2025", [("Figure", "Sales by year")], ["figure-has-text"]),
+        # The alt text says it already.
+        ("Logo: City Library", "City  Library", [("Figure", "Logo: City Library")], []),
+        # No alt text: the words are all there is to read.
+        (None, "2024 2025", [("Figure", ""), ("P", "2024 2025")], ["figure-text-follows"]),
+        # An article is not a label.
+        ("Page", "word " * 120, [("Figure", "Page"), ("P", ("word " * 120).strip())],
+         ["figure-text-follows"]),
+    ],
+)  # fmt: skip
+def test_words_without_a_tag_of_their_own_in_a_figure(
+    tmp_path, alt, label, expected, codes
+):
+    content = _art(0) + _line(1, 460, label, "Figure", x=20)
+
+    def build(pdf, doc, elem):
+        extra = {"Alt": alt} if alt else {}
+        fig = elem("Figure", doc, **extra)
+        fig.K = pikepdf.Array([0, elem("Span", fig, 1)])
+        return [fig]
+
+    r = elements_from_tags(_pdf(tmp_path / "l.pdf", content, build))
+    assert _seen(r) == expected
+    assert _codes(r.elements[0]) == codes
+
+
+def test_a_figure_tag_that_holds_only_text(tmp_path):
+    def build(pdf, doc, elem):
+        fig = elem("Figure", doc, Alt="Opening hours box")
+        fig.K = pikepdf.Array([elem("P", fig, 0)])
+        return [fig]
+
+    r = elements_from_tags(_pdf(tmp_path / "t.pdf", _line(0, 700, "Open daily"), build))
+    assert _seen(r) == [("P", "Open daily")]
+    assert "Opening hours box" in r.elements[0]["review"][0]["message"]
+
+
+def test_untagged_text_over_a_figure_is_filled_in():
+    figure = {"type": "Figure", "page": 1, "bbox": [0, 0, 600, 700], "alt": "Page"}
+    text = {"type": "P", "page": 1, "bbox": [72, 500, 300, 512], "text": "Lost words"}
+    out, added = fill_untagged([figure], [text], {1: [[72, 500, 300, 512]]})
+    assert added == 1 and [e["type"] for e in out] == ["Figure", "P"]
+
+
 def _writer_available() -> bool:
     from pdfua_remediator.writer import WriterNotFound, classpath
 
@@ -256,3 +357,32 @@ def test_repaired_tags_export_like_a_review(tmp_path):
     assert "MyHeading" not in tree  # the original's tree is replaced
     assert fidelity(src, out).problems == []
     assert result.review  # a reviewed export: the attestation is written
+
+
+@pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
+def test_text_from_inside_a_figure_is_read_in_the_export(tmp_path):
+    from pdfua_remediator.checks import fidelity, structure_tree
+    from pdfua_remediator.export import export
+
+    src, out = _article_in_a_figure(tmp_path / "a.pdf"), tmp_path / "out.pdf"
+    reviewed = {
+        "source": str(src),
+        "title": "News",
+        "lang": "en-US",
+        "tags_choice": "repair",
+        "elements_from": "tags",
+        "elements": elements_from_tags(src).elements,
+        "artifacts": [],
+    }
+    result = export(reviewed, out, workdir=tmp_path / "w")
+    tree = structure_tree(out)
+    for tag, text in [
+        ("H1", "Campus news"),
+        ("P", "The library opens on Sunday."),
+        ("P", "The new reading room"),
+    ]:
+        assert any(ln.split("|")[0].strip() == tag and text in ln for ln in tree), tree
+    assert any("Bring your card" in ln for ln in tree)
+    assert sum("Figure" in ln for ln in tree) == 2
+    assert result.writer.text_left_as_artifact == 0
+    assert fidelity(src, out).problems == []
