@@ -5,30 +5,11 @@ from __future__ import annotations
 import os
 import secrets
 import socket
-import sys
 import threading
 import webbrowser
 from pathlib import Path
 
-_REPO = Path(__file__).resolve().parents[4]
-
-
-def default_data_dir() -> Path:
-    """Per-user application data; documents stay on this machine."""
-    if os.environ.get("PDF_REVIEW_DATA_DIR"):
-        return Path(os.environ["PDF_REVIEW_DATA_DIR"])
-    if sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support"
-    else:
-        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-    return base / "pdf-accessibility-review"
-
-
-def default_ui_dir() -> Path:
-    """The built review UI: PDF_REVIEW_UI_DIR, else the development checkout's frontend/dist."""
-    return Path(os.environ.get("PDF_REVIEW_UI_DIR", _REPO / "frontend" / "dist"))
+from pdf_accessibility_review import locations
 
 
 def serve(
@@ -59,9 +40,9 @@ def serve(
     sock.bind(("127.0.0.1", port))  # never 0.0.0.0: other machines must not reach it
     port = sock.getsockname()[1]
     token = secrets.token_urlsafe(32)
-    store = Store(data_dir or default_data_dir())
+    store = Store(data_dir or locations.data_dir())
     log_file = logs.setup(store.data_dir, "server", verbose=verbose, secrets=[token])
-    static_dir = ui_dir or default_ui_dir()
+    static_dir = ui_dir or locations.ui_dir()
     log = logs.get("server")
     log.info(
         "start: version %s, Python %s on %s, port %d, data %s, UI %s, default language %s",

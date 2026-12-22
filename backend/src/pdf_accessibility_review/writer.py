@@ -4,8 +4,8 @@ The writer is a separate JVM per document: Accessure's engine is static and sync
 document per JVM), so parallelise with processes. It writes OUT.pdf, and OUT.pdf.map.json when
 tables or lists were built (the input of the merge in `finalize`).
 
-The Accessure jar is found via PDF_REVIEW_ACCESSURE, then the repo's tools/ folder; the compiled
-writer classes via PDF_REVIEW_WRITER_CLASSES, then the repo's writer/build/.
+The Accessure jar is found via PDF_REVIEW_ACCESSURE, else where `setup` put it; the compiled writer
+classes via PDF_REVIEW_WRITER_CLASSES, else in the checkout or the installed package (`locations`).
 """
 
 from __future__ import annotations
@@ -16,10 +16,9 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-_REPO = Path(__file__).resolve().parents[3]
-ACCESSURE_VERSION = (
-    "0.1.14"  # pinned: its engine is not a public API; upgrade deliberately
-)
+from pdf_accessibility_review.locations import writer_classes
+from pdf_accessibility_review.tools import accessure_jar
+
 _CP_SEP = ";" if sys.platform == "win32" else ":"
 
 
@@ -33,24 +32,20 @@ class WriterFailed(RuntimeError):
         self.report = report
 
 
-def _locate(env: str, default: Path, what: str) -> Path:
-    path = Path(os.environ[env]) if os.environ.get(env) else default
-    if not path.exists():
-        raise WriterNotFound(f"{what} not found at {path}: set {env}")
-    return path
-
-
 def classpath() -> str:
-    jar = _locate(
-        "PDF_REVIEW_ACCESSURE",
-        _REPO / "tools" / "accessure" / f"accessure-{ACCESSURE_VERSION}-shaded.jar",
-        "Accessure jar",
-    )
-    classes = _locate(
-        "PDF_REVIEW_WRITER_CLASSES",
-        _REPO / "writer" / "build",
-        "compiled tag writer (javac writer/src/main/java)",
-    )
+    env = os.environ.get("PDF_REVIEW_ACCESSURE")
+    jar = Path(env) if env else accessure_jar()
+    if not jar.exists():
+        raise WriterNotFound(
+            f"Accessure not found at {jar}: run `setup` (pdf-accessibility-review setup) once, "
+            "or set PDF_REVIEW_ACCESSURE"
+        )
+    classes = writer_classes()
+    if not classes.exists():
+        raise WriterNotFound(
+            f"compiled tag writer not found at {classes}: compile writer/src/main/java with "
+            "javac, or set PDF_REVIEW_WRITER_CLASSES"
+        )
     return f"{jar}{_CP_SEP}{classes}"
 
 

@@ -1952,6 +1952,9 @@ source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
     { name = "docling" },
+    { name = "docling-core" },
+    { name = "docling-ibm-models" },
+    { name = "docling-parse" },
     { name = "fastapi" },
     { name = "google-genai" },
     { name = "keyring" },
@@ -1973,7 +1976,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=2.23.0" },
-    { name = "docling", specifier = ">=2.158.0" },
+    { name = "docling", specifier = "==2.158.0" },
+    { name = "docling-core", specifier = "==2.110.0" },
+    { name = "docling-ibm-models", specifier = "==4.0.5" },
+    { name = "docling-parse", specifier = "==7.29.1" },
     { name = "fastapi", specifier = ">=0.120" },
     { name = "google-genai", specifier = ">=3.12.0" },
     { name = "keyring", specifier = ">=25.7.0" },

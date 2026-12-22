@@ -1,7 +1,7 @@
 """Run veraPDF (a separate process, never linked) and return its rule results.
 
-veraPDF is found via the PDF_REVIEW_VERAPDF environment variable, then the repo's tools/ folder
-(development checkout), then PATH.
+veraPDF is found via the PDF_REVIEW_VERAPDF environment variable, then the tools folder
+(`locations.tools_dir`), then PATH.
 """
 
 from __future__ import annotations
@@ -14,6 +14,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pdf_accessibility_review.locations import tools_dir
+
 _EXE = "verapdf.bat" if sys.platform == "win32" else "verapdf"
 
 
@@ -25,14 +27,15 @@ def find_verapdf() -> Path:
     env = os.environ.get("PDF_REVIEW_VERAPDF")
     if env:
         return Path(env)
-    repo_tools = Path(__file__).resolve().parents[3] / "tools" / "verapdf" / _EXE
-    if repo_tools.exists():
-        return repo_tools
+    installed = tools_dir() / "verapdf" / _EXE
+    if installed.exists():
+        return installed
     found = shutil.which("verapdf")
     if found:
         return Path(found)
     raise VeraPdfNotFound(
-        "veraPDF not found: set PDF_REVIEW_VERAPDF or install it into tools/verapdf"
+        f"veraPDF not found: install it into {tools_dir() / 'verapdf'}, put it on PATH, or set "
+        "PDF_REVIEW_VERAPDF to its launcher"
     )
 
 

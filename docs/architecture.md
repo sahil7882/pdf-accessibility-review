@@ -432,6 +432,16 @@ footers stay unless a tag element covers them. The worker stores `proposal_detec
 `proposal_tags.json` (`GET …/proposal/{detected|tags}`, with `notes`); the UI swaps them in one
 undoable command and sets `elements_from`.
 
+## Package (`scripts/build_package.py`)
+
+One wheel with the built UI (without source maps, with the licences of what is in it) and the tag
+writer compiled for Java 21 and later, in `pdf_accessibility_review/bundled/`. The build works on a
+copy, so a checkout never holds bundled files that could go stale. `locations.py` decides where the app
+finds its parts: environment variables first, then the checkout, then the package. The Accessure jar
+is not in the wheel: `setup` (`tools.py`) downloads the pinned release and verifies its checksum.
+The Docling packages are pinned exactly in `pyproject.toml`, because an install does not use
+`uv.lock` and another release proposes different headings and tables.
+
 ## Local server (`python -m pdf_accessibility_review serve`)
 
 Documents never leave the computer unless the person turns on a cloud AI provider (below).
