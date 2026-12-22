@@ -7,8 +7,6 @@ veraPDF.
 
 ![The review workbench: reading order on the left, the page with numbered boxes in the middle, the element inspector and export checks on the right](https://raw.githubusercontent.com/sahil7882/pdf-accessibility-review/main/docs/screenshots/review-workbench.png)
 
-**Status: early development (pre-alpha).** Don't use it on documents you have to publish yet.
-
 ## Install
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and nothing else: it brings its

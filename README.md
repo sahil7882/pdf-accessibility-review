@@ -14,9 +14,6 @@ work.
 
 ![The review workbench: reading order on the left, the page with numbered boxes in the middle, the element inspector and export checks on the right](docs/screenshots/review-workbench.png)
 
-> **Status: early development (pre-alpha).** The pipeline and the review UI run end to end on
-> born-digital PDFs. Don't use it on documents you have to publish yet.
-
 **[Install](#install)** · [What it does](#what-it-does) · [Screenshots](#screenshots) ·
 [How it works](#how-it-works) · [Documentation](#documentation)
 
@@ -63,6 +60,7 @@ EU businesses that have to publish accessible PDFs.
 ## System requirements
 
 - Windows, Linux, or a Mac with Apple silicon and macOS 15 or later; tested on Windows 11.
+- Scanned PDFs (pictures of pages, without real text) aren't supported yet.
 - No GPU needed: detection always runs on the CPU, so every computer gets the same result. We suggest at least 8 GB of RAM, and 16 GB for long documents.
 - A few GB of disk for the Python environment (PyTorch, Docling) and Docling's models, which
   download once on first use. After that it works offline: models load from the local cache
