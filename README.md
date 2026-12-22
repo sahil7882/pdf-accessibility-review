@@ -1,6 +1,7 @@
 # PDF Accessibility Review: free, open-source PDF accessibility remediation
 
 [![CI](https://github.com/sahil7882/pdf-accessibility-review/actions/workflows/ci.yml/badge.svg)](https://github.com/sahil7882/pdf-accessibility-review/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/pdf-accessibility-review)](https://pypi.org/project/pdf-accessibility-review/)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 
 Make untagged PDFs work with screen readers, without Adobe Acrobat. The tool proposes the headings,
@@ -12,9 +13,6 @@ yourself. Use it for PDF/UA-1, WCAG 2.1 AA, Section 508, ADA Title II and Europe
 work.
 
 ![The review workbench: reading order on the left, the page with numbered boxes in the middle, the element inspector and export checks on the right](docs/screenshots/review-workbench.png)
-
-> **Status: early development (pre-alpha).** The pipeline and the review UI run end to end on
-> born-digital PDFs. Don't use it on documents you have to publish yet.
 
 **[Install](#install)** · [What it does](#what-it-does) · [Screenshots](#screenshots) ·
 [How it works](#how-it-works) · [Documentation](#documentation)
@@ -62,6 +60,7 @@ EU businesses that have to publish accessible PDFs.
 ## System requirements
 
 - Windows, Linux, or a Mac with Apple silicon and macOS 15 or later; tested on Windows 11.
+- Scanned PDFs (pictures of pages, without real text) aren't supported yet.
 - No GPU needed: detection always runs on the CPU, so every computer gets the same result. We suggest at least 8 GB of RAM, and 16 GB for long documents.
 - A few GB of disk for the Python environment (PyTorch, Docling) and Docling's models, which
   download once on first use. After that it works offline: models load from the local cache
@@ -74,57 +73,34 @@ EU businesses that have to publish accessible PDFs.
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/) (it installs Python for you; 3.12 and 3.14 are tested), a JDK, version 21 or
-later (tested with 21's runtime and 24), to compile the tag writer, and Node 22 for the review UI.
-
-**1. Get the code and the Python packages**
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and nothing else: it brings its
+own Python, and `setup` downloads veraPDF and, if your computer has none, Java.
 
 ```bash
-git clone https://github.com/sahil7882/pdf-accessibility-review.git
-cd pdf-accessibility-review/backend
-uv sync                                   # Docling downloads its models on first use
-uv run python -m pdf_accessibility_review setup   # tagging engine and veraPDF -> tools/ (checksums verified)
-cd ..
+uv tool install --python 3.12 --torch-backend cpu pdf-accessibility-review
+pdf-accessibility-review setup    # once
+pdf-accessibility-review serve    # opens the review in your browser
 ```
 
-**2. Compile the tag writer**
+The first PDF takes longer, because the layout models are downloaded once. If something doesn't work,
+`pdf-accessibility-review doctor` says what is missing.
 
-```bash
-javac --release 21 -encoding UTF-8 -cp tools/accessure/accessure-0.1.14-shaded.jar -d writer/build writer/src/main/java/pdfua/writer/*.java
-```
-
-**3. Build the review UI**
-
-```bash
-cd frontend
-corepack pnpm install --frozen-lockfile   # Corepack comes with Node 22
-corepack pnpm build                       # -> frontend/dist, which `serve` picks up
-cd ..
-```
-
-**4. Start it**
-
-```bash
-cd backend
-uv run python -m pdf_accessibility_review doctor  # says what is missing, if anything
-uv run python -m pdf_accessibility_review serve   # opens the review UI in your browser
-```
+To update, run the install command again with `--upgrade` after `install`, then `setup`. (Plain
+`uv tool upgrade` forgets the CPU option, and on Linux could download several GB for graphics cards.)
 
 ## Command line and scripting
 
-From `backend/`:
-
 ```bash
-uv run python -m pdf_accessibility_review fonts   IN.pdf                        # font problems tagging can't fix
-uv run python -m pdf_accessibility_review tags    IN.pdf                        # tags the PDF already has, and how much text they cover
-uv run python -m pdf_accessibility_review detect  IN.pdf -o blocks.json         # layout proposals
-uv run python -m pdf_accessibility_review propose blocks.json IN.pdf -o reviewed.json
+pdf-accessibility-review fonts   IN.pdf                        # font problems tagging can't fix
+pdf-accessibility-review tags    IN.pdf                        # tags the PDF already has, and how much text they cover
+pdf-accessibility-review detect  IN.pdf -o blocks.json         # layout proposals
+pdf-accessibility-review propose blocks.json IN.pdf -o reviewed.json
 #   ... review / edit reviewed.json (or use the review UI: `serve`) ...
-uv run python -m pdf_accessibility_review export  reviewed.json -o OUT.pdf --check
-uv run python -m pdf_accessibility_review inspect OUT.pdf --original IN.pdf     # tree with text + fidelity
-uv run python -m pdf_accessibility_review validate OUT.pdf --flavour ua1
+pdf-accessibility-review export  reviewed.json -o OUT.pdf --check
+pdf-accessibility-review inspect OUT.pdf --original IN.pdf     # tree with text + fidelity
+pdf-accessibility-review validate OUT.pdf --flavour ua1
 
-uv run python -m pdf_accessibility_review serve       # local review server on 127.0.0.1 (prints a private link)
+pdf-accessibility-review serve       # local review server on 127.0.0.1 (prints a private link)
 ```
 
 `serve` opens the review UI in your browser: upload a PDF, check and fix the proposed structure
@@ -192,6 +168,45 @@ Principles:
 - [Releasing](docs/releasing.md): how a version is built, tested and published
 
 ## Development
+
+To run it from the source you need uv, a JDK (21 or later) to compile the tag writer, and Node 22 for
+the review UI.
+
+**1. Get the code and the Python packages**
+
+```bash
+git clone https://github.com/sahil7882/pdf-accessibility-review.git
+cd pdf-accessibility-review/backend
+uv sync                                   # Docling downloads its models on first use
+uv run python -m pdf_accessibility_review setup   # tagging engine and veraPDF -> tools/ (checksums verified)
+cd ..
+```
+
+**2. Compile the tag writer**
+
+```bash
+javac --release 21 -encoding UTF-8 -cp tools/accessure/accessure-0.1.14-shaded.jar -d writer/build writer/src/main/java/pdfua/writer/*.java
+```
+
+**3. Build the review UI**
+
+```bash
+cd frontend
+corepack pnpm install --frozen-lockfile   # Corepack comes with Node 22
+corepack pnpm build                       # -> frontend/dist, which `serve` picks up
+cd ..
+```
+
+**4. Start it**
+
+```bash
+cd backend
+uv run python -m pdf_accessibility_review doctor  # says what is missing, if anything
+uv run python -m pdf_accessibility_review serve   # opens the review UI in your browser
+```
+
+In a copy of the source, `uv run python -m pdf_accessibility_review` in `backend/` takes the place of
+`pdf-accessibility-review`. Checks and builds:
 
 ```bash
 cd backend
