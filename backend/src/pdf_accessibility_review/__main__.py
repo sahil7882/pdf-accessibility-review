@@ -27,11 +27,14 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser(
-        "setup", help="download the pinned tagging engine (once; checksum verified)"
+        "setup",
+        help="download what the app needs: tagging engine, veraPDF, and Java if missing",
     )
     p.add_argument(
         "--tools-dir", type=Path, help="where to put it (default: where the app looks)"
     )
+
+    sub.add_parser("doctor", help="check that everything the app needs is there")
 
     p = sub.add_parser("detect", help="propose layout blocks for a PDF (Docling)")
     p.add_argument("pdf", type=Path)
@@ -136,6 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         "inspect": _inspect,
         "serve": _serve,
         "setup": _setup,
+        "doctor": _doctor,
     }[args.command](args)
 
 
@@ -148,6 +152,18 @@ def _setup(args: argparse.Namespace) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 1
     return 0
+
+
+def _doctor(args: argparse.Namespace) -> int:
+    from pdf_accessibility_review.tools import doctor
+
+    checks = doctor()
+    for part, works, detail in checks:
+        print(f"{'ok     ' if works else 'PROBLEM'}  {part}: {detail}")
+    if all(works for _, works, _ in checks):
+        print("Everything the app needs is there.")
+        return 0
+    return 1
 
 
 def _detect(args: argparse.Namespace) -> int:

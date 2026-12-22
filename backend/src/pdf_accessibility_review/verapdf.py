@@ -1,7 +1,7 @@
 """Run veraPDF (a separate process, never linked) and return its rule results.
 
-veraPDF is found via the PDF_REVIEW_VERAPDF environment variable, then the tools folder
-(`locations.tools_dir`), then PATH.
+veraPDF is found via the PDF_REVIEW_VERAPDF environment variable, then the jar
+`setup` downloaded, then PATH.
 """
 
 from __future__ import annotations
@@ -10,33 +10,58 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pdf_accessibility_review.locations import tools_dir
-
-_EXE = "verapdf.bat" if sys.platform == "win32" else "verapdf"
+from pdf_accessibility_review.tools import JavaNotFound, find_java, verapdf_jar
 
 
 class VeraPdfNotFound(RuntimeError):
     pass
 
 
-def find_verapdf() -> Path:
+def find_verapdf() -> list[str]:
+    """The start of a veraPDF command line."""
     env = os.environ.get("PDF_REVIEW_VERAPDF")
     if env:
-        return Path(env)
-    installed = tools_dir() / "verapdf" / _EXE
-    if installed.exists():
-        return installed
+        return _command(Path(env))
+    if verapdf_jar().exists():
+        return _command(verapdf_jar())
     found = shutil.which("verapdf")
     if found:
-        return Path(found)
+        return [found]
     raise VeraPdfNotFound(
-        f"veraPDF not found: install it into {tools_dir() / 'verapdf'}, put it on PATH, or set "
-        "PDF_REVIEW_VERAPDF to its launcher"
+        "veraPDF not found: run `pdf-accessibility-review setup`, or set PDF_REVIEW_VERAPDF to "
+        "its launcher"
     )
+
+
+def _command(program: Path) -> list[str]:
+    if program.suffix != ".jar":
+        return [str(program)]
+    try:
+        return [str(find_java()), "-jar", str(program)]
+    except JavaNotFound as e:
+        raise VeraPdfNotFound(f"veraPDF needs Java. {e}") from e
+
+
+def version() -> str:
+    """What `verapdf --version` answers, for `doctor`."""
+    try:
+        p = subprocess.run(
+            [*find_verapdf(), "--version"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=120,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise RuntimeError(f"veraPDF does not run: {e}") from e
+    lines = p.stdout.strip().splitlines()
+    if p.returncode or not lines:
+        raise RuntimeError(f"veraPDF does not run: {p.stderr.strip()[-300:]}")
+    return lines[0]
 
 
 @dataclass
@@ -51,10 +76,10 @@ class RuleResult:
 def validate(
     pdf: Path, flavour: str = "ua1", max_displayed: int = 1000
 ) -> list[RuleResult]:
-    """Failed rules of the given profile, with up to `max_displayed` contexts each."""
+    """Failed rules of the given profile in clause order, with up to `max_displayed` contexts each."""
     p = subprocess.run(
         [
-            str(find_verapdf()),
+            *find_verapdf(),
             "--flavour",
             flavour,
             "--format",
@@ -75,6 +100,11 @@ def validate(
         raise RuntimeError(
             f"veraPDF gave no validation result for {pdf}: {p.stderr[-500:]}"
         ) from e
+    # veraPDF's own order changes with the Java it runs on.
+    rules = sorted(
+        result["details"]["ruleSummaries"],
+        key=lambda r: ([int(n) for n in r["clause"].split(".")], r["testNumber"]),
+    )
     return [
         RuleResult(
             rule=f"{r['clause']}-{r['testNumber']}",
@@ -83,7 +113,7 @@ def validate(
             failed_checks=r.get("failedChecks", 0),
             contexts=[c.get("context", "") for c in r.get("checks", [])],
         )
-        for r in result["details"]["ruleSummaries"]
+        for r in rules
         if r["status"] == "failed"
     ]
 

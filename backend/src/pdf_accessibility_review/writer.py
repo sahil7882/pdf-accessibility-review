@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pdf_accessibility_review.locations import writer_classes
-from pdf_accessibility_review.tools import accessure_jar
+from pdf_accessibility_review.tools import JavaNotFound, accessure_jar, find_java
 
 _CP_SEP = ";" if sys.platform == "win32" else ":"
 
@@ -37,7 +37,7 @@ def classpath() -> str:
     jar = Path(env) if env else accessure_jar()
     if not jar.exists():
         raise WriterNotFound(
-            f"Accessure not found at {jar}: run `setup` (pdf-accessibility-review setup) once, "
+            f"Accessure not found at {jar}: run `pdf-accessibility-review setup`, "
             "or set PDF_REVIEW_ACCESSURE"
         )
     classes = writer_classes()
@@ -47,6 +47,27 @@ def classpath() -> str:
             "javac, or set PDF_REVIEW_WRITER_CLASSES"
         )
     return f"{jar}{_CP_SEP}{classes}"
+
+
+def check() -> None:
+    """Start the writer without a document, for `doctor`: it must answer with its usage line."""
+    try:
+        p = subprocess.run(
+            [str(find_java()), "-cp", classpath(), "pdfua.writer.ReviewedTagWriter"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+    except (JavaNotFound, OSError, subprocess.TimeoutExpired) as e:
+        raise WriterNotFound(f"cannot be started: {e}") from e
+    if "UnsupportedClassVersionError" in p.stderr:
+        raise WriterNotFound(
+            "compiled for a newer Java than the one in use: compile it again with --release 21"
+        )
+    if not p.stderr.startswith("usage:"):
+        raise WriterNotFound(f"does not start: {p.stderr.strip()[-300:]}")
 
 
 @dataclass
@@ -80,9 +101,13 @@ def run_writer(reviewed: Path, out_pdf: Path, timeout: float = 900) -> WriterRep
     # Output (and continuation map) left by an earlier run must not pass for this one.
     out_pdf.unlink(missing_ok=True)
     Path(f"{out_pdf}.map.json").unlink(missing_ok=True)
+    try:
+        java = str(find_java())
+    except JavaNotFound as e:
+        raise WriterNotFound(str(e)) from e
     p = subprocess.run(
         [
-            "java",
+            java,
             "-cp",
             classpath(),
             "pdfua.writer.ReviewedTagWriter",

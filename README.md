@@ -74,9 +74,8 @@ EU businesses that have to publish accessible PDFs.
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/) (it installs Python for you; 3.12 and 3.14 are tested), a JDK (tested with Java 24;
-the 21 and 25 LTS releases are not tested yet), Node 22 for the review UI, and
-[veraPDF](https://verapdf.org/software/) 1.30 or later for the final check.
+You need [uv](https://docs.astral.sh/uv/) (it installs Python for you; 3.12 and 3.14 are tested), a JDK, version 21 or
+later (tested with 21's runtime and 24), to compile the tag writer, and Node 22 for the review UI.
 
 **1. Get the code and the Python packages**
 
@@ -84,14 +83,14 @@ the 21 and 25 LTS releases are not tested yet), Node 22 for the review UI, and
 git clone https://github.com/sahil7882/pdf-accessibility-review.git
 cd pdf-accessibility-review/backend
 uv sync                                   # Docling downloads its models on first use
-uv run python -m pdf_accessibility_review setup   # pinned Accessure jar -> tools/ (checksum verified)
+uv run python -m pdf_accessibility_review setup   # tagging engine and veraPDF -> tools/ (checksums verified)
 cd ..
 ```
 
 **2. Compile the tag writer**
 
 ```bash
-javac -encoding UTF-8 -cp tools/accessure/accessure-0.1.14-shaded.jar -d writer/build writer/src/main/java/pdfua/writer/*.java
+javac --release 21 -encoding UTF-8 -cp tools/accessure/accessure-0.1.14-shaded.jar -d writer/build writer/src/main/java/pdfua/writer/*.java
 ```
 
 **3. Build the review UI**
@@ -103,13 +102,11 @@ corepack pnpm build                       # -> frontend/dist, which `serve` pick
 cd ..
 ```
 
-**4. Install veraPDF** into `tools/verapdf/`, or put it on `PATH`, or set `PDF_REVIEW_VERAPDF` to its
-launcher.
-
-**5. Start it**
+**4. Start it**
 
 ```bash
 cd backend
+uv run python -m pdf_accessibility_review doctor  # says what is missing, if anything
 uv run python -m pdf_accessibility_review serve   # opens the review UI in your browser
 ```
 
@@ -219,6 +216,8 @@ tools are downloaded separately and are not part of this repository:
 - [Accessure](https://github.com/opendataloader-project/opendataloader-pdf-accessure) (Apache-2.0),
   the tagging engine the Java writer uses.
 - [veraPDF](https://verapdf.org/) (GPLv3+ or MPL-2.0, used under MPL-2.0), run as a separate process.
+- [Eclipse Temurin](https://adoptium.net/) (GPLv2 with the Classpath Exception), a Java runtime that
+  `setup` downloads only when the computer has no Java 21 or later; run as a separate process.
 - [Docling](https://github.com/docling-project/docling) (MIT) and its layout models.
 - [TexTeller](https://github.com/OleehyO/TexTeller) (Apache-2.0, code and weights), the formula
   model behind "Suggest LaTeX"; its weights download on first use. Rendered with
