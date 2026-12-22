@@ -42,6 +42,7 @@ from pdfua_remediator.continuations import merge_continuations, pair_parts
 from pdfua_remediator.header_texts import apply_header_texts
 from pdfua_remediator.list_blocks import attach_blocks, find_targets
 from pdfua_remediator.lists import nest_lists
+from pdfua_remediator.outlines import write_outlines
 from pdfua_remediator.table_headers import link_headers
 from pdfua_remediator.unicode_map import add_unicode
 from pdfua_remediator.xmp_extension import PDFUAID, describe, review_schema
@@ -150,6 +151,8 @@ class FinalizeResult:
     lists_nested_skipped: list[str] = field(default_factory=list)
     # Complex tables whose cells were linked to their header cells (one line each).
     headers_linked: list[str] = field(default_factory=list)
+    # Bookmarks (the outline): built from the headings, or the original's kept; report lines.
+    bookmarks: list[str] = field(default_factory=list)
 
 
 def finalize(
@@ -163,12 +166,14 @@ def finalize(
     original: Path | None = None,
     characters: list[dict] | None = None,
     elements: list[dict] | None = None,
+    bookmarks: str | None = None,
 ) -> FinalizeResult:
     """Write `dst` from the tagged `src`. `continuation_map` defaults to the writer's
     `src.map.json` when that file exists. `original` is the untouched file the writer tagged
     (its ActualText spans are put back); `characters` the reviewer's texts for characters with
     no Unicode meaning; `elements` the reviewed elements (for the header texts of empty header
-    cells). Raises MergeError (writing nothing) if the merge can't be done safely."""
+    cells, and the bookmarks built from the headings); `bookmarks` "headings" replaces an
+    original's bookmarks with those, "keep" (or None) keeps them. Raises MergeError (writing nothing) if the merge can't be done safely."""
     result = FinalizeResult()
     map_path = Path(f"{src}.map.json")
     if continuation_map is None and map_path.exists():
@@ -219,6 +224,9 @@ def finalize(
             mapped.mapped,
             mapped.skipped,
         )
+
+        if elements is not None:
+            result.bookmarks = write_outlines(pdf, elements, bookmarks).lines
 
         root = pdf.Root
         root.Lang = pikepdf.String(lang)

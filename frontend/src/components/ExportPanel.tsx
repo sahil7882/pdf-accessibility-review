@@ -5,6 +5,7 @@ import { usePanels } from "../panels";
 import { openDecisions } from "../review";
 import { useReview } from "../store";
 import type { DocumentInfo } from "../types";
+import { BookmarksChoice } from "./BookmarksChoice";
 import { CollapsibleCard } from "./CollapsibleCard";
 
 interface Props {
@@ -105,6 +106,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
           </p>
         )}
       </div>
+      {!keep && <BookmarksChoice docId={doc.id} />}
       {confirming ? (
         <div className="confirm-export" role="group" aria-labelledby="confirm-export-text">
           <p id="confirm-export-text" className="small strong">
@@ -239,6 +241,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
               all of its header cells, so a screen reader can name them.
             </p>
           )}
+          {!!r.bookmarks?.length && <p className="small">Bookmarks: {r.bookmarks.join("; ")}.</p>}
           {Boolean(r.actualtext_restored) && (
             <p className="small">
               Kept {r.actualtext_restored} replacement text{r.actualtext_restored === 1 ? "" : "s"} (ActualText) of

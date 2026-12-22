@@ -24,6 +24,7 @@ import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, typ
 import type {
   Artifact,
   BBox,
+  BookmarksChoice,
   Element,
   ElementSource,
   ElementType,
@@ -98,6 +99,8 @@ export interface ReviewState {
   setLang: (lang: string) => void;
   /** For an already-tagged original: tag it again, or keep its own tags. */
   setTagsChoice: (choice: TagsChoice) => void;
+  /** An original's own bookmarks: keep them, or build new ones from the headings. */
+  setBookmarks: (choice: BookmarksChoice) => void;
   /** Start the review over from a proposal: the layout model's, or the original's own tags.
    * One step, so Undo brings back the elements as they were. */
   startFrom: (source: ElementSource, proposal: Proposal, choice: TagsChoice) => void;
@@ -571,6 +574,16 @@ export const useReview = create<ReviewState>()((set, get) => {
       command(TAGS_CHOICE_LOG[choice], (d) => {
         d.tags_choice = choice;
       });
+    },
+    setBookmarks: (choice) => {
+      const current = get().reviewed;
+      if (!current || (current.bookmarks ?? "keep") === choice) return;
+      command(
+        choice === "headings" ? "bookmarks: built from the headings" : "bookmarks: the original's kept",
+        (d) => {
+          d.bookmarks = choice;
+        },
+      );
     },
     joinTable: (index) => {
       const elements = get().reviewed?.elements;

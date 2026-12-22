@@ -93,6 +93,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `PUT /api/documents/{id}/reviewed` | Save a reviewed document (the whole thing) | `{"saved": true}` |
 | `GET /api/documents/{id}/fonts` | Font problems in the original that tagging can't fix | font report |
 | `GET /api/documents/{id}/existing-tags` | Whether the original was already tagged: share of text in tags, element counts, the programs that made it, the PDF/UA-1 rules it fails | existing-tags report |
+| `GET /api/documents/{id}/bookmarks` | How many bookmarks (outline items, at every level) the original has, and its page count | `{"original", "pages"}` |
 | `GET /api/documents/{id}/proposal/{source}` | The elements and artifacts to review, `source` = `detected` (the layout model) or `tags` (an already-tagged original's own tags), with `notes` on what could not be carried over | `{elements, artifacts, notes}`; 404 when there is none |
 | `POST /api/documents/{id}/formula` | Suggest LaTeX for a box: `{"page": 1, "bbox": [x0, y0, x1, y1], "reader": "local"}`; `reader` `"ai"` asks the AI provider that is on | `{"latex", "model", "image"}`; `409` with `"ai"` when no provider is on, `502` when it can't be used |
 | `POST /api/documents/{id}/alt-text` | Suggest alt text for a figure with the AI provider that is on: `{"page": 1, "bbox": [x0, y0, x1, y1], "context": "Figure 2. …"}` (`context`, optional, at most 2000 characters, is the text next to the figure, usually its caption) | `{"alt", "details", "decorative", "model", "image"}`; `409` when no provider is on, `422` when the model could not describe it, `502` when the provider can't be used |
@@ -213,6 +214,22 @@ reader may skip or misplace). A file can have many elements and still `0` percen
 tags don't reach the page content the way readers look for it (some design tools put the marked
 content inside form XObjects without saying so). The `tags` proposal follows the tags' own
 references, so `repair` can still recover what they meant.
+
+### Bookmarks
+
+Export builds the PDF's bookmarks from the reviewed headings: one per `H` element with text,
+nested by `level`, in reading order, each pointing at its heading. A document of 21 pages or more
+also opens with the bookmarks panel shown, unless the original chose another view. When the
+original already has bookmarks (`GET …/bookmarks` counts them), they are kept unless the reviewed
+document says otherwise:
+
+| `bookmarks` | Export |
+|---|---|
+| `null` (or absent), `"keep"` | Keep the original's bookmarks; build them from the headings only when it has none |
+| `"headings"` | Replace the original's bookmarks with ones built from the headings |
+
+With `"tags_choice": "keep"` the original goes out as it is, bookmarks included. The report says
+what was done (`bookmarks` in the export result).
 
 `elements_from` (`"detected"` or `"tags"`) records which proposal the reviewed elements came
 from. In the `tags` proposal, text the original's tags leave out is added from the layout model's

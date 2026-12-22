@@ -268,6 +268,16 @@ describe("commands", () => {
     expect(state().reviewed!.tags_choice).toBe("keep");
   });
 
+  it("the choice for an original's bookmarks is logged and undoable", () => {
+    state().load(doc());
+    state().setBookmarks("keep"); // the default: nothing to log
+    state().setBookmarks("headings");
+    expect(state().reviewed!.bookmarks).toBe("headings");
+    expect(state().reviewed!.edits).toEqual(["bookmarks: built from the headings"]);
+    state().undo();
+    expect(state().reviewed!.bookmarks).toBeUndefined();
+  });
+
   it("starting from the original's tags replaces the elements in one undoable step", () => {
     state().load({ ...doc(), tags_choice: null, elements_from: "detected" });
     state().select(2);

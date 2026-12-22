@@ -69,6 +69,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
       return route.fulfill({ json: { saved: true } });
     }
     if (path === `documents/${ID}/fonts`) return route.fulfill({ json: fonts });
+    if (path === `documents/${ID}/bookmarks`) return route.fulfill({ json: { original: originalBookmarks, pages: 3 } });
     if (path === `documents/${ID}/existing-tags` && existingTags) return route.fulfill({ json: existingTags });
     if (path === `documents/${ID}/formulas` && method === "POST") {
       const body = route.request().postDataJSON() as { boxes: { page: number; bbox: number[] }[]; reader?: string };
@@ -112,6 +113,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
             lists_nested: ["#2 L: 2 of 5 items in a nested list"],
             headers_linked: ["table 1 (page 1): 11 cells linked to their 7 header cells"],
             blocks_in_items: ["#2 P (page 1): put into item 1 of the list before it (#1)"],
+            bookmarks: ["3 bookmark(s) built from the headings (1 level(s))"],
             review: { elements: 3, checked: 1, figures_without_alt: 1, tables_without_headers: 0 },
             attestation_embedded: true,
             xmp_schemas_described: ["pdfuaid", "pdfuarev"],
@@ -225,6 +227,7 @@ const CHART_ANSWER = {
 };
 let altAnswer = CHART_ANSWER;
 let existingTags: ExistingTags | null = null; // the report for an already-tagged original
+let originalBookmarks = 0; // how many bookmarks the original has
 let tagsProposal: Proposal | null = null;
 let refreshState: { outdated: boolean; reasons: string[]; edits: number } | null = null;
 let refreshedReview: Reviewed | null = null; // what the review becomes after a refresh
@@ -241,6 +244,7 @@ test.beforeEach(() => {
   altRequests.length = 0;
   altAnswer = CHART_ANSWER;
   existingTags = null;
+  originalBookmarks = 0;
   tagsProposal = null;
   refreshState = null;
   refreshedReview = null;
@@ -463,6 +467,7 @@ test("export reports machine checks without claiming accessibility", async ({ pa
   await expect(page.getByText(/1 complex table: each cell is linked to all of its header cells/)).toBeVisible();
   await expect(page.getByText(/1 paragraph or table read\s+inside the list item before it/)).toBeVisible();
   await expect(page.getByText("1 figure went out without alt text.")).toBeVisible();
+  await expect(page.getByText("Bookmarks: 3 bookmark(s) built from the headings (1 level(s)).")).toBeVisible();
   await expect(page.getByText("This record is also written into the PDF's metadata (XMP).")).toBeVisible();
   await expect(page.getByText(/The file claims PDF\/A, so the new metadata is described/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Download tagged PDF" })).toBeVisible();
@@ -660,6 +665,26 @@ test("unreadable formulas can all be left out as decoration, and undo brings the
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("list", { name: "Reading order elements" }).getByRole("listitem")).toHaveCount(4);
   await expect(card.getByRole("radio", { name: /^Leave them out/ })).not.toBeChecked();
+});
+
+test("bookmarks come from the headings; an original's own are kept unless the reviewer replaces them", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  const panel = page.getByRole("region", { name: "Export and checks" });
+  await expect(panel.getByText("Bookmarks: 3 bookmarks from the headings.")).toBeVisible();
+  await expect(panel.getByRole("radio")).toHaveCount(0);
+
+  originalBookmarks = 12;
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Page 1 of 3" })).toBeVisible();
+  const choice = page.getByRole("group", { name: "The original has 12 bookmarks" });
+  await expect(choice.getByRole("radio", { name: "Keep them" })).toBeChecked();
+  await choice.getByRole("radio", { name: "Replace them with 3 bookmarks from the headings" }).check();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  expect(saved.at(-1)?.bookmarks).toBe("headings");
+  expect(saved.at(-1)?.edits).toEqual(["bookmarks: built from the headings"]);
+  expect(await new AxeBuilder({ page }).include(".bookmarks-choice").analyze().then((r) => r.violations)).toEqual([]);
 });
 
 test("an untagged original has no existing-tags card", async ({ page }) => {

@@ -743,3 +743,7 @@ a.local-pill:hover { border-color: var(--line-strong); color: var(--ink-2); }
 .settings-field input.input-narrow { width: 6rem; max-width: 6rem; }
 .server-picks { margin-top: 0.45rem; }
 .server-picks .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.bookmarks-line { display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.6rem; color: var(--ink-2); }
+.bookmarks-choice { margin-bottom: 0.75rem; }
+.bookmarks-choice legend { display: flex; align-items: center; gap: 0.35rem; }
+.choice:has(input:disabled) { cursor: default; opacity: 0.6; }

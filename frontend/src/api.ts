@@ -15,6 +15,7 @@ import type {
   FormulaPass,
   FormulaReader,
   FormulaSuggestion,
+  OriginalBookmarks,
   Proposal,
   RefreshCheck,
   Reviewed,
@@ -59,6 +60,7 @@ export const api = {
   reviewed: (id: string) => call<Reviewed>(`documents/${id}/reviewed`),
   fonts: (id: string) => call<FontReport>(`documents/${id}/fonts`),
   existingTags: (id: string) => call<ExistingTags>(`documents/${id}/existing-tags`),
+  bookmarks: (id: string) => call<OriginalBookmarks>(`documents/${id}/bookmarks`),
   proposal: (id: string, source: ElementSource) => call<Proposal>(`documents/${id}/proposal/${source}`),
   save: (id: string, reviewed: Reviewed) =>
     call<{ saved: boolean }>(`documents/${id}/reviewed`, {
