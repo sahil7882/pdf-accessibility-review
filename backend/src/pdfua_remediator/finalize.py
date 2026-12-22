@@ -56,6 +56,7 @@ REVIEW_FIELDS = {  # attestation key -> XMP property
     "tables_without_headers": "TablesWithoutHeaders",
     "formulas_model_unchecked": "FormulasReadByModelUnchecked",
     "formulas_left_out": "FormulasLeftOut",
+    "figures_decorative": "FiguresDecorative",
     "characters_given_text": "CharactersGivenText",
     "empty_header_cells": "EmptyHeaderCells",
 }
@@ -105,6 +106,10 @@ def attestation_statement(review: dict) -> str:
     if review.get("formulas_left_out"):
         parts.append(
             f"{review['formulas_left_out']} unreadable formula(s) were left out as decoration"
+        )
+    if review.get("figures_decorative"):
+        parts.append(
+            f"{review['figures_decorative']} image(s) were marked as decorative by the reviewer"
         )
     if review.get("characters_given_text"):
         parts.append(

@@ -29,6 +29,30 @@ const types = () => state().reviewed!.elements.map((e) => (e.type === "H" ? `H${
 beforeEach(() => state().load(doc()));
 
 describe("commands", () => {
+  it("a figure marked as decorative is listed, and can come back later with its alt text", () => {
+    state().setAlt(2, "A border");
+    state().markDecorative(2, "Est. 1990");
+    expect(types()).toEqual(["H1", "P", "P"]);
+    expect(state().reviewed!.artifacts.at(-1)).toEqual({
+      kind: "decorative", page: 1, bbox: [72, 200, 300, 480], text: "Est. 1990", alt: "A border",
+    });
+    // A saved review opened later: no undo history.
+    state().load(state().reviewed!);
+    state().restoreFigure(0); // a header: not an image
+    expect(types()).toEqual(["H1", "P", "P"]);
+    state().restoreFigure(2);
+    expect(types()).toEqual(["H1", "P", "Figure", "P"]);
+    expect(state().reviewed!.elements[2].alt).toBe("A border");
+    expect(state().selected).toBe(2);
+    expect(state().reviewed!.artifacts).toHaveLength(2);
+    expect(state().reviewed!.edits.slice(1)).toEqual([
+      "#3 Figure on page 1 marked as decorative",
+      "decorative image on page 1 is a figure again (#3)",
+    ]);
+    state().markDecorative(0); // only figures
+    expect(types()[0]).toBe("H1");
+  });
+
   it("retag changes type and level, logs an edit and marks the review dirty", () => {
     state().retag(1, "H", 2);
     expect(types()).toEqual(["H1", "H2", "Figure", "P"]);

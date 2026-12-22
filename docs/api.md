@@ -146,7 +146,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `fidelity_problems` | Differences in pixels or text between the original and the export. Text is compared with the original given the reviewer's character texts (below), since those change it on purpose. This should always be empty; anything here is a bug, so please report it |
 | `writer_warnings` | What the writer could not do, such as an element whose box covers no text |
 | `merged` | Tables and lists joined across pages |
-| `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers`, `formulas_model_unchecked` (alt text a model wrote that no person checked), `formulas_left_out`, `characters_given_text`, `empty_header_cells` (header cells with no text and no header text, read as blank) |
+| `review` | What the reviewer had done at export: `elements`, `checked`, `figures_without_alt`, `tables_without_headers`, `formulas_model_unchecked` (alt text a model wrote that no person checked), `formulas_left_out`, `figures_decorative` (images the reviewer marked as decorative), `characters_given_text`, `empty_header_cells` (header cells with no text and no header text, read as blank) |
 | `attestation_embedded` | Whether that record was also written into the PDF's XMP metadata |
 | `xmp_schemas_described` | In a file that claims PDF/A: the XMP schemas (`pdfuaid`, `pdfuarev`) given the extension schema description PDF/A requires for them. Empty otherwise, or when the file already describes them |
 | `characters_mapped`, `characters_skipped` | Characters given the reviewer's text in their font's Unicode map, and one line for each that could not be |

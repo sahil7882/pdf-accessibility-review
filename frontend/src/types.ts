@@ -75,10 +75,13 @@ export interface FormulaSuggestion {
 }
 
 export interface Artifact {
+  /** "decorative": an image the reviewer marked as conveying nothing; otherwise furniture. */
   kind: string;
   page: number;
   bbox: BBox;
   text: string;
+  /** A decorative image's alt text, if it had any when it was marked. */
+  alt?: string;
   group?: string;
   pages?: number[];
   review?: ReviewFlag[];
@@ -253,6 +256,8 @@ export interface ExportResult {
     /** Formulas whose alt text a model wrote in a bulk pass and no person checked. */
     formulas_model_unchecked?: number;
     formulas_left_out?: number;
+    /** Images the reviewer marked as decorative. */
+    figures_decorative?: number;
     characters_given_text?: number;
     empty_header_cells?: number;
   };

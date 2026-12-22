@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, IndentDecrease, IndentIncrease, Layers, ListChecks, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AltSuggestPanel } from "./AltSuggestPanel";
+import { MarkDecorative } from "./Decorative";
 import { FormulaPanel, isFormulaCandidate } from "./FormulaPanel";
 import { Pager, pageSlice } from "./Pager";
 import {
@@ -10,6 +11,7 @@ import {
   headerPattern,
   IN_ITEM_TYPES,
   itemLevel,
+  isDecorative,
   listBefore,
   missingAlt, notesFor, pagesText, summary, tableJoin, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -927,6 +929,8 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
 
             {docId && e.type === "Figure" && <AltSuggestPanel key={`alt-${index}`} index={index} docId={docId} />}
 
+            {e.type === "Figure" && <MarkDecorative key={`decorative-${index}`} index={index} pdf={pdf} />}
+
             {docId && BOXED.has(e.type) && isFormulaCandidate(e) && (
               <FormulaPanel key={`formula-${index}`} index={index} docId={docId} />
             )}
@@ -951,7 +955,9 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                 <Trash2 size={14} aria-hidden="true" /> Remove from structure
               </button>
               <p className="hint small" id="remove-hint">
-                Its content becomes an Artifact, which screen readers skip.
+                {e.type === "Figure"
+                  ? "For a box that should not be here. An image that tells the reader nothing is better marked as decorative: that is recorded."
+                  : "Its content becomes an Artifact, which screen readers skip."}
               </p>
             </div>
           </div>
@@ -979,7 +985,7 @@ export function Furniture() {
       <h2 id="furniture-heading" className="card-head-button">
         <button type="button" aria-expanded={open} aria-controls="furniture-body" onClick={() => setOpen(!open)}>
           <span className="mono-title">
-            Headers and footers <span className="count-pill">{artifacts.length}</span>
+            Headers and footers <span className="count-pill">{artifacts.filter((a) => !isDecorative(a)).length}</span>
           </span>
           <ChevronDown size={16} className={open ? "rotate" : ""} aria-hidden="true" />
         </button>

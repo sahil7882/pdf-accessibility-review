@@ -3,7 +3,7 @@
 
 import { create } from "zustand";
 
-export type PanelId = "refresh" | "tags" | "formulas" | "inspector" | "export";
+export type PanelId = "refresh" | "tags" | "formulas" | "inspector" | "export" | "decorative";
 
 const KEY = "pdfua-remediator.collapsed-panels";
 

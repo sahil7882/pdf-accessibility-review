@@ -64,6 +64,11 @@ class ExportResult:
                     f"review: {r['formulas_left_out']} unreadable formula(s) left out as "
                     "decoration"
                 )
+            if r.get("figures_decorative"):
+                lines.append(
+                    f"review: {r['figures_decorative']} image(s) marked as decorative by the "
+                    "reviewer"
+                )
         fin = self.finalize
         if fin.actualtext_restored:
             lines.append(

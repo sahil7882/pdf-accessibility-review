@@ -19,6 +19,7 @@ from pdfua_remediator.checks import (
     tagged_text_by_page,
     tagged_text_ratio,
 )
+from pdfua_remediator.export import export
 from pdfua_remediator.finalize import MergeError, finalize, read_attestation
 from pdfua_remediator.review import attestation, promote
 from pdfua_remediator.writer import WriterNotFound, WriterReport, classpath
@@ -72,6 +73,7 @@ def test_attestation_counts_checks_and_unresolved_items():
             },
         ],
         "formulas_left_out": 3,
+        "artifacts": [{"kind": "decorative"}, {"kind": "page_footer"}],
         "characters": [{"font": "F", "code": 1, "text": "x"}, {"font": "F", "code": 2}],
     }  # fmt: skip
     assert attestation(reviewed) == {
@@ -81,13 +83,14 @@ def test_attestation_counts_checks_and_unresolved_items():
         "tables_without_headers": 1,
         "formulas_model_unchecked": 1,
         "formulas_left_out": 3,
+        "figures_decorative": 1,
         "characters_given_text": 1,
         "empty_header_cells": 0,
     }
     assert attestation({}) == {
         "elements": 0, "checked": 0, "figures_without_alt": 0, "tables_without_headers": 0,
         "formulas_model_unchecked": 0, "formulas_left_out": 0, "characters_given_text": 0,
-        "empty_header_cells": 0,
+        "empty_header_cells": 0, "figures_decorative": 0,
     }  # fmt: skip
 
 
@@ -672,3 +675,63 @@ def test_export_of_math_turned_into_a_described_figure(tmp_path):
     assert fidelity(src, result.output).problems == []
     if check:
         assert not result.ua1_failed, result.ua1_failed
+
+
+def _marked_as(pdf_path: Path) -> list[tuple[str, str]]:
+    """(what, innermost marked-content tag) for every image drawn and text shown."""
+    found, open_tags = [], []
+    with pikepdf.open(pdf_path) as pdf:
+        for page in pdf.pages:
+            for operands, operator in pikepdf.parse_content_stream(page):
+                op = str(operator)
+                if op in ("BMC", "BDC"):
+                    open_tags.append(str(operands[0]))
+                elif op == "EMC":
+                    open_tags.pop()
+                elif op in ("Do", "Tj", "TJ"):
+                    what = "image" if op == "Do" else "text"
+                    found.append((what, open_tags[-1] if open_tags else "none"))
+    return found
+
+
+@pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
+def test_a_decorative_image_and_the_text_in_it_are_skipped_and_recorded(tmp_path):
+    from PIL import Image
+    from reportlab.pdfgen import canvas
+
+    pixel, src = tmp_path / "image.png", tmp_path / "doc.pdf"
+    Image.new("RGB", (60, 40), (30, 90, 200)).save(pixel)
+    c = canvas.Canvas(str(src), pagesize=(612, 792))
+    c.drawString(72, 700, "Real text")
+    c.drawImage(str(pixel), 72, 500, 120, 80)
+    c.drawImage(str(pixel), 300, 500, 120, 80)
+    c.drawString(310, 540, "On the image")
+    c.save()
+    text = {"type": "P", "page": 1, "bbox": [70, 695, 200, 712], "text": "Real text"}
+    figure = {"type": "Figure", "page": 1, "bbox": [72, 500, 192, 580], "alt": "Blue"}
+    box = [300, 500, 420, 580]
+    reviewed = {
+        "source": str(src),
+        "title": "t",
+        "lang": "en-US",
+        "elements": [text, figure],
+        "artifacts": [
+            {"kind": "decorative", "page": 1, "bbox": box, "text": "On the image"}
+        ],
+    }
+
+    result = export(reviewed, tmp_path / "out.pdf")
+
+    marked = _marked_as(tmp_path / "out.pdf")
+    assert sorted(marked) == [
+        ("image", "/Artifact"),
+        ("image", "/Figure"),
+        ("text", "/Artifact"),
+        ("text", "/P"),
+    ]
+    assert result.review["figures_decorative"] == 1
+    assert "review: 1 image(s) marked as decorative by the reviewer" in result.summary()
+    record = read_attestation(tmp_path / "out.pdf")
+    assert record["FiguresDecorative"] == "1"
+    assert "1 image(s) were marked as decorative by the reviewer" in record["Statement"]
+    assert fidelity(src, tmp_path / "out.pdf").problems == []

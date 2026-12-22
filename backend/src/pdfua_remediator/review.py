@@ -35,6 +35,8 @@ def promote(reviewed: dict, artifact: dict) -> int:
 
 # Review flag on a formula whose LaTeX and alt text the formula model wrote in a bulk pass.
 MODEL_READ = "formula-model-read"
+# `kind` of an artifact that is an image the reviewer marked as decorative.
+DECORATIVE = "decorative"
 
 
 def attestation(reviewed: dict) -> dict[str, int]:
@@ -65,6 +67,12 @@ def attestation(reviewed: dict) -> dict[str, int]:
             and any(f.get("code") == MODEL_READ for f in e.get("review") or [])
         ),
         "formulas_left_out": int(reviewed.get("formulas_left_out") or 0),
+        # Images the reviewer judged to convey nothing (skipped by screen readers).
+        "figures_decorative": sum(
+            1
+            for a in reviewed.get("artifacts") or []
+            if isinstance(a, dict) and a.get("kind") == DECORATIVE
+        ),
         # Characters with no Unicode meaning the reviewer gave a text (written into the fonts'
         # Unicode maps at export): a person's reading, recorded as such.
         "characters_given_text": sum(
