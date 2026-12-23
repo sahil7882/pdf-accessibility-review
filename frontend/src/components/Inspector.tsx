@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, IndentDecrease, IndentIncrease, Layers, ListChecks, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, IndentDecrease, IndentIncrease, Layers, ListChecks, ListTree, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AltSuggestPanel } from "./AltSuggestPanel";
 import { MarkDecorative } from "./Decorative";
@@ -853,6 +853,20 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                     Figure
                   </button>
                 </div>
+                {e.type === "H" && reviewed!.elements.filter((x) => x.type === "H").length > 1 && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      unfold("headings");
+                      const heading = document.querySelector<HTMLButtonElement>("#headings-heading button");
+                      heading?.scrollIntoView({ block: "start" });
+                      heading?.focus({ preventScroll: true });
+                    }}
+                  >
+                    <ListTree size={13} aria-hidden="true" /> Change several headings
+                  </button>
+                )}
                 {e.type !== "Figure" && (
                   <p className="hint small">
                     Figure: for math or a picture made of text that does not read well. You then describe it in alt

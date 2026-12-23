@@ -61,6 +61,9 @@ export interface ReviewState {
 
   /** Change H, P or Figure into one another. `text`: what the box covers, for a figure turned into text. */
   retag: (index: number, type: "H" | "P" | "Figure", level?: number, text?: string) => void;
+  /** Set several headings to one level, make them paragraphs, or move each one level up or down
+   * (all or none: a move past H1 or H6 changes nothing). Returns what was done, or null. */
+  levelHeadings: (indexes: number[], to: number | "P" | "up" | "down") => string | null;
   /** Figure alt text; `from` names the model whose suggestion the reviewer used. */
   setAlt: (index: number, alt: string, from?: string) => void;
   /** The formula's LaTeX as the reviewer accepted it ("" removes it). H, P and Figure only. */
@@ -274,6 +277,31 @@ export const useReview = create<ReviewState>()((set, get) => {
           if (!el.review.length) delete el.review;
         }
       });
+    },
+
+    levelHeadings: (indexes, to) => {
+      const elements = get().reviewed?.elements ?? [];
+      const levelOf = (i: number) => elements[i].level ?? 1;
+      const target = (i: number) => (to === "up" ? levelOf(i) - 1 : to === "down" ? levelOf(i) + 1 : to);
+      const changed = indexes.filter((i) => elements[i]?.type === "H" && target(i) !== elements[i].level);
+      if (!changed.length || changed.some((i) => target(i) === 0 || target(i) === 7)) return null;
+      const n = `${changed.length} heading${changed.length === 1 ? "" : "s"}`;
+      const label =
+        to === "P"
+          ? `${n} turned into ${changed.length === 1 ? "a paragraph" : "paragraphs"}`
+          : typeof to === "number"
+            ? `${n} set to H${to}`
+            : `${n} moved one level ${to}`;
+      command(label, (d) => {
+        for (const i of changed) {
+          const level = target(i);
+          if (level === "P") {
+            d.elements[i].type = "P";
+            delete d.elements[i].level;
+          } else d.elements[i].level = level as number;
+        }
+      });
+      return label;
     },
 
     setAlt: (index, alt, from) => {

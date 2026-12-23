@@ -1604,6 +1604,46 @@ test("the right-hand cards fold away, stay folded after a reload, and unfold whe
   await expect(page.getByRole("textbox", { name: "Alternative text" })).toBeVisible();
 });
 
+test("several headings change level in one step, from the outline card", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: /^#1 H1, reading order 1/ }).first().click();
+  await page.getByRole("button", { name: "Change several headings" }).click();
+  await expect(page.getByRole("button", { name: /^Headings/ })).toBeFocused();
+
+  const card = page.getByRole("region", { name: /^Headings/ });
+  const outline = card.getByRole("list", { name: "Outline" });
+  await expect(outline.getByRole("listitem")).toHaveCount(3);
+  await expect(card.getByRole("button", { name: /^H2, set the selected/ })).toBeDisabled();
+  await card.getByRole("button", { name: /^H1 after the first/ }).click();
+  await expect(card.getByRole("status")).toHaveText("2 of 3 selected");
+  await expect(outline.getByRole("checkbox").first()).not.toBeChecked();
+  await expectNoAxeViolations(page);
+
+  await card.getByRole("button", { name: /^H2, set the selected/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("2 headings set to H2")).toBeVisible();
+  await expect(outline.getByRole("checkbox", { name: /^H2/ })).toHaveCount(2);
+  await expect(outline.getByRole("checkbox", { name: /^H1/ })).toHaveCount(1);
+  await expect(card.getByRole("status")).toHaveText("2 of 3 selected"); // kept, to go on with
+
+  // One undo brings all of them back.
+  await page.getByRole("button", { name: /^Undo/ }).first().click();
+  await expect(outline.getByRole("checkbox", { name: /^H1/ })).toHaveCount(3);
+
+  // A level that can't be reached changes nothing, and says so.
+  await card.getByRole("button", { name: "One level up" }).click();
+  await expect(page.getByText("Not changed: H1 is the highest level.")).toBeVisible();
+
+  // Paragraphs leave the outline; the keyboard stays in the card.
+  await card.getByRole("button", { name: /^P, make the selected/ }).click();
+  await expect(outline.getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Headings/ })).toBeFocused();
+
+  await outline.getByRole("button", { name: /^Show #1 H1/ }).click();
+  await expect(page.getByRole("button", { name: /^#1 H1, reading order 1/ }).first()).toBeVisible();
+});
+
 test("AI settings: a local server is picked by name, its models show their licence, and requests at a time are saved", async ({ page }) => {
   await mockApi(page);
   await page.goto("/#/settings");
