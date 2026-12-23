@@ -14,7 +14,9 @@ work.
 
 ![The review workbench: reading order on the left, the page with numbered boxes in the middle, the element inspector and export checks on the right](docs/screenshots/review-workbench.png)
 
-**[Install](#install)** · [What it does](#what-it-does) · [Screenshots](#screenshots) ·
+**[Install](#install)** ·
+**[Guide: tag a PDF without Acrobat](docs/guides/tag-a-pdf-without-acrobat.md)** ·
+[What it does](#what-it-does) · [Screenshots](#screenshots) ·
 [How it works](#how-it-works) · [Documentation](#documentation)
 
 ## What it does
@@ -160,6 +162,8 @@ Principles:
 
 ## Documentation
 
+- [How to tag a PDF without Acrobat](docs/guides/tag-a-pdf-without-acrobat.md): a step-by-step guide, from
+  installing to a checked, tagged PDF
 - [Configuration, data folders and logs](docs/configuration.md)
 - [HTTP API](docs/api.md): authentication, every endpoint and a full example
 - [Architecture](docs/architecture.md): the reviewed-document format, pipeline, server and review UI

@@ -25,6 +25,7 @@ Windows, Linux, or a Mac with Apple silicon and macOS 15 or later. Allow a few G
 
 ## More
 
+- [Guide: how to tag a PDF without Acrobat](https://github.com/sahil7882/pdf-accessibility-review/blob/main/docs/guides/tag-a-pdf-without-acrobat.md)
 - [Usage](https://github.com/sahil7882/pdf-accessibility-review#command-line-and-scripting)
 - [Documentation](https://github.com/sahil7882/pdf-accessibility-review#documentation)
 - [Report a problem](https://github.com/sahil7882/pdf-accessibility-review/issues)
