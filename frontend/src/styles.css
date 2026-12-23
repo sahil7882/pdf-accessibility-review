@@ -504,7 +504,8 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
   font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; color: var(--ink-2);
   transition: transform 0.2s var(--ease), background 0.2s var(--ease);
 }
-.tag-grid button:hover { border-color: rgb(17 17 18 / 0.4); color: var(--ink); }
+.tag-grid button:disabled { opacity: 0.45; cursor: not-allowed; }
+.tag-grid button:hover:not(:disabled) { border-color: rgb(17 17 18 / 0.4); color: var(--ink); }
 .tag-grid button[aria-pressed="true"] { background: var(--ink); color: var(--cream); border-color: var(--ink); transform: scale(1.03); }
 .context-box { border-radius: 14px; border: 1px solid color-mix(in srgb, var(--t-line) 35%, transparent); background: var(--t-tint); padding: 0.7rem 0.8rem; color: var(--t-ink); }
 .context-title { display: flex; align-items: center; gap: 0.35rem; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; }
@@ -750,6 +751,13 @@ a.local-pill:hover { border-color: var(--line-strong); color: var(--ink-2); }
 .settings-field input.input-narrow { width: 6rem; max-width: 6rem; }
 .server-picks { margin-top: 0.45rem; }
 .server-picks .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.outline { list-style: none; margin: 0; padding: 0; font-size: 0.82rem; }
+.outline-row { display: flex; align-items: center; gap: 0.35rem; }
+.outline-row label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.45rem; min-height: 1.9rem; cursor: pointer; }
+.outline-row input { flex: none; width: 1rem; height: 1rem; accent-color: var(--ink); }
+.outline-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outline-note { flex: none; display: inline-flex; color: var(--warn-ink); }
+.outline-status { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
 .bookmarks-line { display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.6rem; color: var(--ink-2); }
 .bookmarks-choice { margin-bottom: 0.75rem; }
 .bookmarks-choice legend { display: flex; align-items: center; gap: 0.35rem; }

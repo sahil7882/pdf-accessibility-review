@@ -13,7 +13,7 @@ keywords = [
     "wcag", "section-508", "ada-title-ii", "screen-reader", "verapdf",
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 4 - Beta",
     "Environment :: Web Environment",
     "Intended Audience :: Education",
     "Intended Audience :: End Users/Desktop",

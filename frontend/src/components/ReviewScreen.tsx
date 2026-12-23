@@ -31,6 +31,7 @@ import { ExportPanel } from "./ExportPanel";
 import { FormulaBulkPanel } from "./FormulaBulkPanel";
 import { RefreshPanel } from "./RefreshPanel";
 import { FontsPanel, useFontReport } from "./FontsPanel";
+import { HeadingsCard } from "./HeadingsCard";
 import { Furniture, Inspector } from "./Inspector";
 import { OrderList } from "./OrderList";
 import { PageView, type Zoom } from "./PageView";
@@ -545,6 +546,12 @@ export function ReviewScreen({ docId }: { docId: string }) {
             confirming={confirmExport}
             onConfirming={setConfirmExport}
             onJump={(index) => {
+              s.select(index);
+              setPane("page");
+            }}
+          />
+          <HeadingsCard
+            onShow={(index) => {
               s.select(index);
               setPane("page");
             }}

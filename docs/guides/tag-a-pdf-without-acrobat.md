@@ -57,8 +57,11 @@ where the app has a doubt. In the syllabus there are six, and these are the kind
 Headings are how screen reader users find their way through a document. The title is the H1, its sections
 are H2, and the parts of a section are H3. Don't skip a level.
 
-Here the app proposed H1 for the title and also for every section. To fix that, select a heading and press
-the right level. In the syllabus, "Course Overview", "Grading", "Weekly Schedule" and "Policies" become H2.
+Here the app proposed H1 for the title and also for every section. To change one heading, select it and press
+the right level. To change several at once, use the **Headings** card on the right: it shows the whole
+outline. Press **H1 after the first** to select every H1 except the title, then press **H2**.
+
+In the syllabus, "Course Overview", "Grading", "Weekly Schedule" and "Policies" become H2.
 "Learning Outcomes" belongs to the overview, so it becomes H3, like the weeks in the schedule.
 
 ### Pictures and charts

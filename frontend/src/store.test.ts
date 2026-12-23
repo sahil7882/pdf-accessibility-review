@@ -60,6 +60,25 @@ describe("commands", () => {
     expect(state().dirty).toBe(true);
   });
 
+  it("several headings change level in one step, and one undo brings them back", () => {
+    const h = (level: number, text: string) => ({ type: "H" as const, level, page: 1, bbox: [0, 0, 9, 9] as [number, number, number, number], text });
+    state().load({ ...doc(), elements: [h(1, "Title"), h(1, "One"), { ...h(1, "Text"), type: "P", level: undefined }, h(2, "Part"), h(1, "Two")] });
+    expect(state().levelHeadings([1, 2, 4], 2)).toBe("2 headings set to H2"); // the paragraph is not a heading
+    expect(types()).toEqual(["H1", "H2", "P", "H2", "H2"]);
+    expect(state().levelHeadings([3], "down")).toBe("1 heading moved one level down");
+    expect(state().levelHeadings([0, 1], "up")).toBeNull(); // H1 can't go up, so neither moves
+    expect(state().levelHeadings([1], 2)).toBeNull();
+    expect(state().levelHeadings([], 3)).toBeNull();
+    expect(types()).toEqual(["H1", "H2", "P", "H3", "H2"]);
+    expect(state().undoStack).toHaveLength(2);
+    expect(state().levelHeadings([3, 4], "P")).toBe("2 headings turned into paragraphs");
+    expect(state().reviewed!.elements[3]).not.toHaveProperty("level");
+    state().undo();
+    state().undo();
+    state().undo();
+    expect(types()).toEqual(["H1", "H1", "P", "H2", "H1"]);
+  });
+
   it("retag to P drops the level", () => {
     state().retag(0, "P");
     expect(state().reviewed!.elements[0]).not.toHaveProperty("level");

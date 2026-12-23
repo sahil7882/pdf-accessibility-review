@@ -28,6 +28,7 @@ work.
   headers (and say what an empty header cell stands for), join small tables that share one header
   row, nest list items in the item before them, keep an item's second paragraph or table inside
   that item, mark images that say nothing as decorative and headers and footers as decoration.
+- See the outline your headings make, and set the level of several headings in one step.
 - Repair a PDF that is already tagged, or see how much of it its tags cover.
 - Turn formulas into LaTeX with a model that runs on your computer, or with the AI provider you
   connected: one at a time, checked against the page, or a whole book's worth at once.

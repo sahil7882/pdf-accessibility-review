@@ -573,12 +573,16 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   `GET …/bookmarks`, the original's count and pages). When the original has its own, it offers
   keeping them or replacing them with the headings (`bookmarks` in the contract, an undoable edit).
 - **Right-hand cards:** each card (proposals out of date, existing tags, unreadable formulas,
-  inspector, export, fonts, headers and footers) folds away from its heading, a button with
-  `aria-expanded`. Which of the first five are folded is kept in the browser's `localStorage`
+  inspector, export, headings, fonts, headers and footers) folds away from its heading, a button with
+  `aria-expanded`. Which are folded (except fonts and headers and footers) is kept in the browser's `localStorage`
   (`src/panels.ts`). A card unfolds when the app takes the reviewer into it: selecting an
   element opens the inspector, and asking to export with decisions open opens the export card
   and the card the "go to" link points at. Fonts opens when there are font problems, and headers
   and footers start open, as before.
+- **Headings card:** the outline, indented by level, 15 headings at a time. Select headings one by one, by level, or
+  every H1 after the first, then set them to H1–H6 or P, or move them one level up or down. That is
+  one command (`levelHeadings`): one undo, one line in `edits`. If a move would take any of them past H1
+  or H6, nothing changes. It does not mark the headings as checked. The inspector links to the card.
 - **Edits:** every change is a named command in a Zustand store (`src/store.ts`) recorded as Immer
   patches (undo/redo) and as a line in the contract's `edits` log. Edits cover retag H/P/Figure and
   heading level (a P or H made a Figure gets empty alt text to fill in; a Figure made text takes
