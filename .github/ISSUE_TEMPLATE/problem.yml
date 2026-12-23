@@ -1,0 +1,40 @@
+name: Problem
+description: Something fails, or a PDF gets the wrong tags
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Don't attach private documents.** Issues are public. A page you made yourself that shows the same problem is best.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      placeholder: "Opened a two-column newsletter, pressed Export tagged PDF."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected
+      placeholder: "The second column is read before the first. Expected left, then right."
+    validations:
+      required: true
+  - type: input
+    id: assistive
+    attributes:
+      label: Screen reader or other assistive technology, if you used one
+      placeholder: "NVDA with Adobe Acrobat Reader"
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      description: "`uv tool list` shows the version."
+      placeholder: "0.1.1, Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: If the app doesn't start or export, the output of `pdf-accessibility-review doctor`
+      description: Remove your user name from the paths first.

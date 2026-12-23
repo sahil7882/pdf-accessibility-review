@@ -1,8 +1,11 @@
-# Fast quality gate on every push and pull request: lint, unit tests, Java writer build + self-test;
-# and the review UI: typecheck, unit tests, build, and its browser tests (Playwright + axe) on the
-# production build with a mocked API.
-# The full pipeline stage (Docling models, veraPDF, sample PDFs) runs locally:
+# The checks for every pull request, and for `main` after a merge:
+#   python  lint, unit tests, Java writer build and self-test, on the systems and Pythons we support
+#   ui      typecheck, unit tests, and the browser tests (Playwright, axe) on the production build
+#   gate    passes when all of the above passed. It is the only check `main` requires.
+# The full pipeline (Docling models, veraPDF, sample PDFs) runs locally:
 #   cd backend && uv run python ../scripts/quality_gate.py
+# macOS is covered by release.yml, which installs and runs the package when its files change.
+# Actions are pinned by commit, so a moved tag can't change what runs. Dependabot updates them.
 name: CI
 
 on:
@@ -13,47 +16,52 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the checks of the push before it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  gate:
-    # The oldest Python we support and the one we develop on. `main` requires a check named exactly
-    # "gate", so the matrix must not rename it.
+  python:
+    # The oldest Python we support, and the one we develop on.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { python: "3.14", check: gate }
-          - { python: "3.12", check: gate-python-3.12 }
-    name: ${{ matrix.check }}
+          - { os: ubuntu-latest, python: "3.12" }
+          - { os: windows-latest, python: "3.14" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     env:
       UV_PYTHON: ${{ matrix.python }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: temurin
           java-version: "24"
 
-      - uses: astral-sh/setup-uv@v10.4.2  # no floating major tag: pinned release
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
 
       - name: Install Python dependencies
-        working-directory: backend
         run: uv sync --locked
 
       - name: Fetch pinned tools (checksum verified)
-        working-directory: backend
         run: uv run python -m pdf_accessibility_review setup
 
       - name: Quality gate (without the pipeline stage)
-        working-directory: backend
         run: uv run python ../scripts/quality_gate.py --skip-pipeline
 
-  frontend:
+  ui:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -62,9 +70,11 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: "22"
 
@@ -80,40 +90,27 @@ jobs:
       - name: Unit tests (Vitest, pdf.js cross-check)
         run: pnpm test
 
-      - name: Build
-        run: pnpm build
-
-  e2e:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-
-      - name: Enable pnpm (version pinned in package.json)
-        run: corepack enable
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
       - name: Install the browser (version pinned by Playwright)
         run: pnpm exec playwright install --with-deps --only-shell chromium
 
-      - name: Browser and accessibility tests (Playwright, axe)
+      - name: Build, then browser and accessibility tests (Playwright, axe)
         run: pnpm e2e
 
       - name: Keep the report of a failed run
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: playwright-report
           path: frontend/playwright-report/
           retention-days: 7
+
+  # Jobs above can be renamed, added or split without touching the rules of `main`.
+  gate:
+    if: always()
+    needs: [python, ui]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
