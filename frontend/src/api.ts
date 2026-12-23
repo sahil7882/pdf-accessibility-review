@@ -9,6 +9,7 @@ import type {
   AltSuggestion,
   BBox,
   DocumentInfo,
+  DocumentLinks,
   ElementSource,
   ExistingTags,
   FontReport,
@@ -71,6 +72,7 @@ export const api = {
   fonts: (id: string) => call<FontReport>(`documents/${id}/fonts`),
   existingTags: (id: string) => call<ExistingTags>(`documents/${id}/existing-tags`),
   bookmarks: (id: string) => call<OriginalBookmarks>(`documents/${id}/bookmarks`),
+  links: (id: string) => call<DocumentLinks>(`documents/${id}/links`),
   proposal: (id: string, source: ElementSource) => call<Proposal>(`documents/${id}/proposal/${source}`),
   /** Saves, and returns the new version's tag. With `etag`, the version the edits were made to,
    * the server refuses (412) when the review was saved somewhere else since. */

@@ -4,7 +4,7 @@ import { toContract, toSvg, viewBox, type PageSize, type SvgRect } from "../coor
 import { pageRuns, textIn } from "../pageText";
 import { missingAlt, notesFor, summary } from "../review";
 import { BOXED, describe, useReview } from "../store";
-import type { Element } from "../types";
+import type { BBox, Element } from "../types";
 
 export type Zoom = number | "fit";
 
@@ -17,6 +17,8 @@ interface Props {
   /** Draw mode: a drag on the page adds an element. */
   drawing?: boolean;
   onDrawEnd?: () => void;
+  /** Boxes to point out that are not elements, such as a link. */
+  mark?: { page: number; bboxes: BBox[] } | null;
 }
 
 /** A box being dragged: a corner of the selected element, or a new box. Viewbox points. */
@@ -42,7 +44,7 @@ function label(e: Element, index: number, notes: number): string {
 }
 
 /** One page: the pdf.js bitmap with an SVG overlay in displayed-page points (see coords.ts). */
-export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawing = false, onDrawEnd }: Props) {
+export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawing = false, onDrawEnd, mark }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [proxy, setProxy] = useState<PDFPageProxy | null>(null);
   const reviewed = useReview((s) => s.reviewed);
@@ -197,6 +199,11 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
     return () => window.removeEventListener("keydown", onKey);
   }, [drawing, onDrawEnd]);
 
+  const markRef = useRef<SVGRectElement>(null);
+  useEffect(() => {
+    if (mark?.page === drawn) markRef.current?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [mark, drawn]);
+
   const selectedEl = selected !== null ? reviewed?.elements[selected] : undefined;
   const resizable = selectedEl && selectedEl.page === drawn && BOXED.has(selectedEl.type) && !drawing;
 
@@ -285,6 +292,10 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
                 />
               ));
             })()}
+          {mark?.page === drawn &&
+            mark.bboxes.map((b, i) => (
+              <rect key={`m${i}`} ref={i ? undefined : markRef} className="box marked" {...toSvg(b, size)} aria-hidden="true" />
+            ))}
           {drag && (
             <rect className="box drag-preview" {...drag.rect} aria-hidden="true" />
           )}

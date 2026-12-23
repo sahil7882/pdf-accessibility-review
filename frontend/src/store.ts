@@ -26,6 +26,7 @@ import type {
   Artifact,
   BBox,
   BookmarksChoice,
+  DocumentLink,
   Element,
   ElementSource,
   ElementType,
@@ -112,6 +113,8 @@ export interface ReviewState {
   setTagsChoice: (choice: TagsChoice) => void;
   /** An original's own bookmarks: keep them, or build new ones from the headings. */
   setBookmarks: (choice: BookmarksChoice) => void;
+  /** What a screen reader says for a link; null goes back to what export writes by itself. */
+  setLinkText: (link: DocumentLink, text: string | null) => void;
   /** Start the review over from a proposal: the layout model's, or the original's own tags.
    * One step, so Undo brings back the elements as they were. */
   startFrom: (source: ElementSource, proposal: Proposal, choice: TagsChoice) => void;
@@ -655,6 +658,19 @@ export const useReview = create<ReviewState>()((set, get) => {
           d.bookmarks = choice;
         },
       );
+    },
+    setLinkText: (link, text) => {
+      const current = get().reviewed;
+      if (!current) return;
+      const same = (l: { page: number; index: number }) => l.page === link.page && l.index === link.index;
+      if ((current.links?.find(same)?.text ?? null) === text) return;
+      const name = `link "${(link.text || link.target).slice(0, 60)}" on page ${link.page}`;
+      command(text === null ? `${name}: description put back` : `${name}: described as "${text}"`, (d) => {
+        const rest = (d.links ?? []).filter((l) => !same(l));
+        if (text !== null) rest.push({ page: link.page, index: link.index, text });
+        if (rest.length) d.links = rest;
+        else delete d.links;
+      });
     },
     joinTable: (index) => {
       const elements = get().reviewed?.elements;

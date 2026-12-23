@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import type { AiProvider, AiSettings, Artifact, DocumentInfo, Element, ExistingTags, FontReport, Proposal, Reviewed, TableCell } from "../src/types";
+import type { AiProvider, AiSettings, Artifact, DocumentInfo, DocumentLink, DocumentLinks, Element, ExistingTags, FontReport, Proposal, Reviewed, TableCell } from "../src/types";
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
@@ -75,6 +75,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
       return route.fulfill({ json: { saved: true }, headers: { etag: `"v${++version}"` } });
     }
     if (path === `documents/${ID}/fonts`) return route.fulfill({ json: fonts });
+    if (path === `documents/${ID}/links`) return route.fulfill({ json: documentLinks });
     if (path === `documents/${ID}/bookmarks`) return route.fulfill({ json: { original: originalBookmarks, pages: 3 } });
     if (path === `documents/${ID}/existing-tags` && existingTags) return route.fulfill({ json: existingTags });
     if (path === `documents/${ID}/formulas` && method === "POST") {
@@ -235,6 +236,7 @@ let altAnswer = CHART_ANSWER;
 let existingTags: ExistingTags | null = null; // the report for an already-tagged original
 let version = 1; // of the stored review: raise it to act as another tab
 let saveFails = false;
+let documentLinks: DocumentLinks = { links: [], plain: [] };
 let originalBookmarks = 0; // how many bookmarks the original has
 let tagsProposal: Proposal | null = null;
 let refreshState: { outdated: boolean; reasons: string[]; edits: number } | null = null;
@@ -255,6 +257,7 @@ test.beforeEach(() => {
   version = 1;
   saveFails = false;
   originalBookmarks = 0;
+  documentLinks = { links: [], plain: [] };
   tagsProposal = null;
   refreshState = null;
   refreshedReview = null;
@@ -1642,6 +1645,60 @@ test("several headings change level in one step, from the outline card", async (
 
   await outline.getByRole("button", { name: /^Show #1 H1/ }).click();
   await expect(page.getByRole("button", { name: /^#1 H1, reading order 1/ }).first()).toBeVisible();
+});
+
+test("links: vague ones are flagged, described by the reviewer, shown on the page and saved", async ({ page }) => {
+  const link = (index: number, on: number, text: string, target: string, flag: DocumentLink["flag"], description = text): DocumentLink => ({
+    page: on, index, bboxes: [[72, 600, 180, 614]], text, description, kind: "web", target, flag,
+  });
+  documentLinks = {
+    links: [
+      link(0, 1, "tagging guide", "https://example.org/guide", null),
+      link(1, 1, "click here", "https://example.org/form", "generic"),
+      link(0, 2, "", "https://example.org/logo", "no-text", "https://example.org/logo"),
+      link(1, 2, "the results", "Page 3", "differs", "Section link"),
+    ],
+    plain: [{ page: 2, text: "help@example.org" }],
+  };
+  const saved = await mockApi(page);
+  await openReview(page);
+  const card = page.getByRole("region", { name: /^Links/ });
+  await expect(card.getByRole("status")).toHaveText("3 to check");
+  const list = card.getByRole("list", { name: "Links" });
+  await expect(list.getByRole("listitem")).toHaveCount(3); // the good one is left out
+  await expectNoAxeViolations(page);
+
+  const field = card.getByRole("textbox", { name: "Description of the link on page 1: click here" });
+  await field.fill("Application form");
+  await field.press("Tab");
+  await expect(card.getByRole("status")).toHaveText("2 to check");
+  await expect(card.getByText("Read instead of: click here")).toBeVisible();
+  // The row stays, and so does the keyboard's place.
+  await expect(card.getByRole("button", { name: "Show the link on page 1: click here" })).toBeFocused();
+
+  await card.getByRole("button", { name: "Use the words on the page" }).click();
+  await expect(card.getByRole("textbox", { name: /on page 2: the results/ })).toHaveValue("the results");
+  await expect(card.getByRole("status")).toHaveText("1 to check");
+  await expect.poll(() => saved.at(-1)?.links).toEqual([
+    { page: 1, index: 1, text: "Application form" },
+    { page: 2, index: 1, text: "the results" },
+  ]);
+
+  // Emptying a field puts the default back.
+  await field.fill("");
+  await field.press("Tab");
+  await expect(field).toHaveValue("click here");
+  await expect(card.getByRole("status")).toHaveText("2 to check");
+
+  await card.getByRole("button", { name: "Show the link on page 2: no words" }).click();
+  await expect(page.getByRole("heading", { name: "Page 2 of 3" })).toBeVisible();
+  await expect(page.locator(".box.marked")).toHaveCount(1);
+
+  await card.getByRole("button", { name: /^All/ }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(4);
+  await card.getByText("1 address in the text is not a link").click();
+  await expect(card.getByText("help@example.org")).toBeVisible();
+  await expectNoAxeViolations(page);
 });
 
 test("AI settings: a local server is picked by name, its models show their licence, and requests at a time are saved", async ({ page }) => {

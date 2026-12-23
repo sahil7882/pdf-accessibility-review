@@ -19,6 +19,7 @@ Endpoints (all under /api, JSON unless noted):
   GET    /documents/{id}/fonts            the font report
   GET    /documents/{id}/existing-tags    how much of an already-tagged original is tagged, by what
   GET    /documents/{id}/bookmarks        how many bookmarks the original has
+  GET    /documents/{id}/links            its links: what each says and where it leads
   GET    /documents/{id}/proposal/{src}   proposed elements: from the layout model or its own tags
   POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox, reader}): local or AI
   POST   /documents/{id}/formulas         read many formulas in the background (local or AI)
@@ -73,6 +74,7 @@ from pdf_accessibility_review.ai.settings import AiSettings, NoKeychain, Setting
 from pdf_accessibility_review.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
 from pdf_accessibility_review.formulas import Recognizer, TexTeller, crop, suggest
 from pdf_accessibility_review.header_texts import MAX_HEADER_TEXT
+from pdf_accessibility_review.links import links_problem, read_links
 from pdf_accessibility_review.list_blocks import in_item_problem
 from pdf_accessibility_review.lists import level_problem
 from pdf_accessibility_review.outlines import BOOKMARK_CHOICES, count_outline
@@ -450,6 +452,18 @@ def create_app(
         ready(doc_id)
         with pikepdf.open(store.original(doc_id)) as pdf:
             return {"original": count_outline(pdf), "pages": len(pdf.pages)}
+
+    @app.get("/api/documents/{doc_id}/links", summary="Links of the original")
+    def original_links(doc_id: str = DocId) -> dict:
+        """The uploaded PDF's `links`, in page order: the words each covers (`text`), the
+        `description` export gives it, where it leads (`kind`, `target`), its boxes, and a `flag`
+        when the description deserves a look: `no-text`, `generic` ("click here"), `address` (a
+        raw web address) or `differs` (the original's description is not the words on the page).
+        Change a description in the reviewed document's `links`, by `page` and `index`.
+        `plain` lists the web and email addresses in the text that are not links."""
+        ready(doc_id)
+        found = read_links(store.original(doc_id))
+        return {"links": [x.as_json() for x in found.links], "plain": found.plain}
 
     @app.get(
         "/api/documents/{doc_id}/proposal/{source}",
@@ -833,6 +847,8 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
         problems.append(
             f"'bookmarks' must be one of {', '.join(BOOKMARK_CHOICES)}, or null"
         )
+    if body.get("links") is not None and (why := links_problem(body["links"], pages)):
+        problems.append(why)
     if body.get("formulas_choice") not in (None, *FORMULA_CHOICES):
         problems.append(
             f"'formulas_choice' must be one of {', '.join(FORMULA_CHOICES)}, or null"
@@ -966,6 +982,8 @@ def run_export(store: Store, doc_id: str) -> None:
                 "lists_nested_skipped": result.finalize.lists_nested_skipped,
                 "headers_linked": result.finalize.headers_linked,
                 "bookmarks": result.finalize.bookmarks,
+                "links": result.finalize.links,
+                "links_skipped": result.finalize.links_skipped,
                 "report": result.summary(),
             },
         )

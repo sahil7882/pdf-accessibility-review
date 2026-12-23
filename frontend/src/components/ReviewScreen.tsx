@@ -24,7 +24,7 @@ import { commitField, fetchReview, leaveReview, loadServerVersion, openReview, R
 import { notesFor, openDecisions } from "../review";
 import { useReview } from "../store";
 import { toast } from "../toasts";
-import type { DocumentInfo } from "../types";
+import type { BBox, DocumentInfo } from "../types";
 import { DecorativeCard } from "./Decorative";
 import { ExistingTagsPanel } from "./ExistingTagsPanel";
 import { ExportPanel } from "./ExportPanel";
@@ -33,6 +33,7 @@ import { RefreshPanel } from "./RefreshPanel";
 import { FontsPanel, useFontReport } from "./FontsPanel";
 import { HeadingsCard } from "./HeadingsCard";
 import { Furniture, Inspector } from "./Inspector";
+import { LinksCard } from "./LinksCard";
 import { OrderList } from "./OrderList";
 import { PageView, type Zoom } from "./PageView";
 import { rememberDoc, TopNav } from "./Shell";
@@ -94,6 +95,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState<Zoom>("fit");
   const [overlays, setOverlays] = useState(true);
+  const [mark, setMark] = useState<{ page: number; bboxes: BBox[] } | null>(null); // the link shown
   const [drawing, setDrawing] = useState(false);
   const endDraw = useCallback(() => setDrawing(false), []);
   const [pane, setPane] = useState<Pane>("page");
@@ -126,7 +128,10 @@ export function ReviewScreen({ docId }: { docId: string }) {
   // Follow the selection to its page.
   const selectedPage = s.selected === null ? null : s.reviewed?.elements[s.selected]?.page;
   useEffect(() => {
-    if (selectedPage) setPage(selectedPage);
+    if (selectedPage) {
+      setPage(selectedPage);
+      setMark(null);
+    }
   }, [selectedPage]);
 
   const saving = useSaving();
@@ -511,6 +516,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
               showOverlays={overlays}
               drawing={drawing}
               onDrawEnd={endDraw}
+              mark={mark}
             />
           </div>
           <div className="dock" role="group" aria-label="Step through elements">
@@ -553,6 +559,16 @@ export function ReviewScreen({ docId }: { docId: string }) {
           <HeadingsCard
             onShow={(index) => {
               s.select(index);
+              setPane("page");
+            }}
+          />
+          <LinksCard
+            docId={docId}
+            onShow={(link) => {
+              s.select(null);
+              setMark({ page: link.page, bboxes: link.bboxes });
+              setOverlays(true);
+              setPage(link.page);
               setPane("page");
             }}
           />

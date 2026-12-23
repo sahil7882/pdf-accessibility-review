@@ -186,6 +186,8 @@ def test_upload_is_processed_into_a_reviewable_document(setup):
     assert "tags_choice" not in reviewed  # nothing to decide for an untagged original
     tags = client.get(f"/api/documents/{doc['id']}/existing-tags").json()
     assert tags["tagged"] is False and tags["ua1_failed"] is None
+    links = client.get(f"/api/documents/{doc['id']}/links").json()
+    assert links == {"links": [], "plain": []}
     marks = client.get(f"/api/documents/{doc['id']}/bookmarks").json()
     assert marks == {"original": 0, "pages": 1}
     assert Path(reviewed["source"]) == store.original(doc["id"]).resolve()
@@ -509,6 +511,11 @@ def test_validate_reviewed_shape():
         "'formulas_choice' must be one of manual, model, leave_out, or null"
     ]
     assert validate_reviewed(dict(ok, bookmarks="headings"), 1) == []
+    good = [{"page": 1, "index": 0, "text": "The form"}]
+    assert validate_reviewed(dict(ok, links=good), 1) == []
+    assert validate_reviewed(dict(ok, links=[{"page": 2}]), 1) == [
+        "link #0: page 2 is not in 1..1"
+    ]
     assert validate_reviewed(dict(ok, bookmarks="none"), 1) == [
         "'bookmarks' must be one of keep, headings, or null"
     ]
@@ -657,7 +664,7 @@ def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
             line = f"`{method.upper()} {path.replace('{doc_id}', '{id}')}`"
             assert line in guide, f"docs/api.md does not describe {line}"
             documented += 1
-    assert documented == 27
+    assert documented == 28
     assert "`GET /api/openapi.json`" in guide
 
 

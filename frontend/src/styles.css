@@ -431,6 +431,7 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .handle { fill: #fff; stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; touch-action: none; }
 .handle-nw, .handle-se { cursor: nwse-resize; }
 .handle-ne, .handle-sw { cursor: nesw-resize; }
+.box.marked { fill: rgb(217 119 6 / 0.18); stroke: var(--warn-line); stroke-width: 2.5; pointer-events: none; }
 .box.drag-preview { fill: rgb(17 17 18 / 0.06); stroke: var(--ink); stroke-dasharray: 5 3; pointer-events: none; }
 .draw-hint {
   flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
@@ -758,6 +759,14 @@ a.local-pill:hover { border-color: var(--line-strong); color: var(--ink-2); }
 .outline-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .outline-note { flex: none; display: inline-flex; color: var(--warn-ink); }
 .outline-status { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
+.link-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.8rem; }
+.link-field { display: flex; align-items: center; gap: 0.35rem; }
+.link-field input { flex: 1; min-width: 0; font-size: 0.82rem; }
+.link-row p { margin: 0.2rem 0 0; }
+.link-target { overflow-wrap: anywhere; }
+.link-why { display: flex; gap: 0.35rem; color: var(--warn-ink); }
+.link-why svg { flex: none; margin-top: 0.15rem; }
+.plain-links { margin: 0.4rem 0 0; padding-left: 1.1rem; overflow-wrap: anywhere; }
 .bookmarks-line { display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.6rem; color: var(--ink-2); }
 .bookmarks-choice { margin-bottom: 0.75rem; }
 .bookmarks-choice legend { display: flex; align-items: center; gap: 0.35rem; }

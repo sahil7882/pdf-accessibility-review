@@ -241,6 +241,10 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
               all of its header cells, so a screen reader can name them.
             </p>
           )}
+          {!!r.links?.length && <p className="small">Links: {r.links.join("; ")}.</p>}
+          {!!r.links_skipped?.length && (
+            <p className="small">Link descriptions not written: {r.links_skipped.join("; ")}.</p>
+          )}
           {!!r.bookmarks?.length && <p className="small">Bookmarks: {r.bookmarks.join("; ")}.</p>}
           {Boolean(r.actualtext_restored) && (
             <p className="small">
