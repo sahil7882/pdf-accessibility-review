@@ -101,6 +101,9 @@ export interface Reviewed {
   /** An original's own bookmarks: kept (null/absent, "keep") or replaced by ones built from the
    * headings ("headings"). Without any, bookmarks are always built from the headings. */
   bookmarks?: BookmarksChoice | null;
+  /** The reviewer's descriptions of links, by page and position in the page's annotations. The
+   * others are described by their own words at export. */
+  links?: LinkText[];
   /** For formulas whose characters don't read as text, decided for all at once. */
   formulas_choice?: FormulasChoice | null;
   /** How many such formulas the reviewer left out as decoration. */
@@ -116,6 +119,32 @@ export interface Reviewed {
 
 export type TagsChoice = "retag" | "repair" | "keep";
 export type BookmarksChoice = "keep" | "headings";
+
+export interface LinkText {
+  page: number;
+  index: number;
+  text: string;
+}
+
+/** A link of the original: the words it covers, how export describes it, and where it leads. */
+export interface DocumentLink {
+  page: number;
+  index: number;
+  /** Displayed page space; a link that wraps has one box per line. */
+  bboxes: BBox[];
+  text: string;
+  description: string;
+  kind: "web" | "email" | "page" | "other";
+  target: string;
+  /** Why the description deserves a look. */
+  flag: "no-text" | "generic" | "address" | "differs" | null;
+}
+
+export interface DocumentLinks {
+  links: DocumentLink[];
+  /** Web and email addresses in the text that are not links. */
+  plain: { page: number; text: string }[];
+}
 
 /** The original's bookmarks (outline items at every level) and its page count. */
 export interface OriginalBookmarks {
@@ -274,6 +303,9 @@ export interface ExportResult {
   headers_linked?: string[];
   /** What was done with the bookmarks: built from the headings or the original's kept. */
   bookmarks?: string[];
+  /** How the links are described, and descriptions that could not be written. */
+  links?: string[];
+  links_skipped?: string[];
   /** Paragraphs and tables put into the list item before them, and those left where they were. */
   blocks_in_items?: string[];
   blocks_in_items_skipped?: string[];

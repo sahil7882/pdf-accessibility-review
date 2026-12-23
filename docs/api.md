@@ -94,6 +94,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `GET /api/documents/{id}/fonts` | Font problems in the original that tagging can't fix | font report |
 | `GET /api/documents/{id}/existing-tags` | Whether the original was already tagged: share of text in tags, element counts, the programs that made it, the PDF/UA-1 rules it fails | existing-tags report |
 | `GET /api/documents/{id}/bookmarks` | How many bookmarks (outline items, at every level) the original has, and its page count | `{"original", "pages"}` |
+| `GET /api/documents/{id}/links` | The original's links: what each says and where it leads, and the addresses in the text that are not links | `{"links", "plain"}` (see below) |
 | `GET /api/documents/{id}/proposal/{source}` | The elements and artifacts to review, `source` = `detected` (the layout model) or `tags` (an already-tagged original's own tags), with `notes` on what could not be carried over | `{elements, artifacts, notes}`; 404 when there is none |
 | `POST /api/documents/{id}/formula` | Suggest LaTeX for a box: `{"page": 1, "bbox": [x0, y0, x1, y1], "reader": "local"}`; `reader` `"ai"` asks the AI provider that is on | `{"latex", "model", "image"}`; `409` with `"ai"` when no provider is on, `502` when it can't be used |
 | `POST /api/documents/{id}/alt-text` | Suggest alt text for a figure with the AI provider that is on: `{"page": 1, "bbox": [x0, y0, x1, y1], "context": "Figure 2. …"}` (`context`, optional, at most 2000 characters, is the text next to the figure, usually its caption) | `{"alt", "details", "decorative", "model", "image"}`; `409` when no provider is on, `422` when the model could not describe it, `502` when the provider can't be used |
@@ -154,6 +155,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `headers_linked` | Complex tables whose cells were linked to all of their header cells (Headers and IDs), one line each |
 | `blocks_in_items`, `blocks_in_items_skipped` | Paragraphs and tables put into the list item before them (one line each), and those left after the list with the reason |
 | `lists_nested`, `lists_nested_skipped` | Lists given nested lists from their items' levels (one line each), and lists left flat with the reason |
+| `links`, `links_skipped` | How the links are described (one line per kind, with counts), and one line for each description that could not be written |
 | `actualtext_restored`, `actualtext_skipped` | Replacement texts (ActualText) of the original put back after re-tagging, and one line per page where some could not be |
 | `report` | The whole result as readable lines |
 | `error` | Why the export failed (`export_status: export_failed`) |
@@ -214,6 +216,26 @@ reader may skip or misplace). A file can have many elements and still `0` percen
 tags don't reach the page content the way readers look for it (some design tools put the marked
 content inside form XObjects without saying so). The `tags` proposal follows the tags' own
 references, so `repair` can still recover what they meant.
+
+### Links
+
+`GET …/links` lists the links of the original: the words each one covers (`text`), the `description`
+export gives it, where it leads (`kind`, `target`), its boxes, and a `flag` when the description
+deserves a look:
+
+| `flag` | Why |
+|---|---|
+| `no-text` | No readable words, such as a linked logo: the address is all there is to say |
+| `generic` | "click here", "read more" and the like |
+| `address` | A raw web address |
+| `differs` | The original's own description is not the words on the page |
+
+Export describes a link by the original's own description, or by its visible words when there is
+none, or it only repeats the address or is a program's ID. To say something else, add it to the reviewed document's `links`:
+`[{"page": 1, "index": 3, "text": "Application form"}]`, with the `page` and `index` from the list
+and 1 to 500 characters. It is then read instead of the words on the page. `plain` lists web and email
+addresses in the text that are not links; export doesn't turn them into links, because that would change
+the page. With `"tags_choice": "keep"` links go out as they are.
 
 ### Bookmarks
 

@@ -41,6 +41,8 @@ work.
   operating system's keychain. It is off until you turn it on, and the app shows when page crops
   can leave your computer.
   For a model you run yourself, see [Running a model on your own computer](docs/local-models.md).
+- Check the document's links: find "click here" and bare web addresses, and say where each link leads.
+  Links are read by their own words, not by their address.
 - Get bookmarks built from the reviewed headings, nested by level, or keep the ones the PDF
   already has.
 - Export a tagged PDF and see the veraPDF PDF/UA-1 machine checks, with proof that the page

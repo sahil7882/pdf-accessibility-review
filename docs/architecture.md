@@ -75,6 +75,7 @@ own.
   "tags_choice": "retag | repair | keep | null (only for an original that is already tagged)",
   "elements_from": "detected | tags",
   "bookmarks": "keep | headings | null",
+  "links": [{"page": 1, "index": 3, "text": "the reviewer's description"}],
   "formulas_choice": "manual | model | leave_out | null",
   "formulas_left_out": 0,
   "characters": [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}],
@@ -130,6 +131,14 @@ Rules:
   `PageMode /UseOutlines` unless the original chose another view. An original's own bookmarks
   (the writer keeps them) stay unless `bookmarks` is `headings`; `null`/absent behaves as `keep`.
   Headings without text are left out and reported. With `tags_choice: "keep"` nothing changes.
+- **Links:** the engine writes a link's address (or "Annotation" for a link inside the document) as the
+  annotation's `/Contents` and as `/Alt` on its `Link` tag, where it replaces the visible words.
+  Finalize (`links.py`) reads the original's links and rewrites both: `/Contents` gets the reviewer's
+  text from `links`, else the original's description unless it only repeats the address or is a program's ID, else the
+  words whose centres lie in the link's box. `/Alt` stays only when something other than the
+  visible words should be read, or there are none. `index` is the annotation's place in the page's
+  `/Annots` (the first, for a link that wraps over lines); a link whose box is not the same in the tagged
+  file is reported and left. With `tags_choice: "keep"` nothing changes.
 - **Table cells:** `header` "column" or "row" → `TH`; null → `TD`. An empty header cell is read as a
   blank header with every cell it heads, so the review asks the reviewer to make it a data cell
   (`header: null`) or give it `header_text`, the header it stands for. `header_texts.py` writes that
@@ -573,7 +582,7 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   `GET …/bookmarks`, the original's count and pages). When the original has its own, it offers
   keeping them or replacing them with the headings (`bookmarks` in the contract, an undoable edit).
 - **Right-hand cards:** each card (proposals out of date, existing tags, unreadable formulas,
-  inspector, export, headings, fonts, headers and footers) folds away from its heading, a button with
+  inspector, export, headings, links, fonts, headers and footers) folds away from its heading, a button with
   `aria-expanded`. Which are folded (except fonts and headers and footers) is kept in the browser's `localStorage`
   (`src/panels.ts`). A card unfolds when the app takes the reviewer into it: selecting an
   element opens the inspector, and asking to export with decisions open opens the export card
@@ -583,6 +592,9 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   every H1 after the first, then set them to H1–H6 or P, or move them one level up or down. That is
   one command (`levelHeadings`): one undo, one line in `edits`. If a move would take any of them past H1
   or H6, nothing changes. It does not mark the headings as checked. The inspector links to the card.
+- **Links card:** from `GET …/links`, the links whose description needs a look (or all of them), each with a
+  text field, its target, and a button that outlines it on the page. Not an open decision: it never
+  holds up an export.
 - **Edits:** every change is a named command in a Zustand store (`src/store.ts`) recorded as Immer
   patches (undo/redo) and as a line in the contract's `edits` log. Edits cover retag H/P/Figure and
   heading level (a P or H made a Figure gets empty alt text to fill in; a Figure made text takes

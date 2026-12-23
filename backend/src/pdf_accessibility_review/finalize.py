@@ -14,6 +14,8 @@ that Accessure's free tier leaves out.
 - /ViewerPreferences /DisplayDocTitle true
 - document title in Info and XMP dc:title
 - XMP pdfuaid:part = 1 (the PDF/UA identification)
+- links are described by their visible words, or the reviewer's description, instead of their
+  address; see `links`
 - /Tabs /S on pages with annotations (7.18.3-1)
 - remove /CIDSet from font descriptors (7.21.4.2-2; optional in PDF/UA, often incomplete)
 - put back the original's replacement texts (ActualText) that re-tagging dropped; see
@@ -40,6 +42,7 @@ import pikepdf
 from pdf_accessibility_review.actualtext import restore_actual_text
 from pdf_accessibility_review.continuations import merge_continuations, pair_parts
 from pdf_accessibility_review.header_texts import apply_header_texts
+from pdf_accessibility_review.links import read_links, write_links
 from pdf_accessibility_review.list_blocks import attach_blocks, find_targets
 from pdf_accessibility_review.lists import nest_lists
 from pdf_accessibility_review.outlines import write_outlines
@@ -158,6 +161,9 @@ class FinalizeResult:
     headers_linked: list[str] = field(default_factory=list)
     # Bookmarks (the outline): built from the headings, or the original's kept; report lines.
     bookmarks: list[str] = field(default_factory=list)
+    # How the links are described (report lines), and descriptions that could not be written.
+    links: list[str] = field(default_factory=list)
+    links_skipped: list[str] = field(default_factory=list)
 
 
 def finalize(
@@ -172,13 +178,15 @@ def finalize(
     characters: list[dict] | None = None,
     elements: list[dict] | None = None,
     bookmarks: str | None = None,
+    links: list[dict] | None = None,
 ) -> FinalizeResult:
     """Write `dst` from the tagged `src`. `continuation_map` defaults to the writer's
     `src.map.json` when that file exists. `original` is the untouched file the writer tagged
     (its ActualText spans are put back); `characters` the reviewer's texts for characters with
     no Unicode meaning; `elements` the reviewed elements (for the header texts of empty header
     cells, and the bookmarks built from the headings); `bookmarks` "headings" replaces an
-    original's bookmarks with those, "keep" (or None) keeps them. Raises MergeError (writing nothing) if the merge can't be done safely."""
+    original's bookmarks with those, "keep" (or None) keeps them; `links` the reviewer's
+    descriptions of links (written, with defaults for the others, when `original` is given). Raises MergeError (writing nothing) if the merge can't be done safely."""
     result = FinalizeResult()
     map_path = Path(f"{src}.map.json")
     if continuation_map is None and map_path.exists():
@@ -224,6 +232,8 @@ def finalize(
             restored = restore_actual_text(original, pdf)
             result.actualtext_restored = restored.restored
             result.actualtext_skipped = restored.skipped
+            described = write_links(pdf, read_links(original), links)
+            result.links, result.links_skipped = described.lines, described.skipped
         mapped = add_unicode(pdf, characters)
         result.characters_mapped, result.characters_skipped = (
             mapped.mapped,

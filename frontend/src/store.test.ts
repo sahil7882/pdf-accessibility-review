@@ -311,6 +311,23 @@ describe("commands", () => {
     expect(state().reviewed!.tags_choice).toBe("keep");
   });
 
+  it("a link's description is kept, changed, put back, and undone", () => {
+    state().load(doc());
+    const link = { page: 1, index: 2, bboxes: [], text: "click here", description: "click here", kind: "web", target: "https://example.org/form", flag: "generic" } as const;
+    const at = { ...link, bboxes: [] };
+    state().setLinkText(at, null); // nothing to put back
+    expect(state().undoStack).toHaveLength(0);
+    state().setLinkText(at, "Application form");
+    state().setLinkText(at, "Application form");
+    expect(state().reviewed!.links).toEqual([{ page: 1, index: 2, text: "Application form" }]);
+    expect(state().reviewed!.edits.at(-1)).toBe('link "click here" on page 1: described as "Application form"');
+    expect(state().undoStack).toHaveLength(1);
+    state().setLinkText(at, null);
+    expect(state().reviewed).not.toHaveProperty("links");
+    state().undo();
+    expect(state().reviewed!.links).toHaveLength(1);
+  });
+
   it("the choice for an original's bookmarks is logged and undoable", () => {
     state().load(doc());
     state().setBookmarks("keep"); // the default: nothing to log

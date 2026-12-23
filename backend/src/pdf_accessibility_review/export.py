@@ -96,6 +96,8 @@ class ExportResult:
         lines += [f"tables: {x}" for x in fin.headers_linked]
         lines += [f"lists: {x}" for x in fin.lists_nested_skipped]
         lines += [f"bookmarks: {x}" for x in fin.bookmarks]
+        lines += [f"links: {x}" for x in fin.links]
+        lines += [f"links: not written: {x}" for x in fin.links_skipped]
         if self.finalize.attestation_written:
             lines.append("review: attestation written to the PDF's XMP metadata")
         if self.finalize.xmp_schemas_described:
@@ -161,6 +163,7 @@ def export(
             characters=doc.get("characters"),
             elements=None if tagged == Path(doc["source"]) else doc.get("elements"),
             bookmarks=doc.get("bookmarks"),
+            links=doc.get("links"),
         )
         if check and fin.characters_mapped:
             # The reviewer's texts change the extracted text on purpose: compare the text with
