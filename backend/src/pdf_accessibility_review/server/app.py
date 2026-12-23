@@ -20,6 +20,8 @@ Endpoints (all under /api, JSON unless noted):
   GET    /documents/{id}/existing-tags    how much of an already-tagged original is tagged, by what
   GET    /documents/{id}/bookmarks        how many bookmarks the original has
   GET    /documents/{id}/links            its links: what each says and where it leads
+  GET    /documents/{id}/checks           checks by a person; PUT to record them
+  GET    /documents/{id}/report.html      the accessibility report of the last export
   GET    /documents/{id}/proposal/{src}   proposed elements: from the layout model or its own tags
   POST   /documents/{id}/formula          suggest LaTeX for a box ({page, bbox, reader}): local or AI
   POST   /documents/{id}/formulas         read many formulas in the background (local or AI)
@@ -49,11 +51,13 @@ import io
 import json
 import secrets
 import shutil
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 import pikepdf
 from fastapi import FastAPI, HTTPException, Request, UploadFile
@@ -72,6 +76,7 @@ from pdf_accessibility_review import logs
 from pdf_accessibility_review.ai.providers import PROVIDERS, ProviderError, list_models
 from pdf_accessibility_review.ai.settings import AiSettings, NoKeychain, SettingsError
 from pdf_accessibility_review.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
+from pdf_accessibility_review.finalize import tool_name
 from pdf_accessibility_review.formulas import Recognizer, TexTeller, crop, suggest
 from pdf_accessibility_review.header_texts import MAX_HEADER_TEXT
 from pdf_accessibility_review.links import links_problem, read_links
@@ -79,6 +84,14 @@ from pdf_accessibility_review.list_blocks import in_item_problem
 from pdf_accessibility_review.lists import level_problem
 from pdf_accessibility_review.outlines import BOOKMARK_CHOICES, count_outline
 from pdf_accessibility_review.proposals import FORMULA_CHOICES, LANG_SOURCES, valid_lang
+from pdf_accessibility_review.report import (
+    CHECK_KEYS,
+    MAX_REVIEWER,
+    ReportData,
+    build_report,
+    check_problem,
+    checks_view,
+)
 from pdf_accessibility_review.server import refresh as proposals_refresh
 from pdf_accessibility_review.server.formula_reads import (
     Busy,
@@ -92,6 +105,7 @@ from pdf_accessibility_review.server.store import (
     Store,
 )
 from pdf_accessibility_review.server.worker import Worker
+from pdf_accessibility_review.tools import sha256
 from pdf_accessibility_review.unicode_map import text_problem
 
 log = logs.get("server")
@@ -800,6 +814,97 @@ def create_app(
             path,
             media_type="application/pdf",
             filename=f"{Path(doc.name).stem}-tagged.pdf",
+        )
+
+    checks_lock = threading.Lock()
+
+    def current_checks(doc_id: str) -> dict:
+        return checks_view(
+            store.read_json(doc_id, "checks.json"),
+            store.version(doc_id, "reviewed.json"),
+        )
+
+    @app.get("/api/documents/{doc_id}/checks", summary="Checks by a person")
+    def get_checks(doc_id: str = DocId) -> dict:
+        """What software can't judge: `checks`, each with `key`, `title`, `about`, `result` (`ok`,
+        `problem`, `na`, or null while nobody checked), `note`, `at` (Unix time) and `outdated`
+        (recorded before the review last changed), and the `reviewer`'s name. They go into the
+        report. They are kept apart from the review: recording one doesn't clear the export."""
+        ready(doc_id)
+        return current_checks(doc_id)
+
+    @app.put("/api/documents/{doc_id}/checks", summary="Name the reviewer")
+    async def put_reviewer(request: Request, doc_id: str = DocId) -> dict:
+        """`{"reviewer": "..."}`, at most 200 characters; empty for no name."""
+        ready(doc_id)
+        body = await json_body(request)
+        name = body.get("reviewer") if isinstance(body, dict) else None
+        if not isinstance(name, str) or len(name) > MAX_REVIEWER:
+            raise HTTPException(
+                422, f"reviewer must be text of at most {MAX_REVIEWER} characters"
+            )
+        with checks_lock:
+            stored = store.read_json(doc_id, "checks.json") or {}
+            stored["reviewer"] = " ".join(name.split())
+            store.write_json(doc_id, "checks.json", stored)
+        return current_checks(doc_id)
+
+    @app.put("/api/documents/{doc_id}/checks/{key}", summary="Record a check")
+    async def put_check(request: Request, key: str, doc_id: str = DocId) -> dict:
+        """`{"result": "ok" | "problem" | "na" | null, "note": "..."}`, dated now and tied to the
+        review as it is saved now. null takes the check back."""
+        ready(doc_id)
+        if key not in CHECK_KEYS:
+            raise HTTPException(404, "no such check")
+        body = await json_body(request)
+        if why := check_problem(body):
+            raise HTTPException(422, why)
+        with checks_lock:
+            stored = store.read_json(doc_id, "checks.json") or {}
+            done = stored.setdefault("checks", {})
+            if body.get("result") is None:
+                done.pop(key, None)
+            else:
+                done[key] = {
+                    "result": body["result"],
+                    "note": body.get("note", "").strip(),
+                    "at": time.time(),
+                    "version": store.version(doc_id, "reviewed.json"),
+                }
+            store.write_json(doc_id, "checks.json", stored)
+        return current_checks(doc_id)
+
+    @app.get(
+        "/api/documents/{doc_id}/report.html",
+        summary="The accessibility report",
+        response_class=HTMLResponse,
+    )
+    def report(doc_id: str = DocId) -> HTMLResponse:
+        """One HTML file about the last export: what was done, the machine checks, the checks by a
+        person and what is still open. A record, not a statement of conformance. 409 before the
+        first export."""
+        doc = doc_or_404(doc_id)
+        path = store.folder(doc_id) / "export" / "final.pdf"
+        if doc.export_status != "exported" or not path.exists():
+            raise HTTPException(409, "no export yet")
+        fonts_found = store.read_json(doc_id, "fonts.json") or {}
+        page = build_report(
+            ReportData(
+                name=doc.name,
+                pages=doc.pages or 0,
+                exported_at=path.stat().st_mtime,
+                sha256=sha256(path),
+                tool=tool_name(),
+                reviewed=store.read_json(doc_id, "reviewed.json"),
+                result=doc.export_result or {},
+                checks=current_checks(doc_id),
+                font_rules=tuple(fonts_found.get("expected_rules") or ()),
+            )
+        )
+        name = quote(f"{Path(doc.name).stem}-accessibility-report.html")
+        return HTMLResponse(
+            page,
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"},
         )
 
     if static_dir is not None and (static_dir / "index.html").exists():

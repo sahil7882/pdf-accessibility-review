@@ -582,7 +582,7 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   `GET …/bookmarks`, the original's count and pages). When the original has its own, it offers
   keeping them or replacing them with the headings (`bookmarks` in the contract, an undoable edit).
 - **Right-hand cards:** each card (proposals out of date, existing tags, unreadable formulas,
-  inspector, export, headings, links, fonts, headers and footers) folds away from its heading, a button with
+  inspector, export, report, headings, links, fonts, headers and footers) folds away from its heading, a button with
   `aria-expanded`. Which are folded (except fonts and headers and footers) is kept in the browser's `localStorage`
   (`src/panels.ts`). A card unfolds when the app takes the reviewer into it: selecting an
   element opens the inspector, and asking to export with decisions open opens the export card
@@ -592,6 +592,10 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   every H1 after the first, then set them to H1–H6 or P, or move them one level up or down. That is
   one command (`levelHeadings`): one undo, one line in `edits`. If a move would take any of them past H1
   or H6, nothing changes. It does not mark the headings as checked. The inspector links to the card.
+- **Report card:** the checks software can't make (`report.py`, `CHECKS`), each with a result and a note, and
+  the report's download. They are stored in `checks.json`, not in the contract: saving a review clears the
+  export, and these checks are often made on the exported file. Each remembers the version (`ETag`) of the
+  review it was made on, so a check older than the last change says so, in the card and in the report.
 - **Links card:** from `GET …/links`, the links whose description needs a look (or all of them), each with a
   text field, its target, and a button that outlines it on the page. Not an open decision: it never
   holds up an export.

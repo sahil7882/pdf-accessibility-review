@@ -5,6 +5,7 @@ veraPDF; the export test runs only where the Java writer and veraPDF are install
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -600,6 +601,46 @@ def test_delete_removes_every_file(setup):
     )
 
 
+# --- checks by a person ---------------------------------------------------------------------
+
+
+def test_checks_by_a_person_are_kept_and_tied_to_the_review(setup):
+    client, _, _, tmp_path = setup
+    doc = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )
+    at = f"/api/documents/{doc['id']}"
+    start = client.get(f"{at}/checks").json()
+    assert start["reviewer"] == "" and len(start["checks"]) == 8
+    assert all(c["result"] is None and not c["outdated"] for c in start["checks"])
+    assert client.get(f"{at}/report.html").status_code == 409  # nothing exported
+
+    client.put(f"{at}/checks", json={"reviewer": " Ada  Reviewer "})
+    client.put(f"{at}/checks/color", json={"result": "na"})
+    saved = client.put(
+        f"{at}/checks/contrast", json={"result": "problem", "note": " Grey "}
+    ).json()
+    by_key = {c["key"]: c for c in saved["checks"]}
+    assert saved["reviewer"] == "Ada Reviewer"
+    assert by_key["contrast"]["note"] == "Grey" and by_key["contrast"]["at"] > 0
+    assert by_key["color"]["result"] == "na"
+
+    # The review changes: the check was made on an earlier version, until it is made again.
+    reviewed = client.get(f"{at}/reviewed").json()
+    client.put(f"{at}/reviewed", json=dict(reviewed, title="Another title"))
+    checks = client.get(f"{at}/checks").json()["checks"]
+    assert [c["key"] for c in checks if c["outdated"]] == ["contrast", "color"]
+    again = client.put(f"{at}/checks/color", json={"result": "na"}).json()
+    assert [c["key"] for c in again["checks"] if c["outdated"]] == ["contrast"]
+    taken = client.put(f"{at}/checks/contrast", json={"result": None}).json()
+    assert not any(c["outdated"] for c in taken["checks"])
+
+    assert client.put(f"{at}/checks/nope", json={"result": "ok"}).status_code == 404
+    for bad in ({"result": "fine"}, {"result": "ok", "note": "x" * 2001}, []):
+        assert client.put(f"{at}/checks/color", json=bad).status_code == 422
+    assert client.put(f"{at}/checks", json={"reviewer": "x" * 201}).status_code == 422
+
+
 # --- export ---------------------------------------------------------------------------------
 
 
@@ -644,6 +685,15 @@ def test_export_end_to_end(setup):
     assert pdf.content.startswith(b"%PDF-")
     assert "report-tagged.pdf" in pdf.headers["content-disposition"]
 
+    # A check recorded on the exported file is in the report, and the export stays.
+    at = f"/api/documents/{doc['id']}"
+    done = {"result": "problem", "note": "Grey on white"}
+    assert client.put(f"{at}/checks/contrast", json=done).status_code == 200
+    page = client.get(f"{at}/report.html")
+    assert page.status_code == 200 and "Grey on white" in page.text
+    assert hashlib.sha256(pdf.content).hexdigest() in page.text
+    assert "accessibility-report.html" in page.headers["content-disposition"]
+
 
 # --- API description ------------------------------------------------------------------------
 
@@ -664,7 +714,7 @@ def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
             line = f"`{method.upper()} {path.replace('{doc_id}', '{id}')}`"
             assert line in guide, f"docs/api.md does not describe {line}"
             documented += 1
-    assert documented == 28
+    assert documented == 32
     assert "`GET /api/openapi.json`" in guide
 
 

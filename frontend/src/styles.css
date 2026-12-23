@@ -767,6 +767,13 @@ a.local-pill:hover { border-color: var(--line-strong); color: var(--ink-2); }
 .link-why { display: flex; gap: 0.35rem; color: var(--warn-ink); }
 .link-why svg { flex: none; margin-top: 0.15rem; }
 .plain-links { margin: 0.4rem 0 0; padding-left: 1.1rem; overflow-wrap: anywhere; }
+.check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.person-check p { margin: 0.15rem 0 0; }
+.check-line { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.check-line select { padding: 0.3rem 0.4rem; border-radius: 8px; font-size: 0.78rem; }
+.check-note { width: 100%; font-size: 0.82rem; margin-top: 0.35rem; }
+.check-old .link-button { white-space: nowrap; }
+.check-old { display: flex; align-items: center; gap: 0.35rem; color: var(--warn-ink); }
 .bookmarks-line { display: flex; align-items: center; gap: 0.35rem; margin: 0 0 0.6rem; color: var(--ink-2); }
 .bookmarks-choice { margin-bottom: 0.75rem; }
 .bookmarks-choice legend { display: flex; align-items: center; gap: 0.35rem; }
