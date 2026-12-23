@@ -146,6 +146,25 @@ export interface DocumentLinks {
   plain: { page: number; text: string }[];
 }
 
+export type CheckResult = "ok" | "problem" | "na";
+
+/** Something only a person can judge, and what the reviewer recorded for it. */
+export interface PersonCheck {
+  key: string;
+  title: string;
+  about: string;
+  result: CheckResult | null;
+  note: string;
+  at: number | null;
+  /** Recorded before the review last changed. */
+  outdated: boolean;
+}
+
+export interface DocumentChecks {
+  reviewer: string;
+  checks: PersonCheck[];
+}
+
 /** The original's bookmarks (outline items at every level) and its page count. */
 export interface OriginalBookmarks {
   original: number;

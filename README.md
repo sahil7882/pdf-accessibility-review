@@ -45,6 +45,8 @@ work.
   Links are read by their own words, not by their address.
 - Get bookmarks built from the reviewed headings, nested by level, or keep the ones the PDF
   already has.
+- Get an accessibility report for each export: what was done, what the machine checks found, what a
+  person checked (contrast, use of color, a screen reader and more), and what is still open.
 - Export a tagged PDF and see the veraPDF PDF/UA-1 machine checks, with proof that the page
   itself did not change.
 

@@ -3,7 +3,7 @@
 
 import { create } from "zustand";
 
-export type PanelId = "refresh" | "tags" | "formulas" | "inspector" | "export" | "decorative" | "headings" | "links";
+export type PanelId = "refresh" | "tags" | "formulas" | "inspector" | "export" | "decorative" | "headings" | "links" | "report";
 
 const KEY = "pdf-accessibility-review.collapsed-panels";
 

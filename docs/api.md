@@ -105,6 +105,10 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `POST /api/documents/{id}/refresh` | Rebuild the proposals and the review from the stored layout result and the page's text, without detecting again (seconds); keeps the title and language. Replaces the review: send `{"replace_review": true}` when edits were saved | the same, plus `"filled"`; `409` without `replace_review` when there are edits, or while exporting |
 | `POST /api/documents/{id}/export` | Start an export in the background | `202`, the document |
 | `GET /api/documents/{id}/export.pdf` | The tagged PDF | PDF |
+| `GET /api/documents/{id}/checks` | What a person has to judge (contrast, use of color, reading order, …) and what was recorded | `{"reviewer", "checks"}` (see below) |
+| `PUT /api/documents/{id}/checks` | Name the reviewer: `{"reviewer": "..."}` | the same |
+| `PUT /api/documents/{id}/checks/{key}` | Record a check: `{"result": "ok", "note": "..."}`; `result` is `ok`, `problem`, `na` (does not apply) or `null` to take it back | the same |
+| `GET /api/documents/{id}/report.html` | The accessibility report of the last export | HTML; `409` before the first export |
 | `DELETE /api/documents/{id}` | Delete the document and every file kept for it | `204` |
 | `GET /api/settings/ai` | AI provider settings: providers, chosen provider and model, on or off, and whether a key is stored (never the key) | settings |
 | `PUT /api/settings/ai` | Change them: `{"enabled", "provider", "providers": {id: {"model", "base_url", "parallel"}}}`, any subset (`parallel`, 1–16, for `openai_compatible` only) | settings; `422` lists what's missing |
@@ -216,6 +220,17 @@ reader may skip or misplace). A file can have many elements and still `0` percen
 tags don't reach the page content the way readers look for it (some design tools put the marked
 content inside form XObjects without saying so). The `tags` proposal follows the tags' own
 references, so `repair` can still recover what they meant.
+
+### The accessibility report
+
+`GET …/report.html` is one HTML file to send along with the exported PDF: what was done, the machine
+checks, the checks by a person, and what is still open. It has no scripts and loads nothing. It is a
+record, not a statement that the document conforms.
+
+Software can't make some checks, so a person records them with `PUT …/checks/{key}`. `GET …/checks`
+lists them, each with `key`, `title`, `about` (what to look for), `result`, `note`, `at` (when) and
+`outdated`: `true` when the review was changed after the check. Recording a check doesn't clear the export, so
+you can check the exported file and then get the report.
 
 ### Links
 

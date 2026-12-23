@@ -116,6 +116,10 @@ free screen reader. Open the tagged PDF in the free Adobe Acrobat Reader and pre
 heading to heading and **T** to jump to tables. If you can find your way without looking, so can your
 readers.
 
+If someone asks what was done, send them the **report**. In the **Report** card, record what you checked
+yourself, such as contrast or how the PDF sounds, then press **Download the report**. It lists the changes,
+the machine checks, your own checks and what is still open. It opens in any browser, and you can print it.
+
 ## If something doesn't work
 
 `pdf-accessibility-review doctor` says what is missing. For anything else,

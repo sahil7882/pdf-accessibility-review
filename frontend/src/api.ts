@@ -8,6 +8,8 @@ import type {
   AiSettingsChange,
   AltSuggestion,
   BBox,
+  CheckResult,
+  DocumentChecks,
   DocumentInfo,
   DocumentLinks,
   ElementSource,
@@ -136,6 +138,20 @@ export const api = {
   /** The models the stored key can use: checks the key and address, sends no document. */
   aiModels: (provider: AiProviderId) => call<AiModels>(`settings/ai/${provider}/models`, { method: "POST" }),
   originalUrl: (id: string) => `api/documents/${id}/original.pdf`,
+  checks: (id: string) => call<DocumentChecks>(`documents/${id}/checks`),
+  recordCheck: (id: string, key: string, result: CheckResult | null, note: string) =>
+    call<DocumentChecks>(`documents/${id}/checks/${key}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ result, note }),
+    }),
+  nameReviewer: (id: string, reviewer: string) =>
+    call<DocumentChecks>(`documents/${id}/checks`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewer }),
+    }),
+  reportUrl: (id: string) => `api/documents/${id}/report.html`,
   exportUrl: (id: string) => `api/documents/${id}/export.pdf`,
 
   /** Status changes until processing and any export are finished. Returns a function that stops. */

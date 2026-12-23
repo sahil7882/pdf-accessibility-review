@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import type { AiProvider, AiSettings, Artifact, DocumentInfo, DocumentLink, DocumentLinks, Element, ExistingTags, FontReport, Proposal, Reviewed, TableCell } from "../src/types";
+import type { AiProvider, AiSettings, Artifact, DocumentChecks, DocumentInfo, DocumentLink, DocumentLinks, Element, ExistingTags, FontReport, Proposal, Reviewed, TableCell } from "../src/types";
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
@@ -75,6 +75,17 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
       return route.fulfill({ json: { saved: true }, headers: { etag: `"v${++version}"` } });
     }
     if (path === `documents/${ID}/fonts`) return route.fulfill({ json: fonts });
+    if (path === `documents/${ID}/checks` && method === "PUT")
+      personChecks = { ...personChecks, reviewer: route.request().postDataJSON().reviewer };
+    if (path.startsWith(`documents/${ID}/checks/`)) {
+      const key = path.split("/").at(-1);
+      const given = route.request().postDataJSON();
+      personChecks = {
+        ...personChecks,
+        checks: personChecks.checks.map((c) => (c.key === key ? { ...c, ...given, at: 1766470000, outdated: false } : c)),
+      };
+    }
+    if (path.startsWith(`documents/${ID}/checks`)) return route.fulfill({ json: personChecks });
     if (path === `documents/${ID}/links`) return route.fulfill({ json: documentLinks });
     if (path === `documents/${ID}/bookmarks`) return route.fulfill({ json: { original: originalBookmarks, pages: 3 } });
     if (path === `documents/${ID}/existing-tags` && existingTags) return route.fulfill({ json: existingTags });
@@ -236,6 +247,14 @@ let altAnswer = CHART_ANSWER;
 let existingTags: ExistingTags | null = null; // the report for an already-tagged original
 let version = 1; // of the stored review: raise it to act as another tab
 let saveFails = false;
+const freshChecks = (): DocumentChecks => ({
+  reviewer: "",
+  checks: [
+    { key: "contrast", title: "Contrast", about: "Text stands out from its background.", result: null, note: "", at: null, outdated: false },
+    { key: "color", title: "Use of color", about: "Nothing is told by color alone.", result: "ok", note: "", at: 1766470000, outdated: true },
+  ],
+});
+let personChecks = freshChecks();
 let documentLinks: DocumentLinks = { links: [], plain: [] };
 let originalBookmarks = 0; // how many bookmarks the original has
 let tagsProposal: Proposal | null = null;
@@ -258,6 +277,7 @@ test.beforeEach(() => {
   saveFails = false;
   originalBookmarks = 0;
   documentLinks = { links: [], plain: [] };
+  personChecks = freshChecks();
   tagsProposal = null;
   refreshState = null;
   refreshedReview = null;
@@ -1698,6 +1718,34 @@ test("links: vague ones are flagged, described by the reviewer, shown on the pag
   await expect(list.getByRole("listitem")).toHaveCount(4);
   await card.getByText("1 address in the text is not a link").click();
   await expect(card.getByText("help@example.org")).toBeVisible();
+  await expectNoAxeViolations(page);
+});
+
+test("report: the reviewer records what software can't judge, and downloads the report after export", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  const card = page.getByRole("region", { name: /^Report/ });
+  await expect(card.getByRole("button", { name: "Report 1/2 checks recorded" })).toBeVisible();
+  await expect(card.getByText("Export the PDF to get its report.")).toBeVisible();
+  await expect(card.getByText("Checked before the last changes.")).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await card.getByRole("combobox", { name: "Contrast" }).selectOption("Problems found");
+  const note = card.getByRole("textbox", { name: "Note on Contrast" });
+  await note.fill("Grey text on page 2");
+  await note.press("Tab");
+  await expect.poll(() => personChecks.checks[0]).toMatchObject({ result: "problem", note: "Grey text on page 2" });
+  await expect(card.getByRole("button", { name: "Report 2/2 checks recorded" })).toBeVisible();
+
+  await card.getByRole("button", { name: "Still right for Use of color" }).click();
+  await expect(card.getByText("Checked before the last changes.")).toHaveCount(0);
+
+  await card.getByRole("textbox", { name: /^Reviewer's name/ }).fill("Ada");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => personChecks.reviewer).toBe("Ada");
+
+  await page.getByRole("button", { name: "Export tagged PDF" }).click();
+  await expect(card.getByRole("link", { name: "Download the report" })).toHaveAttribute("href", `api/documents/${ID}/report.html`);
   await expectNoAxeViolations(page);
 });
 

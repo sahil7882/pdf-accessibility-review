@@ -36,6 +36,7 @@ import { Furniture, Inspector } from "./Inspector";
 import { LinksCard } from "./LinksCard";
 import { OrderList } from "./OrderList";
 import { PageView, type Zoom } from "./PageView";
+import { ReportCard } from "./ReportCard";
 import { rememberDoc, TopNav } from "./Shell";
 
 const ZOOMS: Zoom[] = ["fit", 0.75, 1, 1.25, 1.5];
@@ -556,6 +557,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
               setPane("page");
             }}
           />
+          <ReportCard doc={doc} />
           <HeadingsCard
             onShow={(index) => {
               s.select(index);
