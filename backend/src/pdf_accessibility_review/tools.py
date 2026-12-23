@@ -21,6 +21,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -73,6 +75,12 @@ JAVA_DOWNLOADS = {
 _JAVA_EXE = "java.exe" if sys.platform == "win32" else "java"
 
 
+# Seconds before each new try of a download the server refused for now, or that broke off.
+RETRY_WAITS = (5, 15, 45)
+LONGEST_WAIT = 120  # a server that asks for more (Retry-After) is not waited for
+_BUSY = {408, 429, 500, 502, 503, 504}
+
+
 class DownloadFailed(RuntimeError):
     pass
 
@@ -90,6 +98,37 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _download(url: str, part: Path) -> None:
+    with urllib.request.urlopen(url, timeout=120) as r, part.open("wb") as f:
+        size = r.headers.get("Content-Length")
+        while chunk := r.read(1 << 20):
+            f.write(chunk)
+        if size and f.tell() < int(
+            size
+        ):  # `read` ends quietly when the connection does
+            raise ConnectionError(f"broke off after {f.tell()} of {size} bytes")
+
+
+def _may_pass(e: OSError) -> bool:
+    """Whether the same download can work a little later: a busy server or a lost connection. Not
+    a missing file, a refused certificate, no network or a full disk; and not a timeout, which has
+    already taken two minutes."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code in _BUSY
+    reason = e.reason if isinstance(e, urllib.error.URLError) else e
+    return isinstance(reason, ConnectionError)
+
+
+def _retry_wait(e: OSError, default: int) -> int | None:
+    """Seconds to wait before trying again, or None to give up."""
+    if not _may_pass(e):
+        return None
+    asked = e.headers.get("Retry-After") if hasattr(e, "headers") else None
+    if asked and asked.isdecimal():
+        return max(default, int(asked)) if int(asked) <= LONGEST_WAIT else None
+    return default
+
+
 def fetch(url: str, dest: Path, expected: str) -> None:
     if dest.exists() and sha256(dest) == expected:
         print(f"ok (already there): {dest}")
@@ -97,13 +136,19 @@ def fetch(url: str, dest: Path, expected: str) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_suffix(dest.suffix + ".part")
     print(f"downloading {url}")
-    try:
-        with urllib.request.urlopen(url, timeout=120) as r, part.open("wb") as f:
-            while chunk := r.read(1 << 20):
-                f.write(chunk)
-    except OSError as e:  # no network, a proxy, a full disk
-        part.unlink(missing_ok=True)
-        raise DownloadFailed(f"could not download {url}: {e}") from e
+    for default in (*RETRY_WAITS, None):
+        try:
+            _download(url, part)
+            break
+        except OSError as e:  # no network, a proxy, a full disk
+            part.unlink(missing_ok=True)
+            wait = None if default is None else _retry_wait(e, default)
+            if wait is None:
+                later = _may_pass(e)
+                hint = ". This may pass: run `setup` again later" if later else ""
+                raise DownloadFailed(f"could not download {url}: {e}{hint}") from e
+            print(f"{e}: trying again in {wait} seconds", flush=True)
+            time.sleep(wait)
     got = sha256(part)
     if got != expected:
         part.unlink()
