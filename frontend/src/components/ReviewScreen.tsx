@@ -302,124 +302,127 @@ export function ReviewScreen({ docId }: { docId: string }) {
     <div className="screen screen-workbench">
       <TopNav view="workbench" actions={exportButton} />
 
-      <div className="sub-bar">
-        <div className="sub-bar-left">
-          <div className="doc-chip" title={doc.name}>
-            <BookOpen size={14} aria-hidden="true" />
-            <h1>
-              <span className="visually-hidden">Reviewing </span>
-              {doc.name}
-            </h1>
+      {/* One landmark for everything about the document as a whole. */}
+      <section className="doc-bars" aria-label="Document">
+        <div className="sub-bar">
+          <div className="sub-bar-left">
+            <div className="doc-chip" title={doc.name}>
+              <BookOpen size={14} aria-hidden="true" />
+              <h1>
+                <span className="visually-hidden">Reviewing </span>
+                {doc.name}
+              </h1>
+            </div>
+            <MetaInput id="doc-title" label="Title" className="input-pill wide" value={s.reviewed.title} onCommit={s.setTitle} />
+            <MetaInput
+              id="doc-lang"
+              label="Language"
+              className="input-pill narrow"
+              list="lang-list"
+              value={s.reviewed.lang}
+              describedBy={langGuessed ? "doc-lang-hint" : undefined}
+              onCommit={s.setLang}
+            />
+            {langGuessed && (
+              <p className="lang-hint">
+                <span id="doc-lang-hint">Default: the PDF doesn&rsquo;t state its language.</span>
+                <button
+                  type="button"
+                  className="btn btn-light btn-sm"
+                  aria-label={`Confirm language ${s.reviewed.lang}`}
+                  onClick={() => s.setLang(s.reviewed!.lang)}
+                >
+                  Confirm
+                </button>
+              </p>
+            )}
+            <datalist id="lang-list">
+              {LANGS.map((l) => (
+                <option key={l} value={l} />
+              ))}
+            </datalist>
           </div>
-          <MetaInput id="doc-title" label="Title" className="input-pill wide" value={s.reviewed.title} onCommit={s.setTitle} />
-          <MetaInput
-            id="doc-lang"
-            label="Language"
-            className="input-pill narrow"
-            list="lang-list"
-            value={s.reviewed.lang}
-            describedBy={langGuessed ? "doc-lang-hint" : undefined}
-            onCommit={s.setLang}
-          />
-          {langGuessed && (
-            <p className="lang-hint">
-              <span id="doc-lang-hint">Default: the PDF doesn&rsquo;t state its language.</span>
+          <div className="sub-bar-right">
+            <div className="segmented icons" role="group" aria-label="History">
               <button
                 type="button"
-                className="btn btn-light btn-sm"
-                aria-label={`Confirm language ${s.reviewed.lang}`}
-                onClick={() => s.setLang(s.reviewed!.lang)}
+                onClick={s.undo}
+                disabled={!undoLabel}
+                aria-label={undoLabel ? `Undo: ${undoLabel}` : "Undo"}
+                title="Undo (Ctrl+Z)"
               >
-                Confirm
+                <Undo2 size={15} aria-hidden="true" />
               </button>
-            </p>
-          )}
-          <datalist id="lang-list">
-            {LANGS.map((l) => (
-              <option key={l} value={l} />
-            ))}
-          </datalist>
+              <button
+                type="button"
+                onClick={s.redo}
+                disabled={!redoLabel}
+                aria-label={redoLabel ? `Redo: ${redoLabel}` : "Redo"}
+                title="Redo (Ctrl+Shift+Z)"
+              >
+                <Redo2 size={15} aria-hidden="true" />
+              </button>
+            </div>
+            {/* Not a live region: it changes with every edit. A failure is an alert, below. */}
+            {saving.error || saving.status === "conflict" ? (
+              <span className="pill pill-warn">
+                <AlertTriangle size={13} aria-hidden="true" /> Not saved
+              </span>
+            ) : s.dirty ? (
+              <span className="pill">
+                <Loader2 size={13} className="spin" aria-hidden="true" /> Saving…
+              </span>
+            ) : (
+              <span className="pill pill-ok" title="Changes are saved as you make them (Ctrl+S saves now)">
+                <CheckCircle2 size={13} aria-hidden="true" /> Saved
+              </span>
+            )}
+          </div>
         </div>
-        <div className="sub-bar-right">
-          <div className="segmented icons" role="group" aria-label="History">
-            <button
-              type="button"
-              onClick={s.undo}
-              disabled={!undoLabel}
-              aria-label={undoLabel ? `Undo: ${undoLabel}` : "Undo"}
-              title="Undo (Ctrl+Z)"
-            >
-              <Undo2 size={15} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={s.redo}
-              disabled={!redoLabel}
-              aria-label={redoLabel ? `Redo: ${redoLabel}` : "Redo"}
-              title="Redo (Ctrl+Shift+Z)"
-            >
-              <Redo2 size={15} aria-hidden="true" />
+
+        {saving.error && saving.status !== "conflict" && (
+          <div className="banner banner-error" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>Your last changes are not saved yet: {saving.error}. Trying again every few seconds.</span>
+            <button type="button" className="btn btn-light btn-sm" onClick={() => void save()}>
+              Try now
             </button>
           </div>
-          {/* Not a live region: it changes with every edit. A failure is an alert, below. */}
-          {saving.error || saving.status === "conflict" ? (
-            <span className="pill pill-warn">
-              <AlertTriangle size={13} aria-hidden="true" /> Not saved
+        )}
+        {saving.status === "conflict" && (
+          <div className="banner banner-error" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>
+              This review was also changed somewhere else, such as another tab. Your changes here are not saved. Which
+              version do you want to keep?
             </span>
-          ) : s.dirty ? (
-            <span className="pill">
-              <Loader2 size={13} className="spin" aria-hidden="true" /> Saving…
-            </span>
-          ) : (
-            <span className="pill pill-ok" title="Changes are saved as you make them (Ctrl+S saves now)">
-              <CheckCircle2 size={13} aria-hidden="true" /> Saved
-            </span>
-          )}
-        </div>
-      </div>
+            <button
+              type="button"
+              className="btn btn-light btn-sm"
+              onClick={() => void loadOther().catch((e: Error) => toast(`Could not load it: ${e.message}`, "error"))}
+            >
+              Load the other version
+            </button>
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => void save(true)}>
+              Keep mine
+            </button>
+          </div>
+        )}
 
-      {saving.error && saving.status !== "conflict" && (
-        <div className="banner banner-error" role="alert">
-          <AlertCircle size={16} aria-hidden="true" />
-          <span>Your last changes are not saved yet: {saving.error}. Trying again every few seconds.</span>
-          <button type="button" className="btn btn-light btn-sm" onClick={() => void save()}>
-            Try now
-          </button>
+        <div className="pane-tabs" role="group" aria-label="Show pane">
+          {(
+            [
+              ["order", "Reading order"],
+              ["page", "Page"],
+              ["details", "Inspector"],
+            ] as const
+          ).map(([key, name]) => (
+            <button key={key} type="button" aria-pressed={pane === key} onClick={() => setPane(key)}>
+              {name}
+            </button>
+          ))}
         </div>
-      )}
-      {saving.status === "conflict" && (
-        <div className="banner banner-error" role="alert">
-          <AlertCircle size={16} aria-hidden="true" />
-          <span>
-            This review was also changed somewhere else, such as another tab. Your changes here are not saved. Which
-            version do you want to keep?
-          </span>
-          <button
-            type="button"
-            className="btn btn-light btn-sm"
-            onClick={() => void loadOther().catch((e: Error) => toast(`Could not load it: ${e.message}`, "error"))}
-          >
-            Load the other version
-          </button>
-          <button type="button" className="btn btn-danger btn-sm" onClick={() => void save(true)}>
-            Keep mine
-          </button>
-        </div>
-      )}
-
-      <div className="pane-tabs" role="group" aria-label="Show pane">
-        {(
-          [
-            ["order", "Reading order"],
-            ["page", "Page"],
-            ["details", "Inspector"],
-          ] as const
-        ).map(([key, name]) => (
-          <button key={key} type="button" aria-pressed={pane === key} onClick={() => setPane(key)}>
-            {name}
-          </button>
-        ))}
-      </div>
+      </section>
 
       <main id="main" tabIndex={-1} className={`studio show-${pane}`}>
         <aside className="pane pane-left" aria-label="Reading order">
@@ -439,7 +442,8 @@ export function ReviewScreen({ docId }: { docId: string }) {
                 <ChevronLeft size={15} aria-hidden="true" />
               </button>
               <h2 id="page-heading" className="mono-small strong">
-                Page {page} of {pages}
+                <span className="fold-word">Page </span>
+                {page} of {pages}
               </h2>
               <button
                 type="button"
@@ -451,22 +455,29 @@ export function ReviewScreen({ docId }: { docId: string }) {
                 <ChevronRight size={15} aria-hidden="true" />
               </button>
             </div>
-            <div className="segmented small" role="group" aria-label="Zoom">
+            <select
+              className="zoom-select"
+              aria-label="Zoom"
+              title="Zoom"
+              value={String(zoom)}
+              onChange={(ev) => setZoom(ZOOMS.find((z) => String(z) === ev.target.value) ?? "fit")}
+            >
               {ZOOMS.map((z) => (
-                <button key={String(z)} type="button" aria-pressed={zoom === z} onClick={() => setZoom(z)}>
+                <option key={String(z)} value={String(z)}>
                   {zoomLabel(z)}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
             <button
               type="button"
               role="switch"
               aria-checked={overlays}
               className={`btn btn-sm ${overlays ? "btn-dark" : "btn-light"}`}
               onClick={() => setOverlays(!overlays)}
+              title="Show the elements' boxes on the page"
             >
               {overlays ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
-              Boxes
+              <span className="fold-word">Boxes</span>
             </button>
             <button
               type="button"
@@ -478,7 +489,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
               }}
               title="Draw a box for content the detector missed"
             >
-              <SquareDashedMousePointer size={14} aria-hidden="true" /> Add box
+              <SquareDashedMousePointer size={14} aria-hidden="true" /> <span className="fold-word">Add box</span>
             </button>
           </div>
           {drawing && (
@@ -513,7 +524,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
               pdf={pdf}
               page={page}
               zoom={zoom}
-              availableWidth={width - 64}
+              availableWidth={width - (width <= 368 ? 32 : 64)} // the padding of .canvas-scroll
               showOverlays={overlays}
               drawing={drawing}
               onDrawEnd={endDraw}
@@ -533,8 +544,9 @@ export function ReviewScreen({ docId }: { docId: string }) {
               <ChevronRight size={15} aria-hidden="true" />
             </button>
             {issueIndexes.length > 0 && (
-              <button type="button" className="dock-issue" onClick={nextIssue}>
-                <AlertTriangle size={13} aria-hidden="true" /> Next to review ({issueIndexes.length})
+              <button type="button" className="dock-issue" onClick={nextIssue} title="Next to review">
+                <AlertTriangle size={13} aria-hidden="true" /> <span className="fold-word">Next to review</span> (
+                {issueIndexes.length})
               </button>
             )}
           </div>

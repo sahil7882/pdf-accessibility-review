@@ -569,8 +569,12 @@ test("reading order can be changed with the keyboard alone", async ({ page }) =>
   // Each key waits for the announcement of the step before it: a key pressed before the drag has
   // started (or moved) is lost on a slow machine.
   await expect(page.getByRole("status").filter({ hasText: "#1 H1 is now at position 1." })).toBeAttached();
-  await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("status").filter({ hasText: "is now at position 2" })).toBeAttached();
+  // The announcement can come just before the list listens for arrow keys: press again if it was lost.
+  await expect(async () => {
+    if (await page.getByRole("status").filter({ hasText: "is now at position 1." }).count())
+      await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("status").filter({ hasText: "is now at position 2" })).toBeAttached({ timeout: 1500 });
+  }).toPass({ timeout: 10_000 });
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: /^2 H1 An ordinary page/ })).toBeVisible();
   await page.keyboard.press("Control+s");
@@ -1747,6 +1751,44 @@ test("report: the reviewer records what software can't judge, and downloads the 
   await page.getByRole("button", { name: "Export tagged PDF" }).click();
   await expect(card.getByRole("link", { name: "Download the report" })).toHaveAttribute("href", `api/documents/${ID}/report.html`);
   await expectNoAxeViolations(page);
+});
+
+test("small windows: nothing is cut off, and the bars leave room for the page", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  const cutOff = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("header *, section[aria-label=Document] *, .canvas-bar *, .dock *")]
+        .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1)
+        .map((e) => e.className || e.tagName),
+    );
+  // 1024 x 700 is also a 1280 px window at 125 % zoom; 320 px is a 1280 px window at 400 %.
+  for (const [width, height, room] of [[1024, 700, 0.75], [390, 800, 0.6], [320, 640, 0.4]]) {
+    await page.setViewportSize({ width, height });
+    if (width < 1024) await page.getByRole("button", { name: "Page", exact: true }).click();
+    expect(await cutOff()).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const canvas = (await page.locator(".canvas-scroll").boundingBox())!;
+    expect(canvas.height / height).toBeGreaterThan(room);
+    // Folded words are still the buttons' names.
+    await expect(page.getByRole("heading", { name: "Page 1 of 3" })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Boxes" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add box" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Next to review/ })).toBeVisible();
+    await expectNoAxeViolations(page);
+  }
+  // Too low for the bars and the page together: the window scrolls down to the page.
+  await page.setViewportSize({ width: 320, height: 256 });
+  await page.getByRole("switch", { name: "Boxes" }).click();
+  await expect(page.getByRole("switch", { name: "Boxes" })).toBeInViewport();
+  await page.getByRole("combobox", { name: "Zoom" }).selectOption("150%");
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const hash of ["#/", "#/settings"]) {
+    await page.goto(`/${hash}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
 });
 
 test("AI settings: a local server is picked by name, its models show their licence, and requests at a time are saved", async ({ page }) => {
