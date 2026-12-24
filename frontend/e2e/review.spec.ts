@@ -605,6 +605,83 @@ test("export reports machine checks without claiming accessibility", async ({ pa
   await expect(page.getByRole("link", { name: "Download tagged PDF" })).toBeVisible();
 });
 
+test("a page is reached by typing its number", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  const number = page.getByRole("textbox", { name: "Page", exact: true });
+  const shows = (n: number) => expect(page.getByRole("heading", { name: `Page ${n} of 3` })).toBeVisible();
+  await number.fill("2");
+  await number.press("Enter");
+  await shows(2);
+  await number.fill("99"); // past the end: the last page
+  await number.press("Enter");
+  await shows(3);
+  await expect(number).toHaveValue("3");
+  await number.fill("x");
+  await number.press("Enter");
+  await expect(number).toHaveValue("3");
+  await number.fill("1");
+  await number.press("Escape");
+  await expect(number).toHaveValue("3");
+  // An element that is selected already still brings its page back.
+  const row = page.getByRole("button", { name: /^1 H1 An ordinary page/ });
+  await row.click();
+  await shows(1);
+  await number.fill("2");
+  await number.press("Tab");
+  await shows(2);
+  await row.click();
+  await shows(1);
+});
+
+test("elements are found by their text and type, across the whole document", async ({ page }) => {
+  // Long enough that the list starts with the page on screen only.
+  const extra: Element[] = Array.from({ length: 320 }, (_, i) => ({ type: "P", page: 1, bbox: [40, 40, 90, 60], text: `Filler ${i + 1}` }));
+  await mockApi(page, { ...REVIEWED, elements: [...REVIEWED.elements.slice(0, 3), ...extra, ...REVIEWED.elements.slice(3)] });
+  await openReview(page);
+  const search = page.getByRole("searchbox", { name: "Search text in the reading order" });
+  const list = page.getByRole("list", { name: "Reading order elements" });
+  const status = page.getByRole("search").locator("+ [role=status]");
+  const pageView = page.getByRole("button", { name: /^Page 1 \d+$/ });
+  await expect(pageView).toHaveAttribute("aria-pressed", "true");
+
+  await search.fill("WRAP over");
+  await expect(status).toHaveText("5 found");
+  await expect(list.locator("li")).toHaveCount(5);
+  await expect(list.locator("mark").first()).toHaveText("wrap over");
+  await expect(page.getByText("To reorder, clear the search and show all types.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Move #/ })).toHaveCount(0);
+  await expectNoAxeViolations(page);
+
+  // Enter walks through the matches and the page follows.
+  await search.press("Enter");
+  await expect(status).toHaveText("1 of 5 found");
+  await search.press("Enter");
+  await expect(page.getByRole("heading", { name: "Page 2 of 3" })).toBeVisible();
+  await expect(search).toBeFocused();
+  await search.press("Shift+Enter");
+  await search.press("Shift+Enter"); // round to the last one
+  await expect(status).toHaveText("5 of 5 found");
+  await expect(page.getByRole("heading", { name: "Page 3 of 3" })).toBeVisible();
+
+  // Enter right after typing goes by what was typed, not by the list still on screen.
+  await search.fill("rotated");
+  await search.press("Enter");
+  await expect(page.getByRole("button", { name: /^324 H1 A rotated page/ })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("button", { name: "All 1", exact: true })).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(page.getByRole("button", { name: /^Page 2 \d+$/ })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("combobox", { name: "Type of element" }).selectOption({ label: "Heading 1 (3)" });
+  await expect(list.locator("li")).toHaveCount(3);
+  await search.fill("nowhere");
+  await expect(page.getByText("Nothing found")).toBeVisible();
+  await page.getByRole("button", { name: "Show everything again" }).click();
+  await expect(search).toHaveValue("");
+  await expect(list.locator("li").first()).toBeVisible();
+});
+
 test("300 boxes on one page render and stay responsive", async ({ page }) => {
   const many: Element[] = Array.from({ length: 300 }, (_, i) => {
     const col = i % 10;

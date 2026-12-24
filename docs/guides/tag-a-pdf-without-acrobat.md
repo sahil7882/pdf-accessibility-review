@@ -50,6 +50,9 @@ numbered boxes in the middle, and the details of the selected box on the right.
 The proposal is a good start, not the answer. **Next to review**, below the page, takes you to each place
 where the app has a doubt. In the syllabus there are six, and these are the kinds you will meet most.
 
+In a long document, type a page number above the page to go there. **Search text** above the reading order
+finds words in the whole document, and the list next to it shows only headings, tables or another type.
+
 ### Heading levels
 
 ![The heading "Course Overview" is selected. The details say: Another H1. Check whether this is a top-level heading or a section (H2). Buttons for H1 to H6, P and Figure are below.](../screenshots/guide-heading-levels.png)
