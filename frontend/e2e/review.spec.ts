@@ -682,6 +682,67 @@ test("elements are found by their text and type, across the whole document", asy
   await expect(list.locator("li").first()).toBeVisible();
 });
 
+test("several elements are changed, moved, checked and removed together", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: "Select several" }).click();
+  const bar = page.getByRole("group", { name: "Selected elements" });
+  const status = bar.getByRole("status");
+  const tick = (n: number) => page.getByRole("checkbox", { name: new RegExp(`^Select #${n} `) });
+  await expect(bar.getByRole("button", { name: "Mark as checked" })).toBeDisabled();
+
+  // A range with Shift, also from the keyboard; then the filter picks a type.
+  await tick(2).click();
+  await tick(5).click({ modifiers: ["Shift"] });
+  await expect(status).toHaveText("4 selected");
+  await tick(3).focus();
+  await page.keyboard.press("Space");
+  await expect(status).toHaveText("3 selected");
+  await expect(page.locator("rect.box.picked")).toHaveCount(1); // #2, on page 1
+  await expectNoAxeViolations(page);
+  await bar.getByRole("button", { name: "Clear" }).click();
+  await expect(status).toHaveText("0 selected");
+
+  await page.getByRole("combobox", { name: "Type of element" }).selectOption({ label: "Heading 1 (3)" });
+  await bar.getByRole("button", { name: "Select all 3" }).click();
+  await bar.getByRole("combobox", { name: "New type" }).selectOption("H2");
+  await bar.getByRole("button", { name: "Change type" }).click();
+  await expect(page.getByText("3 elements (#1, 4, 7) retagged as H2. Undo takes it back.")).toBeVisible();
+  // They no longer match the filter, but they are still selected, and it says so.
+  await expect(status).toHaveText("3 selected, 3 not in this list");
+  await page.getByRole("combobox", { name: "Type of element" }).selectOption({ label: "All types" });
+  await expect(status).toHaveText("3 selected");
+
+  await bar.getByRole("button", { name: "Mark as checked" }).click();
+  await expect(bar.getByRole("button", { name: "Mark as not checked" })).toBeVisible();
+  await bar.getByRole("textbox", { name: "to #" }).fill("7");
+  await bar.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(tick(7)).toBeChecked();
+  await expect(tick(9)).toBeChecked();
+  await expect(bar.getByRole("button", { name: "Move the selected elements down" })).toBeDisabled();
+  await bar.getByRole("button", { name: "Move the selected elements up" }).click();
+  await expect(tick(6)).toBeChecked();
+  await expect(tick(9)).not.toBeChecked();
+
+  await bar.getByRole("button", { name: "Remove the selected elements from the structure" }).click();
+  await expect(status).toHaveText("0 selected");
+  await expect(bar.getByRole("button", { name: "Select all 6" })).toBeFocused();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await bar.getByRole("button", { name: "Stop selecting" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Select several" })).toBeFocused();
+
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements.map((e) => (e.type === "H" ? `H${e.level}` : e.type)).join(" ")).toBe("P P P P P H2 H2 H2 P");
+  expect(saved.at(-1)!.edits).toEqual([
+    "3 elements (#1, 4, 7) retagged as H2",
+    "3 elements checked",
+    "reading order: 3 elements (#1, 4, 7) moved to position 7",
+    "reading order: 3 elements (#7–9) moved to position 6",
+  ]);
+});
+
 test("300 boxes on one page render and stay responsive", async ({ page }) => {
   const many: Element[] = Array.from({ length: 300 }, (_, i) => {
     const col = i % 10;

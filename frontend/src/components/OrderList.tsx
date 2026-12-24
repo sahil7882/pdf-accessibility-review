@@ -16,10 +16,12 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { AlertTriangle, Check, CheckCheck, CheckCircle2, ChevronDown, ChevronUp, GripVertical, Keyboard, Search } from "lucide-react";
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { fold, isKind, kindsOf, matches, snippet, textOf } from "../find";
 import { notesFor, summary, tagOf, type Note } from "../review";
 import { describe, useReview } from "../store";
+import { BulkBar } from "./BulkBar";
 import { Pager, pageSlice } from "./Pager";
 import type { Element } from "../types";
 
@@ -35,6 +37,8 @@ const Row = memo(function Row({
   selected,
   sortable,
   query,
+  picked,
+  onPick,
   onSelect,
   onMove,
 }: {
@@ -46,6 +50,9 @@ const Row = memo(function Row({
   sortable: boolean;
   /** What the list is searched for (folded), to show the words around it. */
   query: string;
+  /** Picked to change with others; undefined when not picking. */
+  picked?: boolean;
+  onPick: (index: number, on: boolean, range: boolean) => void;
   onSelect: (index: number) => void;
   onMove: (from: number, to: number) => void;
 }) {
@@ -69,8 +76,20 @@ const Row = memo(function Row({
         ref.current = node;
       }}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`order-row t-${e.type}${selected ? " selected" : ""}${isDragging ? " dragging" : ""}`}
+      className={`order-row t-${e.type}${selected ? " selected" : ""}${isDragging ? " dragging" : ""}${picked ? " picked" : ""}`}
     >
+      {picked !== undefined && (
+        <label className="pick">
+          <input
+            type="checkbox"
+            checked={picked}
+            aria-label={`Select ${describe(e, index)} ${text.slice(0, 60)}`}
+            // A click also comes from the Space key, and tells whether Shift is held.
+            onClick={(event) => onPick(index, event.currentTarget.checked, event.shiftKey)}
+            onChange={() => undefined}
+          />
+        </label>
+      )}
       <div
         className="order-handle"
         {...attributes}
@@ -84,7 +103,7 @@ const Row = memo(function Row({
           listeners?.onKeyDown?.(event);
         }}
       >
-        <GripVertical size={14} className="grip" aria-hidden="true" />
+        {picked === undefined && <GripVertical size={14} className="grip" aria-hidden="true" />}
         <span className="order-num">{index + 1}</span>{" "}
         <span className="tag-badge">{tagOf(e)}</span>{" "}
         <span className="order-main">
@@ -150,7 +169,15 @@ const PAGE_SIZE = 100;
 const PAGE_SCOPE_FROM = 300;
 
 /** The authoritative reading order: drag, Space then arrow keys then Space, or the move buttons. */
-export function OrderList({ page, onSelect }: { page: number; onSelect: (index: number) => void }) {
+export function OrderList({
+  page,
+  pdf,
+  onSelect,
+}: {
+  page: number;
+  pdf?: PDFDocumentProxy;
+  onSelect: (index: number) => void;
+}) {
   const elements = useReview((s) => s.reviewed?.elements ?? []);
   const selected = useReview((s) => s.selected);
   const move = useReview((s) => s.move);
@@ -165,6 +192,9 @@ export function OrderList({ page, onSelect }: { page: number; onSelect: (index: 
   const finding = query !== "" || kind !== "";
   const narrowed = useRef(false); // finding moved the list from the Page view to All
   const [legend, setLegend] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const picked = useReview((s) => s.picked);
+  const setPicked = useReview((s) => s.setPicked);
   const [moving, setMoving] = useState<number | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -204,7 +234,32 @@ export function OrderList({ page, onSelect }: { page: number; onSelect: (index: 
   );
   const ids = useMemo(() => visible.map((r) => idOf(r.index)), [visible]);
   // The rows between two matches are hidden, so a move would land somewhere unseen.
-  const sortable = scope !== "issues" && !finding;
+  const sortable = scope !== "issues" && !finding && !picking;
+
+  const rows = useRef(shown);
+  rows.current = shown;
+  const anchor = useRef<number | null>(null); // where a Shift+click range starts
+  const pick = useCallback((index: number, on: boolean, range: boolean) => {
+    const next = new Set(useReview.getState().picked);
+    const order = rows.current.map((r) => r.index);
+    const from = range && anchor.current !== null ? order.indexOf(anchor.current) : -1;
+    const to = order.indexOf(index);
+    const group = from < 0 ? [index] : order.slice(Math.min(from, to), Math.max(from, to) + 1);
+    for (const i of group) {
+      if (on) next.add(i);
+      else next.delete(i);
+    }
+    anchor.current = index;
+    useReview.getState().setPicked(next);
+  }, []);
+  function stopPicking() {
+    setPicking(false);
+    setPicked([]);
+    anchor.current = null;
+    document.getElementById("pick-several")?.focus();
+  }
+  // Leaving the review forgets the picks with the list that shows them.
+  useEffect(() => () => useReview.getState().setPicked([]), []);
 
   // Look in the whole document, not only the page on screen, and go back to the page afterwards.
   function find(nextSearch: string, nextKind: string) {
@@ -257,7 +312,7 @@ export function OrderList({ page, onSelect }: { page: number; onSelect: (index: 
   }
 
   return (
-    <section className="pane-section order-panel" aria-labelledby="order-heading">
+    <section className={`pane-section order-panel${picking ? " picking" : ""}`} aria-labelledby="order-heading">
       <div className="pane-head">
         <div className="pane-title-row">
           <h2 id="order-heading" className="mono-title">
@@ -345,8 +400,17 @@ export function OrderList({ page, onSelect }: { page: number; onSelect: (index: 
             Checked <strong>{checked}</strong> / {elements.length}
           </span>
           <meter min={0} max={elements.length || 1} value={checked} aria-label="Elements checked" />
+          <button
+            id="pick-several"
+            type="button"
+            className={`btn btn-sm ${picking ? "btn-dark" : "btn-light"}`}
+            aria-pressed={picking}
+            onClick={() => (picking ? stopPicking() : setPicking(true))}
+          >
+            Select several
+          </button>
         </div>
-        {scope === "page" && !finding && uncheckedOnPage.length > 0 && (
+        {scope === "page" && !finding && !picking && uncheckedOnPage.length > 0 && (
           <button
             type="button"
             className="btn btn-light btn-sm"
@@ -361,9 +425,11 @@ export function OrderList({ page, onSelect }: { page: number; onSelect: (index: 
             <CheckCheck size={14} aria-hidden="true" /> Check all {uncheckedOnPage.length} on page {page}
           </button>
         )}
-        {!sortable && (
+        {!sortable && !(picking && picked.size > 0) && (
           <p className="hint small">
-            {finding
+            {picking
+              ? "Tick elements to change them together. Shift+click ticks everything in between."
+              : finding
               ? "To reorder, clear the search and show all types."
               : "Reordering is available in the Page and All views."}
           </p>
@@ -418,6 +484,8 @@ export function OrderList({ page, onSelect }: { page: number; onSelect: (index: 
                   selected={index === selected}
                   sortable={sortable}
                   query={query}
+                  picked={picking ? picked.has(index) : undefined}
+                  onPick={pick}
                   onSelect={onSelect}
                   onMove={move}
                 />
@@ -428,6 +496,7 @@ export function OrderList({ page, onSelect }: { page: number; onSelect: (index: 
           )}
         </SortableContext>
       </DndContext>
+      {picking && <BulkBar shown={shown.map((r) => r.index)} pdf={pdf} onDone={stopPicking} />}
     </section>
   );
 }
