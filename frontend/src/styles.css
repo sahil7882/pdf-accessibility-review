@@ -394,6 +394,15 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 }
 .order-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .order-text { font-size: 0.8rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-text.found { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.order-text mark { background: #fde68a; color: var(--ink); border-radius: 3px; }
+.find-row { display: flex; gap: 0.4rem; }
+.find-row select { width: 7.5rem; flex-shrink: 0; }
+.find-field { position: relative; flex: 1; min-width: 0; }
+.find-field svg { position: absolute; left: 0.65rem; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.find-field input { width: 100%; padding-left: 1.9rem; }
+.find-status { margin: 0; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600; color: var(--muted); }
+.find-status:empty { position: absolute; }
 .order-note { display: inline-flex; align-items: center; gap: 0.25rem; font-family: var(--font-mono); font-size: 0.66rem; font-weight: 600; color: var(--warn-ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .order-note svg { flex-shrink: 0; }
@@ -412,7 +421,9 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 }
 .stepper { display: inline-flex; align-items: center; gap: 0.35rem; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); padding: 2px; }
 .stepper .icon-button { width: 1.8rem; height: 1.8rem; border-color: transparent; }
-.stepper h2 { padding: 0 0.4rem; color: var(--ink); white-space: nowrap; }
+.stepper label { padding-left: 0.4rem; color: var(--ink); }
+.page-total { padding-right: 0.4rem; color: var(--ink); white-space: nowrap; }
+.page-number { box-sizing: content-box; min-width: 2ch; padding: 0.15rem 0.2rem; border-radius: 8px; text-align: center; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; }
 .zoom-select { border-radius: 999px; padding: 0.3rem 0.5rem; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; }
 /* A narrow page pane keeps its bar and dock on one line. First "Page" and the icons go; in a very
    narrow one the words do, and the icons come back. Folded words are still read out. */
@@ -422,6 +433,10 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
   .canvas-bar .btn svg { display: none; }
 }
 @container canvas (max-width: 23rem) {
+  .canvas-bar { flex-wrap: wrap; justify-content: center; } /* only a long document's page numbers need it */
+  .stepper { gap: 0; }
+  .page-number { padding-inline: 0; }
+  .page-total { padding-inline: 0.2rem 0; }
   .canvas-bar .btn svg { display: inline; }
   .canvas-bar .fold-word, .dock .fold-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .canvas-scroll { padding-inline: 1rem; }

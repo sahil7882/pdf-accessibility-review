@@ -75,6 +75,47 @@ function MetaInput(props: {
   );
 }
 
+/** The page number, to type where to go. Past the end is the last page; no number, no move. */
+function PageNumber({ page, pages, onGo }: { page: number; pages: number; onGo: (page: number) => void }) {
+  const [draft, setDraft] = useState(String(page));
+  useEffect(() => setDraft(String(page)), [page]);
+  const go = () => {
+    const n = /^\d+$/.test(draft.trim()) ? Math.min(Math.max(1, Number(draft)), pages) : page;
+    setDraft(String(n));
+    if (n !== page) onGo(n);
+  };
+  return (
+    <>
+      <h2 id="page-heading" className="visually-hidden">
+        Page {page} of {pages}
+      </h2>
+      <label htmlFor="page-number" className="mono-small strong fold-word">
+        Page
+      </label>
+      <input
+        id="page-number"
+        className="page-number"
+        inputMode="numeric"
+        autoComplete="off"
+        aria-describedby="page-heading"
+        title="Type a page number and press Enter"
+        style={{ width: `${String(pages).length + 2}ch` }}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => e.target.select()}
+        onBlur={go}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") go();
+          else if (e.key === "Escape") setDraft(String(page));
+        }}
+      />
+      <span className="mono-small strong page-total" aria-hidden="true">
+        of {pages}
+      </span>
+    </>
+  );
+}
+
 function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(800);
@@ -133,7 +174,14 @@ export function ReviewScreen({ docId }: { docId: string }) {
       setPage(selectedPage);
       setMark(null);
     }
-  }, [selectedPage]);
+  }, [s.selected, selectedPage]);
+
+  // Also when the element is selected already and another page is on screen.
+  const show = useCallback((index: number) => {
+    const { reviewed, select } = useReview.getState();
+    select(index);
+    if (reviewed?.elements[index]) setPage(reviewed.elements[index].page);
+  }, []);
 
   const saving = useSaving();
   // The server drops an earlier export when the review changes.
@@ -426,7 +474,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
 
       <main id="main" tabIndex={-1} className={`studio show-${pane}`}>
         <aside className="pane pane-left" aria-label="Reading order">
-          <OrderList page={page} />
+          <OrderList page={page} onSelect={show} />
         </aside>
 
         <section className="pane pane-center" aria-labelledby="page-heading">
@@ -441,10 +489,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
               >
                 <ChevronLeft size={15} aria-hidden="true" />
               </button>
-              <h2 id="page-heading" className="mono-small strong">
-                <span className="fold-word">Page </span>
-                {page} of {pages}
-              </h2>
+              <PageNumber page={page} pages={pages} onGo={setPage} />
               <button
                 type="button"
                 className="icon-button"
@@ -565,14 +610,14 @@ export function ReviewScreen({ docId }: { docId: string }) {
             confirming={confirmExport}
             onConfirming={setConfirmExport}
             onJump={(index) => {
-              s.select(index);
+              show(index);
               setPane("page");
             }}
           />
           <ReportCard doc={doc} />
           <HeadingsCard
             onShow={(index) => {
-              s.select(index);
+              show(index);
               setPane("page");
             }}
           />
