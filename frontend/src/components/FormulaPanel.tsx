@@ -95,7 +95,7 @@ export function FormulaPanel({ index, docId }: { index: number; docId: string })
   return (
     <div className="context-box formula-box">
       <p className="context-title">
-        <Sigma size={14} aria-hidden="true" /> Formula
+        <Sigma aria-hidden="true" /> Formula
         {e.latex && !editing && <span className="pill pill-ok">LaTeX accepted</span>}
       </p>
 

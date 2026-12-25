@@ -312,13 +312,41 @@ async function openReview(page: Page) {
 test("document list: links to a ready document and has no axe violations", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "Open workbench: layout.pdf" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open layout.pdf" })).toBeVisible();
   await expect(page.getByText("Ready to review")).toBeVisible();
   await expectNoAxeViolations(page);
   // The table layout too.
   await page.getByRole("button", { name: "Table" }).click();
   await expect(page.getByRole("link", { name: "layout.pdf" })).toBeVisible();
   await expectNoAxeViolations(page);
+});
+
+test("document list: shows a page of each PDF, and takes a new one", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/documents", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ json: info({ id: "f".repeat(32), name: "new.pdf", pages: null, status: "failed", error: "not a PDF" }) })
+      : route.fallback(),
+  );
+  await page.goto("/");
+  await expect(page.locator(".proof canvas")).toHaveCount(1);
+
+  const choose = page.getByRole("button", { name: "Choose a PDF" });
+  const upload = page.getByRole("button", { name: "Upload and detect" });
+  await choose.focus();
+  await page.locator("#pdf-file").setInputFiles({ name: "new.pdf", mimeType: "application/pdf", buffer: PDF });
+  await expect(upload).toBeFocused();
+  await expectNoAxeViolations(page);
+  await page.getByRole("button", { name: "Clear new.pdf" }).click();
+  await expect(choose).toBeFocused();
+  await page.locator("#pdf-file").setInputFiles({ name: "new.pdf", mimeType: "application/pdf", buffer: PDF });
+  await upload.click();
+  // A PDF that can't be drawn (this one has no original in the mock) keeps its icon and stays usable.
+  const card = page.getByRole("listitem").filter({ hasText: "new.pdf" });
+  await expect(card).toContainText("not a PDF");
+  await expect(card.locator(".proof svg")).toBeVisible();
+  await expect(page.locator(".proof canvas")).toHaveCount(1);
+  await expect(choose).toBeFocused();
 });
 
 test("review screen has no axe violations", async ({ page }) => {
@@ -400,7 +428,7 @@ test("edits save themselves, also when the reviewer leaves in the middle of typi
   // Leave through the app's own link straight after an edit, and come back.
   await page.getByRole("textbox", { name: "Title" }).fill("Left at once");
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "On the desk" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Documents", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "Workbench", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Left at once");
   await expect.poll(() => saved.at(-1)!.title).toBe("Left at once");
@@ -408,7 +436,7 @@ test("edits save themselves, also when the reviewer leaves in the middle of typi
   // The browser's Back button leaves the field without a blur of its own.
   await page.getByRole("textbox", { name: "Title" }).fill("Back button");
   await page.goBack();
-  await expect(page.getByRole("heading", { name: "On the desk" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Documents", level: 1 })).toBeVisible();
   await expect.poll(() => saved.at(-1)!.title).toBe("Back button");
 });
 

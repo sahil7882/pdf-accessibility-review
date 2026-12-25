@@ -36,7 +36,7 @@ export function BookmarksChoice({ docId }: { docId: string }) {
   if (own === 0)
     return (
       <p className="small bookmarks-line">
-        <Bookmark size={13} aria-hidden="true" />{" "}
+        <Bookmark aria-hidden="true" />{" "}
         {headings
           ? `Bookmarks: ${plural(headings, "bookmark")} from the headings${long ? ", shown when the PDF opens" : ""}.`
           : long
@@ -47,7 +47,7 @@ export function BookmarksChoice({ docId }: { docId: string }) {
   return (
     <fieldset className="choice-group bookmarks-choice">
       <legend className="small strong">
-        <Bookmark size={13} aria-hidden="true" /> The original has {plural(own, "bookmark")}
+        <Bookmark aria-hidden="true" /> The original has {plural(own, "bookmark")}
       </legend>
       <label className="choice">
         <input type="radio" name="bookmarks" checked={choice === "keep"} onChange={() => setBookmarks("keep")} />

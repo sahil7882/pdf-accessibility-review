@@ -38,11 +38,11 @@ The last one opens the app in your browser. Next time, you need only that one.
 
 ## 2. Open your PDF
 
-Drop the PDF on the page, or press **Choose file**, and then press **Upload and detect**. "Upload" only
+Drop the PDF on the page, or press **Choose a PDF**, and then press **Upload and detect**. "Upload" only
 goes as far as the app on your own computer. The first PDF takes longer, because the app downloads its
 layout models once.
 
-When it is ready, press **Open workbench**. You see the reading order on the left, your page with
+When it is ready, press **Open**. You see the reading order on the left, your page with
 numbered boxes in the middle, and the details of the selected box on the right.
 
 ## 3. Check the tags

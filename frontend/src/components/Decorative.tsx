@@ -33,7 +33,7 @@ export function MarkDecorative({ index, pdf }: { index: number; pdf: PDFDocument
           toast("Marked as decorative: screen readers skip it.", "info");
         }}
       >
-        <ImageOff size={14} aria-hidden="true" /> Mark as decorative
+        <ImageOff aria-hidden="true" /> Mark as decorative
       </button>
       <div id="decorative-hint">
         <p className="hint small">
@@ -95,7 +95,7 @@ export function DecorativeCard({ onShowPage }: { onShowPage: (page: number) => v
                     toast(`A figure again (page ${a.page}). ${a.alt ? "Check its alt text." : "It needs alt text."}`);
                   }}
                 >
-                  <Undo2 size={13} aria-hidden="true" /> Not decorative<span className="visually-hidden">({name})</span>
+                  <Undo2 aria-hidden="true" /> Not decorative<span className="visually-hidden">({name})</span>
                 </button>
               </div>
             </li>

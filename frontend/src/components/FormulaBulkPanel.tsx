@@ -228,7 +228,7 @@ function PassProgress(props: { pass: FormulaPass; pending: number; onStop: () =>
   return (
     <div className="result-box neutral">
       <p className="mono-small strong">
-        {running && <Loader2 size={12} className="spin" aria-hidden="true" />} {state} {pass.done} of {pass.total}
+        {running && <Loader2 className="spin" aria-hidden="true" />} {state} {pass.done} of {pass.total}
         {pass.failed > 0 && ` (${pass.failed} could not be read)`}
         {running && left !== null && ` · ${duration(left)} left`}
       </p>

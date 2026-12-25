@@ -36,7 +36,7 @@ function CheckRow({ check, record }: { check: PersonCheck; record: Record }) {
       </p>
       {check.outdated && (
         <p className="small check-old">
-          <AlertTriangle size={13} aria-hidden="true" /> <span>Checked before the last changes.</span>{" "}
+          <AlertTriangle aria-hidden="true" /> <span>Checked before the last changes.</span>{" "}
           <button type="button" className="link-button" onClick={() => void record(check.key, check.result, note)}>
             Still right <span className="visually-hidden">for {check.title}</span>
           </button>
@@ -124,7 +124,7 @@ export function ReportCard({ doc }: { doc: DocumentInfo }) {
       </ul>
       {exported ? (
         <a className="btn btn-light btn-block" href={api.reportUrl(doc.id)} download>
-          <FileText size={14} aria-hidden="true" /> Download the report
+          <FileText aria-hidden="true" /> Download the report
         </a>
       ) : (
         <p className="small">Export the PDF to get its report.</p>

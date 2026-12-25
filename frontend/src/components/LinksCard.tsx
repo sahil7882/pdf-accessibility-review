@@ -53,7 +53,7 @@ function LinkRow({ link, onShow }: { link: DocumentLink; onShow: () => void }) {
           aria-label={`Show the link on page ${link.page}: ${words}`}
           onClick={onShow}
         >
-          <ArrowRight size={13} aria-hidden="true" />
+          <ArrowRight aria-hidden="true" />
         </button>
       </div>
       <div id={`${id}-more`}>
@@ -62,7 +62,7 @@ function LinkRow({ link, onShow }: { link: DocumentLink; onShow: () => void }) {
         </p>
         {warn && (
           <p className="small link-why">
-            <AlertTriangle size={13} aria-hidden="true" /> <span>{WHY[warn]}</span>
+            <AlertTriangle aria-hidden="true" /> <span>{WHY[warn]}</span>
           </p>
         )}
         {given !== undefined && link.text && given !== link.text && (

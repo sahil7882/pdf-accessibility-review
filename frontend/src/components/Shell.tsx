@@ -27,19 +27,9 @@ export function TopNav({ view, actions }: { view: "documents" | "workbench" | "s
   const privacy = privacyLine(useAi((s) => s.settings));
   return (
     <header className="top-nav">
-      <div className="top-nav-left">
-        <a className="brand" href="#/">
-          <span className="brand-mark">PDF Accessibility</span> <span className="brand-name">Review</span>
-          <span className="brand-star" aria-hidden="true">
-            ✦
-          </span>
-        </a>
-        <a className={`local-pill${privacy.cloud ? " cloud" : ""}`} href="#/settings">
-          <span className="dot" aria-hidden="true" />
-          {privacy.cloud ? <Cloud size={11} aria-hidden="true" /> : <Lock size={11} aria-hidden="true" />}
-          {privacy.text}
-        </a>
-      </div>
+      <a className="brand" href="#/">
+        PDF Accessibility Review
+      </a>
       <nav className="segmented" aria-label="Screens">
         <a href="#/" aria-current={view === "documents" ? "page" : undefined}>
           Documents
@@ -57,10 +47,16 @@ export function TopNav({ view, actions }: { view: "documents" | "workbench" | "s
           </span>
         )}
         <a href="#/settings" aria-current={view === "settings" ? "page" : undefined}>
-          <Settings size={13} aria-hidden="true" /> Settings
+          <Settings aria-hidden="true" /> Settings
         </a>
       </nav>
-      <div className="top-nav-actions">{actions}</div>
+      <div className="top-nav-actions">
+        <a className={`local-pill${privacy.cloud ? " cloud" : ""}`} href="#/settings">
+          {privacy.cloud ? <Cloud aria-hidden="true" /> : <Lock aria-hidden="true" />}
+          {privacy.text}
+        </a>
+        {actions}
+      </div>
     </header>
   );
 }
@@ -72,9 +68,9 @@ export function Toaster() {
     <div className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.tone}`}>
-          {t.tone === "success" && <CheckCircle2 size={16} aria-hidden="true" />}
-          {t.tone === "info" && <Info size={16} aria-hidden="true" />}
-          {t.tone === "error" && <AlertCircle size={16} aria-hidden="true" />}
+          {t.tone === "success" && <CheckCircle2 aria-hidden="true" />}
+          {t.tone === "info" && <Info aria-hidden="true" />}
+          {t.tone === "error" && <AlertCircle aria-hidden="true" />}
           <span>{t.message}</span>
         </div>
       ))}

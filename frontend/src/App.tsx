@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { LucideProvider } from "lucide-react";
 import { DocumentList } from "./components/DocumentList";
 import { ReviewScreen } from "./components/ReviewScreen";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -36,12 +37,12 @@ export function App() {
   }, []);
 
   return (
-    <>
+    <LucideProvider size={16} strokeWidth={1.75}>
       <a className="skip-link" href="#main">
         Skip to main content
       </a>
       {docId ? <ReviewScreen key={docId} docId={docId} /> : settings ? <SettingsScreen /> : <DocumentList />}
       <Toaster />
-    </>
+    </LucideProvider>
   );
 }

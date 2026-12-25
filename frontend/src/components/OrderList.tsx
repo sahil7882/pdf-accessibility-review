@@ -103,7 +103,7 @@ const Row = memo(function Row({
           listeners?.onKeyDown?.(event);
         }}
       >
-        {picked === undefined && <GripVertical size={14} className="grip" aria-hidden="true" />}
+        {picked === undefined && <GripVertical className="grip" aria-hidden="true" />}
         <span className="order-num">{index + 1}</span>{" "}
         <span className="tag-badge">{tagOf(e)}</span>{" "}
         <span className="order-main">
@@ -118,14 +118,14 @@ const Row = memo(function Row({
           )}
           {notes.length > 0 && (
             <span className={`order-note${decide ? " decide" : ""}`}>
-              <AlertTriangle size={11} aria-hidden="true" /> {notes[0].message.split(". ")[0]}
+              <AlertTriangle aria-hidden="true" /> {notes[0].message.split(". ")[0]}
               {notes.length > 1 && <span className="muted"> (+{notes.length - 1})</span>}
             </span>
           )}
         </span>{" "}
         {e.confirmed && notes.length === 0 && (
           <span className="checked-mark" title="Checked">
-            <Check size={13} aria-hidden="true" />
+            <Check aria-hidden="true" />
             <span className="visually-hidden">checked</span>
           </span>
         )}
@@ -144,7 +144,7 @@ const Row = memo(function Row({
             aria-label={`Move ${describe(e, index)} up`}
             onClick={() => onMove(index, index - 1)}
           >
-            <ChevronUp size={14} aria-hidden="true" />
+            <ChevronUp aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -153,7 +153,7 @@ const Row = memo(function Row({
             aria-label={`Move ${describe(e, index)} down`}
             onClick={() => onMove(index, index + 1)}
           >
-            <ChevronDown size={14} aria-hidden="true" />
+            <ChevronDown aria-hidden="true" />
           </button>
         </span>
       )}
@@ -315,7 +315,7 @@ export function OrderList({
     <section className={`pane-section order-panel${picking ? " picking" : ""}`} aria-labelledby="order-heading">
       <div className="pane-head">
         <div className="pane-title-row">
-          <h2 id="order-heading" className="mono-title">
+          <h2 id="order-heading" className="section-title">
             Reading order <span className="count-pill">{elements.length}</span>
           </h2>
           <button
@@ -326,12 +326,12 @@ export function OrderList({
             aria-label="Keyboard help"
             onClick={() => setLegend(!legend)}
           >
-            <Keyboard size={14} aria-hidden="true" />
+            <Keyboard aria-hidden="true" />
           </button>
         </div>
         <div className="find-row" role="search" aria-label="Reading order">
           <span className="find-field">
-            <Search size={14} aria-hidden="true" />
+            <Search aria-hidden="true" />
             <input
               type="search"
               className="input-pill"
@@ -422,7 +422,7 @@ export function OrderList({
               )
             }
           >
-            <CheckCheck size={14} aria-hidden="true" /> Check all {uncheckedOnPage.length} on page {page}
+            <CheckCheck aria-hidden="true" /> Check all {uncheckedOnPage.length} on page {page}
           </button>
         )}
         {!sortable && !(picking && picked.size > 0) && (
@@ -460,7 +460,7 @@ export function OrderList({
               </div>
             ) : scope === "issues" ? (
               <div className="empty-pane">
-                <CheckCircle2 size={28} aria-hidden="true" />
+                <CheckCircle2 size={24} aria-hidden="true" />
                 <p className="strong">Nothing needs review</p>
                 <p className="hint">Every figure has alt text, tables have headers and heading levels follow on.</p>
               </div>

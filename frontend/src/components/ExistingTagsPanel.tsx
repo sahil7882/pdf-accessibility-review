@@ -103,7 +103,7 @@ export function ExistingTagsPanel({ docId }: { docId: string }) {
       <p className="small muted">
         {busy ? (
           <>
-            <Loader2 size={12} className="spin" aria-hidden="true" /> Loading the elements…
+            <Loader2 className="spin" aria-hidden="true" /> Loading the elements…
           </>
         ) : (
           "Switching between tagging again and repairing replaces the elements under review; Undo brings them back."
