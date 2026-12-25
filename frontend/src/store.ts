@@ -14,6 +14,7 @@ import {
   listBefore,
   itemLevel,
   MODEL_READ,
+  pageRanges,
   subtreeEnd,
   tableJoin,
   unionBox,
@@ -48,6 +49,8 @@ interface Entry {
 export interface ReviewState {
   reviewed: Reviewed | null;
   selected: number | null;
+  /** Elements picked to change together. They keep their pick when the reading order changes. */
+  picked: ReadonlySet<number>;
   dirty: boolean;
   undoStack: Entry[];
   redoStack: Entry[];
@@ -55,6 +58,13 @@ export interface ReviewState {
   /** `unsaved`: it holds edits the server doesn't have yet. */
   load: (reviewed: Reviewed, unsaved?: boolean) => void;
   select: (index: number | null) => void;
+  setPicked: (indexes: Iterable<number>) => void;
+  /** Change, move or remove several elements in one step. Each returns what was done, or null.
+   * Lists and tables keep their type. `texts`: what a figure's box covers, for one turned into text. */
+  retagMany: (indexes: number[], type: "H" | "P" | "Figure", level?: number, texts?: Map<number, string>) => string | null;
+  /** Put them together, in the order they have, the first at position `to`. */
+  moveMany: (indexes: number[], to: number) => string | null;
+  removeMany: (indexes: number[]) => string | null;
   /** `version` was saved; edits made while it was being saved are still unsaved. */
   markSaved: (version: Reviewed) => void;
   undo: () => void;
@@ -174,6 +184,62 @@ export function promoteIndex(elements: Element[], artifact: Pick<Artifact, "page
   return at === -1 ? elements.length : at;
 }
 
+/** "3 elements (#2–4)"; a long scattered list is only counted. */
+function several(indexes: number[]): string {
+  const n = `${indexes.length} element${indexes.length === 1 ? "" : "s"}`;
+  const ranges = pageRanges(indexes.map((i) => i + 1));
+  return ranges.split(", ").length > 8 ? n : `${n} (#${ranges})`;
+}
+
+/** Turn a heading, paragraph or figure into another of these. */
+function applyTag(el: Element, type: "H" | "P" | "Figure", level?: number, text?: string) {
+  const wasFigure = el.type === "Figure";
+  el.type = type;
+  if (type === "H") el.level = level;
+  else delete el.level;
+  if (type === "Figure") {
+    el.alt ??= "";
+  } else if (wasFigure) {
+    delete el.alt;
+    if (text !== undefined) el.text = text;
+  }
+  // Math or text turned into a figure (or back) is the reviewer's answer to the formula note.
+  if (el.review && (type === "Figure" || wasFigure)) {
+    el.review = el.review.filter((f) => !FORMULA_FLAGS.has(f.code));
+    if (!el.review.length) delete el.review;
+  }
+}
+
+/** Where the elements at `indexes` are after an edit, an undo or a redo. An untouched element is
+ * the same object, or an equal copy (undo copies what it brings back); one that changed in place is
+ * found by its position. Anything else is left out: a lost pick is safer than a wrong one. */
+export function follow(before: Element[], after: Element[], indexes: Iterable<number>): number[] {
+  const wanted = [...indexes];
+  if (!wanted.length || before === after) return wanted;
+  const now = new Map(after.map((e, i) => [e, i]));
+  if (wanted.every((i) => now.has(before[i]))) return wanted.map((i) => now.get(before[i])!);
+
+  const old = new Set(before);
+  const copies = new Map<string, number[]>(); // elements that are new objects, by content
+  after.forEach((e, i) => {
+    if (old.has(e)) return;
+    const key = JSON.stringify(e);
+    copies.set(key, [...(copies.get(key) ?? []), i]);
+  });
+  const found = new Set<number>();
+  const changed: number[] = [];
+  const known = new Set<string>(); // content that was there before: moved, not changed
+  before.forEach((e) => !now.has(e) && known.add(JSON.stringify(e)));
+  for (const i of wanted) {
+    const at = now.get(before[i]) ?? copies.get(JSON.stringify(before[i]))?.shift();
+    if (at !== undefined) found.add(at);
+    else changed.push(i);
+  }
+  if (before.length === after.length)
+    for (const i of changed) if (!old.has(after[i]) && !known.has(JSON.stringify(after[i]))) found.add(i);
+  return [...found].sort((a, b) => a - b);
+}
+
 export const useReview = create<ReviewState>()((set, get) => {
   /** Apply a command: change the document, log `label` in `edits`, push the undo entry. */
   const command = (label: string, recipe: (draft: Reviewed) => void, select?: number | null) => {
@@ -190,7 +256,14 @@ export const useReview = create<ReviewState>()((set, get) => {
       undoStack: [...s.undoStack, { label, patches, inverse }],
       redoStack: [],
       selected: select === undefined ? s.selected : select,
+      picked: new Set(follow(current.elements, next.elements, s.picked)),
     }));
+  };
+
+  /** The elements among `indexes`, in reading order. */
+  const inOrder = (indexes: number[]) => {
+    const elements = get().reviewed?.elements ?? [];
+    return [...new Set(indexes)].filter((i) => elements[i]).sort((a, b) => a - b);
   };
 
   /** Apply a grid edit to table `index`; `line`/`delta` keep the repeated header rows in step. */
@@ -221,25 +294,29 @@ export const useReview = create<ReviewState>()((set, get) => {
   return {
     reviewed: null,
     selected: null,
+    picked: new Set(),
     dirty: false,
     undoStack: [],
     redoStack: [],
 
     load: (reviewed, unsaved = false) =>
-      set({ reviewed, selected: null, dirty: unsaved, undoStack: [], redoStack: [] }),
+      set({ reviewed, selected: null, picked: new Set(), dirty: unsaved, undoStack: [], redoStack: [] }),
     select: (index) => set({ selected: index }),
+    setPicked: (indexes) => set({ picked: new Set(indexes) }),
     markSaved: (version) => set((s) => (s.reviewed === version ? { dirty: false } : {})),
 
     undo: () => {
       const { reviewed, undoStack } = get();
       const entry = undoStack.at(-1);
       if (!reviewed || !entry) return;
+      const next = applyPatches(reviewed, entry.inverse);
       set((s) => ({
-        reviewed: applyPatches(reviewed, entry.inverse),
+        reviewed: next,
         undoStack: s.undoStack.slice(0, -1),
         redoStack: [...s.redoStack, entry],
         dirty: true,
-        selected: clamp(s.selected, applyPatches(reviewed, entry.inverse).elements.length),
+        selected: clamp(s.selected, next.elements.length),
+        picked: new Set(follow(reviewed.elements, next.elements, s.picked)),
       }));
     },
     redo: () => {
@@ -253,6 +330,7 @@ export const useReview = create<ReviewState>()((set, get) => {
         undoStack: [...s.undoStack, entry],
         dirty: true,
         selected: clamp(s.selected, next.elements.length),
+        picked: new Set(follow(reviewed.elements, next.elements, s.picked)),
       }));
     },
 
@@ -262,24 +340,58 @@ export const useReview = create<ReviewState>()((set, get) => {
       const newLevel = type === "H" ? (level ?? e.level ?? 1) : undefined;
       if (e.type === type && e.level === newLevel) return;
       const name = type === "H" ? `H${newLevel}` : type;
-      command(`${describe(e, index)} retagged as ${name}`, (d) => {
-        const el = d.elements[index];
-        const wasFigure = el.type === "Figure";
-        el.type = type;
-        if (type === "H") el.level = newLevel;
-        else delete el.level;
-        if (type === "Figure") {
-          el.alt ??= "";
-        } else if (wasFigure) {
-          delete el.alt;
-          if (text !== undefined) el.text = text;
-        }
-        // Math or text turned into a figure (or back) is the reviewer's answer to the formula note.
-        if (el.review && (type === "Figure" || wasFigure)) {
-          el.review = el.review.filter((f) => !FORMULA_FLAGS.has(f.code));
-          if (!el.review.length) delete el.review;
-        }
+      command(`${describe(e, index)} retagged as ${name}`, (d) => applyTag(d.elements[index], type, newLevel, text));
+    },
+
+    retagMany: (indexes, type, level = 1, texts) => {
+      const elements = get().reviewed?.elements ?? [];
+      const target = type === "H" ? level : undefined;
+      const change = inOrder(indexes).filter(
+        (i) => BOXED.has(elements[i].type) && !(elements[i].type === type && elements[i].level === target),
+      );
+      if (!change.length) return null;
+      const label = `${several(change)} retagged as ${type === "H" ? `H${level}` : type}`;
+      command(label, (d) => {
+        for (const i of change) applyTag(d.elements[i], type, target, texts?.get(i));
       });
+      return label;
+    },
+
+    moveMany: (indexes, to) => {
+      const elements = get().reviewed?.elements ?? [];
+      const moved = inOrder(indexes);
+      const at = Math.min(Math.max(0, to), elements.length - moved.length);
+      if (!moved.length || moved.every((i, k) => i === at + k)) return null;
+      const gone = new Set(moved);
+      const order = elements.map((_, i) => i).filter((i) => !gone.has(i));
+      order.splice(at, 0, ...moved);
+      const label = `reading order: ${several(moved)} moved to position ${at + 1}`;
+      const { selected } = get();
+      command(
+        label,
+        (d) => {
+          d.elements = order.map((i) => elements[i]);
+        },
+        selected === null ? null : order.indexOf(selected),
+      );
+      return label;
+    },
+
+    removeMany: (indexes) => {
+      const elements = get().reviewed?.elements ?? [];
+      const gone = inOrder(indexes);
+      if (!gone.length) return null;
+      const label = `${several(gone)} removed: ${gone.length === 1 ? "its" : "their"} content becomes an Artifact`;
+      const { selected } = get();
+      command(
+        label,
+        (d) => {
+          const drop = new Set(gone);
+          d.elements = elements.filter((_, i) => !drop.has(i));
+        },
+        selected === null || gone.includes(selected) ? null : selected - gone.filter((i) => i < selected).length,
+      );
+      return label;
     },
 
     levelHeadings: (indexes, to) => {

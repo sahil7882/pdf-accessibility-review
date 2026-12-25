@@ -49,6 +49,7 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
   const [proxy, setProxy] = useState<PDFPageProxy | null>(null);
   const reviewed = useReview((s) => s.reviewed);
   const selected = useReview((s) => s.selected);
+  const picked = useReview((s) => s.picked);
   const select = useReview((s) => s.select);
   const setBox = useReview((s) => s.setBox);
   const addElement = useReview((s) => s.addElement);
@@ -255,7 +256,7 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
                     if (node) boxRefs.current.set(index, node);
                     else boxRefs.current.delete(index);
                   }}
-                  className={`box${isSelected ? " selected" : ""}`}
+                  className={`box${isSelected ? " selected" : ""}${picked.has(index) ? " picked" : ""}`}
                   {...r}
                   rx={2 * px}
                   role="button"

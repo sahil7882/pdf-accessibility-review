@@ -53,6 +53,67 @@ describe("commands", () => {
     expect(types()[0]).toBe("H1");
   });
 
+  it("several elements are retagged in one step; lists and tables keep their type", () => {
+    const d = doc();
+    d.elements.push({ type: "L", page: 2, bbox: [72, 400, 500, 500], items: [] });
+    state().load(d);
+    expect(state().retagMany([4, 3, 1, 2, 1], "H", 2, new Map([[2, "Text in the box"]]))).toBe("3 elements (#2–4) retagged as H2");
+    expect(types()).toEqual(["H1", "H2", "H2", "H2", "L"]);
+    expect(state().reviewed!.elements[2]).toMatchObject({ text: "Text in the box" });
+    expect(state().reviewed!.elements[2].alt).toBeUndefined();
+    expect(state().retagMany([1, 4], "H", 2)).toBeNull();
+    state().undo();
+    expect(state().reviewed!.elements).toEqual(d.elements);
+  });
+
+  it("several elements move together and keep their order, and the picks and selection go with them", () => {
+    state().setPicked([0, 2]);
+    state().select(3);
+    expect(state().moveMany([2, 0], 2)).toBe("reading order: 2 elements (#1, 3) moved to position 3");
+    expect(types()).toEqual(["P", "P", "H1", "Figure"]);
+    expect([...state().picked]).toEqual([2, 3]);
+    expect(state().selected).toBe(1);
+    expect(state().moveMany([2, 3], 99)).toBeNull(); // at the end already
+    expect(state().moveMany([2, 3], -5)).not.toBeNull();
+    expect(types()).toEqual(["H1", "Figure", "P", "P"]);
+    state().undo();
+    state().undo();
+    expect(types()).toEqual(["H1", "P", "Figure", "P"]);
+    expect([...state().picked].sort()).toEqual([0, 2]);
+  });
+
+  it("several elements are removed in one step", () => {
+    state().select(3);
+    state().setPicked([1, 2]);
+    expect(state().removeMany([1, 2])).toBe("2 elements (#2–3) removed: their content becomes an Artifact");
+    expect(types()).toEqual(["H1", "P"]);
+    expect(state().selected).toBe(1);
+    expect(state().picked.size).toBe(0);
+    state().undo();
+    expect(types()).toEqual(["H1", "P", "Figure", "P"]);
+  });
+
+  it("picks follow the elements through other edits", () => {
+    state().setPicked([1, 3]);
+    state().setAlt(2, "A bridge");
+    state().retag(1, "H", 2); // changed in place: still picked
+    expect([...state().picked]).toEqual([1, 3]);
+    state().remove(0);
+    expect([...state().picked]).toEqual([0, 2]);
+    state().remove(0); // a picked one goes, the other stays picked
+    expect([...state().picked]).toEqual([1]);
+    state().undo();
+    state().undo();
+    expect([...state().picked]).toEqual([3]);
+    state().undo(); // the retag of #2: not a picked one any more
+    state().setPicked([1]);
+    state().redo();
+    expect(types()[1]).toBe("H2");
+    expect([...state().picked]).toEqual([1]);
+    state().load(doc());
+    expect(state().picked.size).toBe(0);
+  });
+
   it("retag changes type and level, logs an edit and marks the review dirty", () => {
     state().retag(1, "H", 2);
     expect(types()).toEqual(["H1", "H2", "Figure", "P"]);

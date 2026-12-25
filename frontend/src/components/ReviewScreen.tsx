@@ -474,7 +474,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
 
       <main id="main" tabIndex={-1} className={`studio show-${pane}`}>
         <aside className="pane pane-left" aria-label="Reading order">
-          <OrderList page={page} onSelect={show} />
+          <OrderList page={page} pdf={pdf} onSelect={show} />
         </aside>
 
         <section className="pane pane-center" aria-labelledby="page-heading">
