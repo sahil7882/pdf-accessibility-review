@@ -10,11 +10,14 @@ const cell = (row: number, col: number, text: string, header: TableCell["header"
 const headers = (cells: TableCell[]) => readCells(cells).map((r) => r.map((c) => c.headers.join("/")));
 
 describe("writtenLevels", () => {
-  // What the pinned tagging engine wrote for these levels.
+  // The same cases as the writer's self-test.
   it.each([
-    [[1, 3, 3, 2, 4, 6, 1, 3, 5, 2, 3, 1, 4, 1, 3], [1, 2, 2, 1, 2, 3, 1, 2, 3, 1, 2, 1, 2, 1, 2]],
-    [[3, 2, 1, 3, 4, 2, 5, 5, 6, 3, 1, 2, 2, 3, 2], [1, 1, 1, 2, 3, 1, 2, 2, 3, 1, 1, 2, 2, 3, 2]],
-    [[2, 4, 4, 3, 2, 1, 6, 6, 4, 5, 2, 2, 3, 2, 4], [1, 2, 2, 1, 1, 1, 2, 2, 1, 2, 1, 1, 2, 1, 2]],
+    [[], []],
+    [[1, 2, 3, 3, 2, 1, 2], [1, 2, 3, 3, 2, 1, 2]],
+    [[1, 3, 2], [1, 2, 2]],
+    [[1, 3, 3, 4, 2, 3], [1, 2, 2, 3, 2, 3]],
+    [[2, 3, 2], [1, 2, 1]],
+    [[3, 2, 1, 2], [1, 1, 1, 2]],
   ])("%j", (set, written) => expect(writtenLevels(set)).toEqual(written));
 });
 

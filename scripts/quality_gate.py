@@ -2,12 +2,13 @@
 
 Checks, in order (stops at the first failing stage unless --keep-going):
   1. lint      ruff check + ruff format --check on the Python sources and tests
-  2. tests     pytest in backend/ (skipped with a warning while there are none)
-  3. java      the tag writer compiles against the pinned Accessure jar; its self-test passes
+  2. java      the tag writer compiles against the pinned Accessure jar; its self-test passes
+  3. tests     pytest in backend/, with the writer just compiled (skipped with a warning while
+               there are none)
   4. pipeline  for every sample in GATE_SAMPLES:
                  detect (CLI) -> reviewed JSON (proposals + the sample's simulated reviewer
                  edits, spikes/make_reviewed.py) -> export (pdf_accessibility_review.export: writer +
-                 finalize); then: no dropped blocks, no writer warnings, no text left as Artifact, veraPDF PDF/UA-1 failures must be within the sample's allow-list,
+                 finalize); then: no dropped blocks, no writer warnings (but the heading levels in GATE_HEADING_LEVELS), no text left as Artifact, veraPDF PDF/UA-1 failures must be within the sample's allow-list,
                  every page must render pixel-identical, the characters must be identical,
                  and the font report on the original must predict the font rules that fail
 
@@ -19,8 +20,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,6 +51,12 @@ GATE_SAMPLES: dict[str, tuple[str, dict[str, str]]] = {
 # sample file -> structure-element counts the tagged result must have (checked exactly).
 GATE_STRUCTURE: dict[str, dict[str, int]] = {
     "schedule_embedded_untagged.pdf": {"L": 1, "LI": 10, "Table": 1, "TR": 17, "TH": 3},
+}
+
+# sample file -> heading levels the writer must change, and how often (checked exactly). The
+# proposals for this sample go from H1 to H3, and its edit set is "none": no reviewer fixes them.
+GATE_HEADING_LEVELS: dict[str, dict[str, int]] = {
+    "syllabus_untagged.pdf": {"set to level 3, written as level 2": 8},
 }
 
 # sample file -> (text, page) that must be tagged content on exactly that page and nowhere else:
@@ -231,8 +240,21 @@ def gate_pipeline() -> None:
                 # The writer reports what it could not do. On gate samples that is a
                 # failure: a WARNING means structure was dropped or guessed, and real text left
                 # as Artifact means content a screen reader will never announce.
+                releveled: Counter[str] = Counter()
                 for line in result.writer.warnings:
-                    failures.append(f"{name}: [writer] {line}")
+                    level = re.match(
+                        r"WARNING #\d+ H: (set to level \d, written as level \d)", line
+                    )
+                    if level:
+                        releveled[level[1]] += 1
+                    else:
+                        failures.append(f"{name}: [writer] {line}")
+                expected = GATE_HEADING_LEVELS.get(name, {})
+                if releveled != expected:
+                    failures.append(
+                        f"{name}: heading levels changed: {dict(releveled)}, "
+                        f"expected {expected}"
+                    )
                 if result.writer.text_left_as_artifact:
                     failures.append(
                         f"{name}: {result.writer.text_left_as_artifact} real text chunk(s) "
@@ -287,7 +309,7 @@ def gate_pipeline() -> None:
 
 def main() -> int:
     keep_going = "--keep-going" in sys.argv
-    stages = [gate_lint, gate_tests, gate_java]
+    stages = [gate_lint, gate_java, gate_tests]
     if "--skip-pipeline" not in sys.argv:
         stages.append(gate_pipeline)
     for s in stages:

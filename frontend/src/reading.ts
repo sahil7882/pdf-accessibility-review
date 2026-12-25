@@ -37,18 +37,14 @@ export type ReadBlock = Base &
   );
 
 /**
- * The levels the tagging engine writes. It never writes a gap: a heading deeper than the one before
- * goes one level down, whatever its own level, and one that is higher goes up by the difference.
- * So after a skipped level, headings that were right can come out higher than they were set.
+ * The levels the export writes, without gaps (`levelsWithoutGaps` in the writer): a heading's depth
+ * in the outline, one below the nearest earlier heading of a higher rank.
  */
 export function writtenLevels(levels: number[]): number[] {
-  let set = 0;
-  let written = 0;
+  const above: number[] = [];
   return levels.map((level) => {
-    if (level > set) written += 1;
-    else written = Math.max(1, written - (set - level));
-    set = level;
-    return written;
+    while (above.length && above[above.length - 1] >= level) above.pop();
+    return above.push(level);
   });
 }
 
@@ -114,6 +110,7 @@ interface OpenTable {
 
 export function readingOf(elements: Element[]): ReadBlock[] {
   const headings = elements.flatMap((e, i) => (e.type === "H" ? [i] : []));
+  headings.sort((a, b) => elements[a].page - elements[b].page); // the export goes page by page
   const written = new Map(
     writtenLevels(headings.map((i) => elements[i].level ?? 1)).map((level, k) => [headings[k], level]),
   );

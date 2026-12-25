@@ -33,6 +33,20 @@ public final class WriterSelfTest {
         check(got.equals(expectedLabel), "labelLength(\"" + line + "\") gave \"" + got + "\", expected \"" + expectedLabel + "\"");
     }
 
+    private static void levels(List<Integer> set, List<Integer> expected) {
+        List<Integer> got = ReviewedTagWriter.levelsWithoutGaps(set);
+        check(got.equals(expected), "levelsWithoutGaps(" + set + ") gave " + got + ", expected " + expected);
+    }
+
+    private static void headingLevels() {
+        levels(List.of(), List.of());
+        levels(List.of(1, 2, 3, 3, 2, 1, 2), List.of(1, 2, 3, 3, 2, 1, 2)); // no gap: unchanged
+        levels(List.of(1, 3, 2), List.of(1, 2, 2)); // the H2 after the gap stays an H2
+        levels(List.of(1, 3, 3, 4, 2, 3), List.of(1, 2, 2, 3, 2, 3)); // equal headings stay equal
+        levels(List.of(2, 3, 2), List.of(1, 2, 1)); // the first heading must be an H1
+        levels(List.of(3, 2, 1, 2), List.of(1, 1, 1, 2));
+    }
+
     private static Cell cell(int row, int col) {
         return new Cell(row, col, 1, 1);
     }
@@ -125,6 +139,7 @@ public final class WriterSelfTest {
     }
 
     public static void main(String[] args) {
+        headingLevels();
         // List labels: the label (and the spaces after it) becomes Lbl, the rest LBody.
         label("• Reading closely", "• ");
         label("◦ nested bullet", "◦ ");

@@ -318,8 +318,8 @@ Rules:
 tree (figure chunks count via their operators). Otherwise the writer reports "claimed text
 missing from the structure tree", naming the element that claimed it. Keep it: it is what
 catches silent text loss.
-Every `[writer] WARNING` line means structure was dropped or guessed. The quality gate fails
-on any WARNING, and on any real text left as Artifact.
+Every `[writer] WARNING` line means structure was dropped, guessed or changed. The quality gate fails
+on any WARNING but the heading level changes it expects in one unreviewed sample, and on any real text left as Artifact.
 
 5. Continuations: each part is built on its own page (StreamInfo has no page, so one object
    can't span pages). The writer checks a table part has the same column count as the part it
@@ -335,10 +335,10 @@ on any WARNING, and on any real text left as Artifact.
    refs fixed. Any mismatch → nothing merged, finalize raises `MergeError` and export writes nothing.
 6. `DocumentProcessor.setIDs` / `setIndexesForDocumentContents`, then
    `AutoTagger.tagAsIs(new ExtractionResult(contents, ns, null), null)` and `saveTo`.
-7. Accessure normalises heading levels (no skips) and builds the ParentTree, RoleMap, Artifacts and link OBJRs.
-   A heading deeper than the one before it is written one level below that one, whatever its own level;
-   a higher one goes up by the difference between the two set levels (never above H1). So a skipped
-   level also changes headings after it: H1, H3, H2 is written as H1, H2, H1.
+7. Heading levels are written without gaps, as PDF/UA-1 requires (`closeHeadingGaps`, before step 6): a heading's
+   level is its depth in the outline, so H1, H3, H2 is written as H1, H2, H2, and an outline without gaps stays as
+   it was set. Each change is a WARNING in the export. (Left to itself, the engine closes gaps silently and moves
+   the headings after them too.) Accessure then builds the ParentTree, RoleMap, Artifacts and link OBJRs.
    It sets each TH's Scope from its position (Column, Row, or Both for a corner).
 
 **Complex tables (Headers/IDs):** after the merge and the list nesting, finalize runs
@@ -619,8 +619,8 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
 - **Read as text:** the dock swaps the page for the whole document as text, the way a screen reader
   gives it (`reading.ts`, tested without the UI). It follows what the export writes: page parts are
   joined, blocks are read inside their list item, each table cell comes with the headers that
-  `table_headers.py` would link to it, and headings have the levels the engine writes. A heading whose
-  level the engine changes is marked. Links are not announced yet.
+  `table_headers.py` would link to it, and headings have the levels the writer gives them. A heading whose
+  level the writer changes is marked. Links are not announced yet.
 - **Long documents:** a 700-page book has over 10,000 elements. Review notes are computed once
   per edit; the reading order has a "Page n" view (the default above 300 elements) and pages its
   lists 100 rows at a time, turning to the list page that holds the selection; headers/footers and
