@@ -12,7 +12,7 @@ It runs on your computer. Documents are never uploaded unless you turn on a clou
 yourself. Use it for PDF/UA-1, WCAG 2.1 AA, Section 508, ADA Title II and European Accessibility Act
 work.
 
-![The review workbench: reading order on the left, the page with numbered boxes in the middle, the element inspector and export checks on the right](docs/screenshots/review-workbench.png)
+![The review workbench: reading order on the left, a course syllabus with numbered boxes in the middle, and on the right the selected heading with its suggested check](docs/screenshots/review-workbench.png)
 
 **[Install](#install)** ·
 **[Guide: tag a PDF without Acrobat](docs/guides/tag-a-pdf-without-acrobat.md)** ·
@@ -28,7 +28,12 @@ work.
   headers (and say what an empty header cell stands for), join small tables that share one header
   row, nest list items in the item before them, keep an item's second paragraph or table inside
   that item, mark images that say nothing as decorative and headers and footers as decoration.
-- See the outline your headings make, and set the level of several headings in one step.
+- Read the whole document as text, the way a screen reader reads it, before you export: heading
+  levels, the length of each list, the headers of each table cell and the alt text.
+- Find elements by their text or type, go to a page by its number, and change, move, check or remove
+  several elements at once.
+- See the outline your headings make, and set the level of several headings in one step. If the levels
+  skip one, the export closes the gap and lists each heading it changed.
 - Repair a PDF that is already tagged, or see how much of it its tags cover.
 - Turn formulas into LaTeX with a model that runs on your computer, or with the AI provider you
   connected: one at a time, checked against the page, or a whole book's worth at once.
@@ -133,10 +138,12 @@ All screenshots use the synthetic sample documents from the test fixtures.
 
 | | |
 |---|---|
-| ![Document library with upload, status filters and cards for each document](docs/screenshots/documents.png) | ![Table selected: header rows and columns, a preview of how a screen reader pairs headers with cells, and buttons to merge or split rows and columns](docs/screenshots/table-headers-and-grid.png) |
-| **Documents:** upload, detection status, export result. | **Tables:** set header rows and columns, fix the grid. |
-| ![List selected: its items with buttons to join, split or turn them into paragraphs](docs/screenshots/list-items.png) | ![Export result: machine checks passed (veraPDF, PDF/UA-1) and the reviewer's record](docs/screenshots/export-machine-checks-passed.png) |
-| **Lists:** check, join and split items. | **Export:** veraPDF result and what the reviewer checked. |
+| ![Documents page: a place to drop a PDF, and a card for each document with its first page and status](docs/screenshots/documents.png) | ![The document as text: "heading level 2 Grading", then the table row by row, with the column header read before each value](docs/screenshots/read-as-text.png) |
+| **Documents:** upload, detection status, export result. | **Read as text:** what a screen reader will say. |
+| ![Table selected: header rows and columns, a preview of how a screen reader pairs headers with cells, and buttons to merge or split rows and columns](docs/screenshots/table-headers-and-grid.png) | ![List selected: its three items with buttons to indent them, join them or turn the list into paragraphs](docs/screenshots/list-items.png) |
+| **Tables:** set header rows and columns, fix the grid. | **Lists:** join and indent items, or turn them into paragraphs. |
+| ![The chart selected, with its alternative text typed in](docs/screenshots/guide-alt-text.png) | ![Export result: machine checks passed (veraPDF, PDF/UA-1), 28 of 28 elements checked, and what machine checks cannot judge](docs/screenshots/guide-export.png) |
+| **Pictures:** describe them, or mark them as decorative. | **Export:** veraPDF result and what the reviewer checked. |
 
 ## How it works
 

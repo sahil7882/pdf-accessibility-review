@@ -5,7 +5,7 @@ for an untagged PDF (headings, reading order, lists, tables), and you review the
 then saves a tagged copy that looks exactly like the original, and checks it against PDF/UA-1 with
 veraPDF.
 
-![The review workbench: reading order on the left, the page with numbered boxes in the middle, the element inspector and export checks on the right](https://raw.githubusercontent.com/sahil7882/pdf-accessibility-review/main/docs/screenshots/review-workbench.png)
+![The review workbench: reading order on the left, a course syllabus with numbered boxes in the middle, and on the right the selected heading with its suggested check](https://raw.githubusercontent.com/sahil7882/pdf-accessibility-review/main/docs/screenshots/review-workbench.png)
 
 ## Install
 
