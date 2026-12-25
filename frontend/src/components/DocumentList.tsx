@@ -1,19 +1,8 @@
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowRight,
-  ArrowUpRight,
-  Check,
-  FileText,
-  FolderOpen,
-  LayoutGrid,
-  Loader2,
-  Table as TableIcon,
-  Trash2,
-  Upload,
-  X,
-} from "lucide-react";
+import { AlertCircle, AlertTriangle, Check, FileText, LayoutGrid, Loader2, Table as TableIcon, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Switch } from "./Switch";
+import { withTransition } from "../motion";
+import { PageProof } from "./PageProof";
 import { Pager, pageSlice } from "./Pager";
 import { api } from "../api";
 import { privacyLine, useAi } from "../aiSettings";
@@ -33,7 +22,6 @@ const STAGE: Record<string, string> = {
 
 type Filter = "All" | "Ready" | "Processing" | "Failed";
 const FILTERS: Filter[] = ["All", "Ready", "Processing", "Failed"];
-const ACCENTS = ["ube", "pistachio", "banoffee"] as const;
 
 const processing = (d: DocumentInfo) => d.status !== "ready" && d.status !== "failed";
 const matches = (d: DocumentInfo, f: Filter) =>
@@ -43,58 +31,63 @@ const matches = (d: DocumentInfo, f: Filter) =>
   (f === "Failed" && d.status === "failed");
 
 function ExportBadge({ doc }: { doc: DocumentInfo }) {
-  if (doc.export_status !== "exported") return null;
   const passed = doc.export_result?.machine_checks_passed;
   return (
     <span className={`pill ${passed ? "pill-ok" : "pill-warn"}`}>
-      {passed ? <Check size={11} aria-hidden="true" /> : <AlertTriangle size={11} aria-hidden="true" />}
+      {passed ? <Check aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
       {passed ? "Exported · machine checks passed" : "Exported · checks found problems"}
     </span>
   );
 }
 
-function StatusBadge({ doc }: { doc: DocumentInfo }) {
-  if (doc.status === "ready")
-    return (
-      <span className="pill pill-dark">
-        <span className="dot" aria-hidden="true" />
-        Ready to review
-      </span>
-    );
+function Status({ doc }: { doc: DocumentInfo }) {
   if (doc.status === "failed")
     return (
       <span className="pill pill-danger">
-        <AlertTriangle size={11} aria-hidden="true" />
+        <AlertTriangle aria-hidden="true" />
         Failed
       </span>
     );
+  if (doc.status === "ready" && doc.export_status === "exported") return <ExportBadge doc={doc} />;
   return (
-    <span className="pill pill-light">
-      <Loader2 size={11} className="spin" aria-hidden="true" />
+    <span className="status">
+      {processing(doc) && <Loader2 className="spin" aria-hidden="true" />}
       {STAGE[doc.status] ?? doc.status}
     </span>
   );
 }
 
+const pagesOf = (d: DocumentInfo) => (d.pages ? `${d.pages} ${d.pages === 1 ? "page" : "pages"}` : null);
+
 function DeleteControl({ doc, onDelete }: { doc: DocumentInfo; onDelete: (d: DocumentInfo) => void }) {
   const [confirming, setConfirming] = useState(false);
   const yes = useRef<HTMLButtonElement>(null);
+  const bin = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
   useEffect(() => {
     if (confirming) yes.current?.focus();
+    else if (asked.current) bin.current?.focus(); // back to where the question came from
+    asked.current = confirming;
   }, [confirming]);
   if (!confirming)
     return (
       <button
         type="button"
+        ref={bin}
         className="icon-button"
         onClick={() => setConfirming(true)}
         aria-label={`Delete ${doc.name}`}
       >
-        <Trash2 size={15} aria-hidden="true" />
+        <Trash2 aria-hidden="true" />
       </button>
     );
   return (
-    <span className="confirm-delete" role="group" aria-label={`Delete ${doc.name} and all its files?`}>
+    <span
+      className="confirm-delete"
+      role="group"
+      aria-label={`Delete ${doc.name} and all its files?`}
+      onKeyDown={(e) => e.key === "Escape" && setConfirming(false)}
+    >
       <span aria-hidden="true">Delete?</span>
       <button type="button" ref={yes} className="btn btn-danger btn-sm" onClick={() => onDelete(doc)}>
         Yes, delete
@@ -102,6 +95,15 @@ function DeleteControl({ doc, onDelete }: { doc: DocumentInfo; onDelete: (d: Doc
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirming(false)}>
         Cancel
       </button>
+    </span>
+  );
+}
+
+/** The same margin tag as in the workbench. The word after it says what it means. */
+function Tag({ type, text }: { type: string; text: string }) {
+  return (
+    <span className={`tag-badge t-${type}`} aria-hidden="true">
+      {text}
     </span>
   );
 }
@@ -119,6 +121,8 @@ export function DocumentList() {
   const [filter, setFilter] = useState<Filter>("All");
   const [layout, setLayout] = useState<"grid" | "table">("grid");
   const fileInput = useRef<HTMLInputElement>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const uploadButton = useRef<HTMLButtonElement>(null);
   const watching = useRef(new Map<string, () => void>());
 
   const update = useCallback((doc: DocumentInfo) => {
@@ -156,21 +160,32 @@ export function DocumentList() {
     setUploadError(null);
   }
 
+  function clear() {
+    setFile(null);
+    if (fileInput.current) fileInput.current.value = "";
+  }
+
+  // "Choose a PDF" and "Upload and detect" take each other's place, so a focus lost with one goes to the other.
+  const hadFile = useRef(false);
+  useEffect(() => {
+    if (document.activeElement === document.body) {
+      if (file && !hadFile.current) uploadButton.current?.focus();
+      if (!file && hadFile.current) chooseButton.current?.focus();
+    }
+    hadFile.current = file !== null;
+  }, [file]);
+
   async function onUpload(event?: React.FormEvent) {
     event?.preventDefault();
-    if (!file) {
-      setUploadError("Choose a PDF file first.");
-      return;
-    }
+    if (!file || busy) return;
     setBusy(true);
     setUploadError(null);
     try {
       const doc = await api.upload(file);
-      setDocs((prev) => [doc, ...(prev ?? [])]);
+      withTransition(() => setDocs((prev) => [doc, ...(prev ?? [])]));
       toast(`${doc.name} uploaded. Detecting its structure on this computer.`, "info");
       watch(doc);
-      setFile(null);
-      if (fileInput.current) fileInput.current.value = "";
+      clear();
     } catch (e) {
       setUploadError(`Upload failed: ${(e as Error).message}`);
     } finally {
@@ -182,8 +197,9 @@ export function DocumentList() {
     try {
       await api.remove(doc.id);
       forgetReview(doc.id);
-      setDocs((prev) => (prev ?? []).filter((d) => d.id !== doc.id));
+      withTransition(() => setDocs((prev) => (prev ?? []).filter((d) => d.id !== doc.id)));
       toast(`${doc.name} deleted.`, "info");
+      document.getElementById("main")?.focus({ preventScroll: true }); // the button pressed is gone
     } catch (e) {
       toast(`Could not delete ${doc.name}: ${(e as Error).message}`, "error");
     }
@@ -203,239 +219,179 @@ export function DocumentList() {
 
   return (
     <div className="screen screen-documents">
-      <TopNav
-        view="documents"
-        actions={
-          <button type="button" className="btn btn-dark" onClick={() => fileInput.current?.click()}>
-            <Upload size={14} aria-hidden="true" />
-            Upload PDF
-          </button>
-        }
-      />
+      <TopNav view="documents" />
 
-      <main id="main" tabIndex={-1}>
-        <section className="hero page-width">
-          <p className="kicker">
-            {cloud
-              ? "Review workbench · AI is on: page crops can go to the provider in Settings"
-              : "Local review workbench · documents stay on this computer"}
-          </p>
-          <div className="hero-row">
-            <h1 className="display">On the desk</h1>
-            <p className="editorial quote">
-              “Structure proposed by the machine, checked by veraPDF, confirmed by a person.
-              {cloud ? "" : " Nothing leaves your computer."}”
-            </p>
-          </div>
-        </section>
-
-        <div className="marquee" aria-hidden="true">
-          <div className="marquee-track">
-            {[0, 1].map((n) => (
-              <span key={n} className="marquee-group">
-                <span className="outline">{cloud ? "AI suggestions on" : "Local only"}</span>
-                <span className="star">✦</span>
-                <span>{cloud ? "A person checks every suggestion" : "Documents stay on this computer"}</span>
-                <span className="star">✦</span>
-                <span className="outline">Machine checks by veraPDF</span>
-                <span className="star">✦</span>
-                <span>A person confirms the rest</span>
-                <span className="star">✦</span>
-              </span>
-            ))}
-          </div>
+      <main id="main" tabIndex={-1} className="page-width stack">
+        <div className="page-intro">
+          <h1 className="page-title">Documents</h1>
+          <p>Check and correct the tags a screen reader follows, then save a tagged copy of your PDF</p>
         </div>
 
-        <div className="page-width stack">
-          <form
-            className={`dropzone${dragging ? " dragging" : ""}`}
-            onSubmit={onUpload}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragging(false);
-              choose(e.dataTransfer.files?.[0]);
-            }}
-          >
-            <input
-              id="pdf-file"
-              ref={fileInput}
-              type="file"
-              accept="application/pdf,.pdf"
-              className="visually-hidden"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(e) => choose(e.target.files?.[0])}
-            />
-            <div className="dropzone-text">
-              <span className="tile-icon" aria-hidden="true">
-                <Upload size={20} />
-              </span>
-              <div>
-                <h2 className="card-title">PDF to make accessible</h2>
-                <p className="hint">
-                  Drop an untagged PDF here or choose a file. Headings, lists, tables and reading order are
-                  detected on this computer.
-                </p>
-                {file && (
-                  <span className="file-chip">
-                    <FileText size={12} aria-hidden="true" />
-                    {file.name}
-                    <button type="button" aria-label={`Clear ${file.name}`} onClick={() => setFile(null)}>
-                      <X size={12} aria-hidden="true" />
-                    </button>
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="dropzone-actions">
-              <button type="button" className="btn btn-light" onClick={() => fileInput.current?.click()}>
-                <FolderOpen size={14} aria-hidden="true" />
-                Choose file
-              </button>
-              <button type="submit" className="btn btn-dark" disabled={busy}>
-                {busy && <Loader2 size={14} className="spin" aria-hidden="true" />}
-                {busy ? "Uploading…" : "Upload and detect"}
-                {!busy && <ArrowRight size={14} aria-hidden="true" />}
-              </button>
-            </div>
-            {uploadError && (
-              <p className="alert alert-error" role="alert">
-                <AlertCircle size={16} aria-hidden="true" />
-                {uploadError}
+        <form
+          className={`dropzone${dragging ? " dragging" : ""}`}
+          aria-label="Add a PDF"
+          onSubmit={onUpload}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            choose(e.dataTransfer.files?.[0]);
+          }}
+        >
+          <input
+            id="pdf-file"
+            ref={fileInput}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="visually-hidden"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => choose(e.target.files?.[0])}
+          />
+          {file ? (
+            <>
+              <p className="chosen-file">
+                <FileText aria-hidden="true" />
+                <span>{file.name}</span>
               </p>
-            )}
-          </form>
+              <div className="dropzone-actions">
+                <button type="button" className="btn btn-ghost" aria-label={`Clear ${file.name}`} onClick={clear} disabled={busy}>
+                  <X aria-hidden="true" />
+                  Clear
+                </button>
+                {/* Not disabled while busy: a disabled button would lose the focus. */}
+                <button type="submit" ref={uploadButton} className="btn btn-dark" aria-disabled={busy}>
+                  {busy ? <Loader2 className="spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                  {busy ? "Uploading…" : "Upload and detect"}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <p className="strong">Drop a PDF here</p>
+                <p className="hint">
+                  Its <Tag type="H" text="H1" /> headings, <Tag type="P" text="P" /> paragraphs, <Tag type="L" text="L" /> lists,{" "}
+                  <Tag type="Table" text="Table" /> tables and <Tag type="Figure" text="Figure" /> pictures are found on this computer.
+                  {cloud && " AI is on: page crops can go to the provider in Settings."}
+                </p>
+              </div>
+              <button type="button" ref={chooseButton} className="btn btn-dark" onClick={() => fileInput.current?.click()}>
+                Choose a PDF
+              </button>
+            </>
+          )}
+          {uploadError && (
+            <p className="alert alert-error" role="alert">
+              <AlertCircle aria-hidden="true" />
+              {uploadError}
+            </p>
+          )}
+        </form>
 
+        {docs !== null && docs.length > 0 && (
           <div className="list-bar">
             <div className="filter-pills" role="group" aria-label="Show documents">
               {FILTERS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  className="pill-button"
-                  aria-pressed={filter === f}
-                  onClick={() => setFilter(f)}
-                >
+                <button key={f} type="button" className="pill-button" aria-pressed={filter === f} onClick={() => withTransition(() => setFilter(f))}>
                   {f} <span className="count">{counts[f] ?? 0}</span>
                 </button>
               ))}
             </div>
-            <div className="segmented small" role="group" aria-label="Layout">
-              <button type="button" aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>
-                <LayoutGrid size={14} aria-hidden="true" /> Grid
+            <Switch className="segmented" aria-label="Layout">
+              <button type="button" aria-pressed={layout === "grid"} onClick={() => withTransition(() => setLayout("grid"))}>
+                <LayoutGrid aria-hidden="true" /> Grid
               </button>
-              <button type="button" aria-pressed={layout === "table"} onClick={() => setLayout("table")}>
-                <TableIcon size={14} aria-hidden="true" /> Table
+              <button type="button" aria-pressed={layout === "table"} onClick={() => withTransition(() => setLayout("table"))}>
+                <TableIcon aria-hidden="true" /> Table
               </button>
-            </div>
+            </Switch>
           </div>
+        )}
 
-          {loadError ? (
-            <p className="alert alert-error" role="alert">
-              <AlertCircle size={16} aria-hidden="true" />
-              Could not load documents: {loadError}
+        {loadError ? (
+          <p className="alert alert-error" role="alert">
+            <AlertCircle aria-hidden="true" />
+            Could not load documents: {loadError}
+          </p>
+        ) : docs === null ? (
+          <p className="hint" role="status">
+            Loading…
+          </p>
+        ) : shown.length === 0 ? (
+          <div className="empty-list">
+            <h2 className="card-title">{docs.length === 0 ? "No documents yet" : `No ${filter.toLowerCase()} documents`}</h2>
+            <p className="hint">
+              {docs.length === 0 ? "PDFs you add are listed here, with how far each one has got" : "Choose another filter to see the rest"}
             </p>
-          ) : docs === null ? (
-            <p className="hint" role="status">
-              Loading…
-            </p>
-          ) : shown.length === 0 ? (
-            <div className="empty-card">
-              <span className="empty-icon" aria-hidden="true">
-                <FileText size={28} />
-              </span>
-              <p className="kicker">
-                {docs.length === 0 ? "00 / 00 — the desk is empty" : `No ${filter.toLowerCase()} documents`}
-              </p>
-              <h2 className="editorial">
-                {docs.length === 0
-                  ? "No documents yet. Upload an untagged PDF to start."
-                  : "Nothing to show with this filter."}
-              </h2>
-              <p className="hint">Layout detection, review and veraPDF checks all run on this computer.</p>
-            </div>
-          ) : layout === "grid" ? (
-            <ul className="doc-grid" aria-label="Documents">
-              {onScreen.map((d, at) => {
-                const i = start + at;
-                const accent =
-                  d.status === "failed" ? "cherry" : d.status === "ready" ? ACCENTS[i % 3] : "slate";
-                return (
-                  <li key={d.id} className={`doc-card accent-${accent}`}>
-                    <span className="watermark" aria-hidden="true" data-mark={String(i + 1).padStart(2, "0")} />
-                    <div className="doc-card-body">
-                      <div className="pill-row">
-                        <span className="pill pill-light">
-                          {d.pages ? `${d.pages} ${d.pages === 1 ? "page" : "pages"}` : "— pages"}
-                        </span>
-                        <StatusBadge doc={d} />
-                        <ExportBadge doc={d} />
-                      </div>
-                      <h2 className="doc-card-title">{d.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ")}</h2>
-                      <p className="mono-small">{d.name}</p>
-                      {d.status === "failed" && d.error && <p className="error-box">{d.error}</p>}
-                    </div>
-                    <div className="doc-card-foot">
-                      {d.status === "ready" ? (
-                        <a className="btn btn-dark btn-sm" href={`#/doc/${d.id}`} aria-label={`Open workbench: ${d.name}`}>
-                          Open workbench
-                          <ArrowUpRight size={14} aria-hidden="true" />
-                        </a>
-                      ) : (
-                        <span className="mono-small upper">
-                          {processing(d) ? "Processing on this computer…" : "Cannot open"}
-                        </span>
-                      )}
-                      <DeleteControl doc={d} onDelete={onDelete} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className="table-card">
-              <table className="doc-table">
-                <caption className="visually-hidden">Uploaded documents</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Document</th>
-                    <th scope="col">Pages</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">
-                      <span className="visually-hidden">Actions</span>
+          </div>
+        ) : layout === "grid" ? (
+          <ul className="doc-grid" aria-label="Documents">
+            {onScreen.map((d) => (
+              <li key={d.id} className="doc-card" style={{ viewTransitionName: `doc-${d.id}` }}>
+                <PageProof id={d.id} />
+                <div className="doc-card-body">
+                  <h2 className="card-title" title={d.name}>
+                    {d.name}
+                  </h2>
+                  <p className="doc-meta">
+                    {pagesOf(d) && <span>{pagesOf(d)}</span>}
+                    <Status doc={d} />
+                  </p>
+                  {d.status === "failed" && d.error && <p className="error-text small">{d.error}</p>}
+                  <div className="doc-card-foot">
+                    {d.status === "ready" && (
+                      <a className="btn btn-light" href={`#/doc/${d.id}`} aria-label={`Open ${d.name}`}>
+                        Open
+                      </a>
+                    )}
+                    <DeleteControl doc={d} onDelete={onDelete} />
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="table-card">
+            <table className="doc-table">
+              <caption className="visually-hidden">Uploaded documents</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Document</th>
+                  <th scope="col" className="number-cell">
+                    Pages
+                  </th>
+                  <th scope="col">Status</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {onScreen.map((d) => (
+                  <tr key={d.id}>
+                    <th scope="row">
+                      {d.status === "ready" ? <a href={`#/doc/${d.id}`}>{d.name}</a> : d.name}
+                      {d.status === "failed" && d.error && <div className="error-text small">{d.error}</div>}
                     </th>
+                    <td className="number-cell">{d.pages ?? "—"}</td>
+                    <td>
+                      <Status doc={d} />
+                    </td>
+                    <td className="actions-cell">
+                      <DeleteControl doc={d} onDelete={onDelete} />
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {onScreen.map((d) => (
-                    <tr key={d.id}>
-                      <th scope="row">
-                        {d.status === "ready" ? <a href={`#/doc/${d.id}`}>{d.name}</a> : d.name}
-                        {d.status === "failed" && d.error && <div className="error-text mono-small">{d.error}</div>}
-                      </th>
-                      <td className="mono-small">{d.pages ?? "—"}</td>
-                      <td>
-                        <div className="pill-row">
-                          <StatusBadge doc={d} />
-                          <ExportBadge doc={d} />
-                        </div>
-                      </td>
-                      <td className="actions-cell">
-                        <DeleteControl doc={d} onDelete={onDelete} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <Pager label="Document list pages" total={shown.length} size={DOCS_PER_PAGE} index={listPage} onChange={setListPage} />
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Pager label="Document list pages" total={shown.length} size={DOCS_PER_PAGE} index={listPage} onChange={(p) => withTransition(() => setListPage(p))} />
       </main>
     </div>
   );

@@ -39,7 +39,7 @@ pnpm e2e          # Playwright on the production build with a mocked API (formul
 `screenshots/` (gitignored), from a mocked API and the public samples in `spikes/samples/`. Use it
 to review visual changes.
 
-Fonts (Archivo Black, Instrument Serif, Plus Jakarta Sans, JetBrains Mono; OFL-1.1, and KaTeX's
+Fonts (Plus Jakarta Sans, JetBrains Mono; OFL-1.1, and KaTeX's
 math fonts, MIT) are bundled as files, never inlined as `data:` URIs, because the CSP allows fonts
 only from the app's own origin. KaTeX renders formula suggestions and is a separate chunk, loaded
 only when a formula is shown.

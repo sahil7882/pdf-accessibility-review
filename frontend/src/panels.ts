@@ -24,6 +24,14 @@ function save(collapsed: PanelId[]) {
   }
 }
 
+/** The app is about to scroll to something in the card, so it must have its full height at once. */
+function unfoldAtOnce() {
+  const root = globalThis.document?.documentElement;
+  if (!root) return;
+  root.classList.add("unfold-at-once");
+  setTimeout(() => root.classList.remove("unfold-at-once"), 100);
+}
+
 interface Panels {
   collapsed: PanelId[];
   toggle: (id: PanelId) => void;
@@ -42,6 +50,7 @@ export const usePanels = create<Panels>()((set, get) => ({
   open: (id) => {
     const now = get().collapsed;
     if (!now.includes(id)) return;
+    unfoldAtOnce();
     const next = now.filter((p) => p !== id);
     save(next);
     set({ collapsed: next });

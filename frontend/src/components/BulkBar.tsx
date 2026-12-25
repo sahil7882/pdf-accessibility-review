@@ -89,7 +89,7 @@ export function BulkBar({ shown, pdf, onDone }: { shown: number[]; pdf?: PDFDocu
           </button>
         )}
         <button type="button" className="icon-button tiny bulk-close" aria-label="Stop selecting" onClick={onDone}>
-          <X size={14} aria-hidden="true" />
+          <X aria-hidden="true" />
         </button>
       </div>
       <form
@@ -125,7 +125,7 @@ export function BulkBar({ shown, pdf, onDone }: { shown: number[]; pdf?: PDFDocu
           disabled={none || first === 0}
           onClick={() => say(moveMany(all, first - 1))}
         >
-          <ArrowUp size={14} aria-hidden="true" />
+          <ArrowUp aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -134,7 +134,7 @@ export function BulkBar({ shown, pdf, onDone }: { shown: number[]; pdf?: PDFDocu
           disabled={none || last === elements.length - 1}
           onClick={() => say(moveMany(all, last - all.length + 2))}
         >
-          <ArrowDown size={14} aria-hidden="true" />
+          <ArrowDown aria-hidden="true" />
         </button>
         <label htmlFor="bulk-place" className="mono-small">
           to #
@@ -166,7 +166,7 @@ export function BulkBar({ shown, pdf, onDone }: { shown: number[]; pdf?: PDFDocu
             toast(`${all.length} element${all.length === 1 ? "" : "s"} marked as ${checked ? "not checked" : "checked"}.`);
           }}
         >
-          <Check size={14} aria-hidden="true" /> {checked ? "Mark as not checked" : "Mark as checked"}
+          <Check aria-hidden="true" /> {checked ? "Mark as not checked" : "Mark as checked"}
         </button>
         <button
           type="button"
@@ -179,7 +179,7 @@ export function BulkBar({ shown, pdf, onDone }: { shown: number[]; pdf?: PDFDocu
             refocus();
           }}
         >
-          <Trash2 size={14} aria-hidden="true" /> Remove
+          <Trash2 aria-hidden="true" /> Remove
         </button>
       </div>
     </div>

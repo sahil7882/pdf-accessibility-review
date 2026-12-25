@@ -1,5 +1,7 @@
 import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, IndentDecrease, IndentIncrease, Layers, ListChecks, ListTree, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Switch } from "./Switch";
+import { calm, EASE, scrollHow } from "../motion";
 import { AltSuggestPanel } from "./AltSuggestPanel";
 import { MarkDecorative } from "./Decorative";
 import { FormulaPanel, isFormulaCandidate } from "./FormulaPanel";
@@ -28,7 +30,7 @@ function Notes({ notes }: { notes: Note[] }) {
     <ul className="notes">
       {notes.map((n) => (
         <li key={n.code} className={`note ${n.level}`}>
-          <AlertTriangle size={14} aria-hidden="true" />
+          <AlertTriangle aria-hidden="true" />
           <span>
             <strong>{n.level === "decide" ? "Decide:" : "Check:"}</strong> {n.message}
           </span>
@@ -66,7 +68,7 @@ function TableHeaders({ index }: { index: number }) {
         <p className="field-label" id="header-rows-label">
           Header rows at the top
         </p>
-        <div className="segmented small" role="group" aria-labelledby="header-rows-label">
+        <Switch className="segmented small" aria-labelledby="header-rows-label">
           {options(Math.min(3, rowCount - 1)).map((n) => (
             <button
               key={n}
@@ -77,11 +79,11 @@ function TableHeaders({ index }: { index: number }) {
               {n}
             </button>
           ))}
-        </div>
+        </Switch>
         <p className="field-label" id="header-cols-label">
           Header columns at the left
         </p>
-        <div className="segmented small" role="group" aria-labelledby="header-cols-label">
+        <Switch className="segmented small" aria-labelledby="header-cols-label">
           {options(Math.min(2, colCount - 1)).map((n) => (
             <button
               key={n}
@@ -92,7 +94,7 @@ function TableHeaders({ index }: { index: number }) {
               {n}
             </button>
           ))}
-        </div>
+        </Switch>
       </div>
       {!pattern && (
         <p className="note confirm small">
@@ -465,7 +467,7 @@ function ListItems({ index }: { index: number }) {
                   aria-label={`Indent item ${i + 1}`}
                   title="Make it part of a list inside the item before it"
                 >
-                  <IndentIncrease size={13} aria-hidden="true" /> Indent
+                  <IndentIncrease aria-hidden="true" /> Indent
                 </button>
                 <button
                   type="button"
@@ -478,7 +480,7 @@ function ListItems({ index }: { index: number }) {
                   aria-label={`Outdent item ${i + 1}`}
                   title="Move it out of the list it is nested in"
                 >
-                  <IndentDecrease size={13} aria-hidden="true" /> Outdent
+                  <IndentDecrease aria-hidden="true" /> Outdent
                 </button>
               {i + 1 < items.length && (
                 <button
@@ -491,7 +493,7 @@ function ListItems({ index }: { index: number }) {
                   aria-label={`Join item ${i + 1} with item ${i + 2}`}
                   title="Join with the next item (one item split in two)"
                 >
-                  <Merge size={13} aria-hidden="true" /> Join with next
+                  <Merge aria-hidden="true" /> Join with next
                 </button>
               )}
               </span>
@@ -509,7 +511,7 @@ function ListItems({ index }: { index: number }) {
             toast(`List turned into ${items.length} paragraph${items.length === 1 ? "" : "s"}`);
           }}
         >
-          <Pilcrow size={14} aria-hidden="true" /> Not a list: make {items.length === 1 ? "it a paragraph" : `${items.length} paragraphs`}
+          <Pilcrow aria-hidden="true" /> Not a list: make {items.length === 1 ? "it a paragraph" : `${items.length} paragraphs`}
         </button>
       )}
     </div>
@@ -525,7 +527,7 @@ function JoinList({ index }: { index: number }) {
   return (
     <div className="context-box">
       <p className="context-title">
-        <ListChecks size={14} aria-hidden="true" /> Follows a list ({describe(prev, index - 1)})
+        <ListChecks aria-hidden="true" /> Follows a list ({describe(prev, index - 1)})
       </p>
       <p className="hint small">If this paragraph is the list's last item, add it so it is read as one.</p>
       <button
@@ -536,7 +538,7 @@ function JoinList({ index }: { index: number }) {
           toast(`Added to ${describe(prev, index - 1)} as an item`);
         }}
       >
-        <ListChecks size={14} aria-hidden="true" /> Add to the list above
+        <ListChecks aria-hidden="true" /> Add to the list above
       </button>
     </div>
   );
@@ -583,7 +585,7 @@ function InItem({ index }: { index: number }) {
           toast(`Read as part of ${item}`);
         }}
       >
-        <ListChecks size={14} aria-hidden="true" /> Read as part of {item}
+        <ListChecks aria-hidden="true" /> Read as part of {item}
       </button>
     </div>
   );
@@ -615,7 +617,7 @@ function ListContinue({ index }: { index: number }) {
       <p className="small strong">Goes on from list #{list + 1}?</p>
       <p className="small">The text between is part of that list's last item. Join them to read one list.</p>
       <button type="button" className="btn btn-light btn-sm" onClick={() => continueList(index)}>
-        <ListChecks size={14} aria-hidden="true" /> Join with list #{list + 1}
+        <ListChecks aria-hidden="true" /> Join with list #{list + 1}
       </button>
     </div>
   );
@@ -638,7 +640,7 @@ function OverlapChoice({ index }: { index: number }) {
   return (
     <div className="context-box overlap-box" role="group" aria-labelledby="overlap-title">
       <p className="context-title" id="overlap-title">
-        <Table2 size={14} aria-hidden="true" /> Two readings of the same text
+        <Table2 aria-hidden="true" /> Two readings of the same text
       </p>
       <ul className="context-list">
         <li>
@@ -771,38 +773,51 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
   useEffect(() => {
     if (index !== null) unfold("inspector");
   }, [index, unfold]);
+  // And brings it back when another card was scrolled to, unless the work is going on in that card.
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const pane = card.current?.closest(".pane-right");
+    if (index === null || !card.current || !pane?.clientHeight || pane.contains(document.activeElement)) return;
+    const c = card.current.getBoundingClientRect();
+    const p = pane.getBoundingClientRect();
+    if (c.bottom < p.top + 160 || c.top > p.bottom - 160)
+      pane.scrollBy({ top: c.top - p.top - 16, behavior: scrollHow() });
+  }, [index]);
+  // The new element's details settle into place. Not remounted, so the focus stays where it is.
+  const details = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (index === null || calm()) return;
+    details.current?.animate({ opacity: [0.3, 1], transform: ["translateY(6px)", "none"] }, { duration: 260, easing: EASE });
+  }, [index]);
 
   const tone = e ? `t-${e.type}${missingAlt(e) ? " missing" : ""}` : "";
   return (
-    <section className={`card inspector ${tone}${open ? "" : " folded"}`} aria-labelledby="inspector-title">
+    <section ref={card} className={`card inspector ${tone}${open ? "" : " folded"}`} aria-labelledby="inspector-title">
       <div className="card-head tinted">
-        {e && (
-          <span className="watermark-word" aria-hidden="true" data-mark={TYPE_NAME[e.type]} />
-        )}
         <h2 id="inspector-heading" className="inspector-toggle">
           <button type="button" aria-expanded={open} aria-controls="inspector-body" onClick={() => toggle("inspector")}>
-            <span id="inspector-title" className="mono-title">
+            <span id="inspector-title" className="section-title">
               Element inspector
             </span>
             {e && index !== null && (
-              <span className="pill pill-light">
-                #{index + 1} · {tagOf(e)} · p{e.page}
+              <span className="inspected">
+                #{index + 1} · <span className="tag-badge">{tagOf(e)}</span> · p{e.page}
               </span>
             )}
-            <ChevronDown size={16} className={open ? "rotate" : ""} aria-hidden="true" />
+            <ChevronDown className={open ? "rotate" : ""} aria-hidden="true" />
           </button>
         </h2>
       </div>
 
-      <div id="inspector-body" hidden={!open}>
+      <div id="inspector-body" className="fold" hidden={!open}>
         {!e || index === null ? (
           <div className="empty-pane">
-            <Layers size={28} aria-hidden="true" />
+            <Layers size={24} aria-hidden="true" />
             <p className="strong">No element selected</p>
             <p className="hint">Select an element on the page or in the reading order.</p>
           </div>
         ) : (
-          <div className="card-body stack-sm">
+          <div className="card-body stack-sm" ref={details}>
             <div className="check-row">
               <button
                 type="button"
@@ -810,10 +825,10 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                 aria-pressed={Boolean(e.confirmed)}
                 onClick={() => setChecked([index], !e.confirmed)}
               >
-                <Check size={14} aria-hidden="true" /> {e.confirmed ? "Checked" : "Mark as checked"}
+                <Check aria-hidden="true" /> {e.confirmed ? "Checked" : "Mark as checked"}
               </button>
               <button type="button" className="btn btn-dark btn-sm" onClick={() => checkAndNext(index)}>
-                Check and go to next <ArrowRight size={13} aria-hidden="true" />
+                Check and go to next <ArrowRight aria-hidden="true" />
               </button>
             </div>
             <Notes notes={notes[index] ?? []} />
@@ -860,11 +875,11 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                     onClick={() => {
                       unfold("headings");
                       const heading = document.querySelector<HTMLButtonElement>("#headings-heading button");
-                      heading?.scrollIntoView({ block: "start" });
+                      heading?.scrollIntoView({ block: "start", behavior: scrollHow() });
                       heading?.focus({ preventScroll: true });
                     }}
                   >
-                    <ListTree size={13} aria-hidden="true" /> Change several headings
+                    <ListTree aria-hidden="true" /> Change several headings
                   </button>
                 )}
                 {e.type !== "Figure" && (
@@ -891,7 +906,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
             {e.type === "L" && (
               <div className="context-box">
                 <p className="context-title">
-                  <ListChecks size={14} aria-hidden="true" /> List: {e.items?.length ?? 0} items
+                  <ListChecks aria-hidden="true" /> List: {e.items?.length ?? 0} items
                   {e.continues && " · continues the list before it"}
                 </p>
                 <ListContinue index={index} />
@@ -902,7 +917,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
             {e.type === "Table" && (
               <div className="context-box">
                 <p className="context-title">
-                  <Table2 size={14} aria-hidden="true" /> Table: {e.rows}×{e.cols},{" "}
+                  <Table2 aria-hidden="true" /> Table: {e.rows}×{e.cols},{" "}
                   {e.cells?.filter((c) => c.header).length ?? 0} header cells
                 </p>
                 <TableJoin index={index} />
@@ -920,7 +935,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
               <div>
                 <div className="field-label-row">
                   <label htmlFor="alt-text" className="field-label">
-                    <ImageIcon size={14} aria-hidden="true" /> Alternative text
+                    <ImageIcon aria-hidden="true" /> Alternative text
                   </label>
                   <span className={`pill ${alt.trim() ? "pill-ok" : "pill-danger"}`}>
                     {alt.trim() ? "Added" : "Missing"}
@@ -966,7 +981,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                   toast("Removed from the structure. Its content becomes an Artifact.", "info");
                 }}
               >
-                <Trash2 size={14} aria-hidden="true" /> Remove from structure
+                <Trash2 aria-hidden="true" /> Remove from structure
               </button>
               <p className="hint small" id="remove-hint">
                 {e.type === "Figure"
@@ -998,13 +1013,13 @@ export function Furniture() {
     <section className="card" aria-labelledby="furniture-heading">
       <h2 id="furniture-heading" className="card-head-button">
         <button type="button" aria-expanded={open} aria-controls="furniture-body" onClick={() => setOpen(!open)}>
-          <span className="mono-title">
+          <span className="section-title">
             Headers and footers <span className="count-pill">{artifacts.filter((a) => !isDecorative(a)).length}</span>
           </span>
-          <ChevronDown size={16} className={open ? "rotate" : ""} aria-hidden="true" />
+          <ChevronDown className={open ? "rotate" : ""} aria-hidden="true" />
         </button>
       </h2>
-      <div id="furniture-body" className="card-body stack-sm" hidden={!open}>
+      <div id="furniture-body" className="card-body stack-sm fold" hidden={!open}>
         <p className="hint small">Skipped by screen readers. Promote one if it is real content.</p>
         {groups.length === 0 ? (
           <p className="empty-line">No headers or footers detected.</p>
@@ -1024,13 +1039,13 @@ export function Furniture() {
                   </div>
                   <button
                     type="button"
-                    className="btn btn-dark btn-sm"
+                    className={`btn btn-sm ${g.review.length ? "btn-dark" : "btn-light"}`}
                     onClick={() => {
                       promote(g.indexes[0]);
                       toast(`Promoted to reading order as a paragraph (page ${g.pages[0]}).`);
                     }}
                   >
-                    <ArrowUpFromLine size={13} aria-hidden="true" />
+                    <ArrowUpFromLine aria-hidden="true" />
                     Promote<span className="visually-hidden"> to content: {g.text.slice(0, 50)}</span>
                   </button>
                 </div>

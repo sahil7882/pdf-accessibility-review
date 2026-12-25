@@ -76,13 +76,13 @@ export function RefreshPanel({ docId }: { docId: string }) {
           disabled={busy}
           onClick={() => (changes ? setConfirming(true) : void run())}
         >
-          {busy ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}
+          {busy ? <Loader2 className="spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
           Refresh the proposals
         </button>
       ) : (
         <div className="btn-row" role="group" aria-label="Replace your review with refreshed proposals?">
           <button type="button" ref={replace} className="btn btn-danger btn-sm" disabled={busy} onClick={() => void run()}>
-            {busy && <Loader2 size={12} className="spin" aria-hidden="true" />}
+            {busy && <Loader2 className="spin" aria-hidden="true" />}
             Replace my review
           </button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setConfirming(false)}>

@@ -41,7 +41,7 @@ export function SettingsScreen() {
     <div className="screen screen-settings">
       <TopNav view="settings" />
       <main id="main" tabIndex={-1} className="settings page-width">
-        <h1 className="display">Settings</h1>
+        <h1 className="page-title">Settings</h1>
         {settings ? <AiSection settings={settings} /> : <p className="hint">Loading settings…</p>}
       </main>
     </div>
@@ -72,7 +72,7 @@ function AiSection({ settings }: { settings: AiSettings }) {
         </p>
         {!settings.keychain.available && (
           <p className="notice" role="note">
-            <AlertTriangle size={14} aria-hidden="true" /> This computer has no keychain to keep API keys in. An
+            <AlertTriangle aria-hidden="true" /> This computer has no keychain to keep API keys in. An
             OpenAI-compatible endpoint that takes no key still works.
           </p>
         )}
@@ -218,7 +218,7 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
           </p>
           {provider.unencrypted && (
             <p className="notice" role="note">
-              <AlertTriangle size={14} aria-hidden="true" /> This address uses plain http to another computer: the key
+              <AlertTriangle aria-hidden="true" /> This address uses plain http to another computer: the key
               and page crops would cross the network unencrypted.
             </p>
           )}
@@ -227,12 +227,12 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
 
       <div className="settings-field">
         <span className="field-label" id={`${ids}-key-label`}>
-          <KeyRound size={12} aria-hidden="true" /> API key{provider.key_optional ? " (if the endpoint needs one)" : ""}
+          <KeyRound aria-hidden="true" /> API key{provider.key_optional ? " (if the endpoint needs one)" : ""}
         </span>
         {provider.has_key ? (
           <div className="settings-row">
             <span className="pill pill-ok">
-              <CheckCircle2 size={11} aria-hidden="true" /> Stored in {settings.keychain.name}
+              <CheckCircle2 aria-hidden="true" /> Stored in {settings.keychain.name}
             </span>
             <button
               type="button"
@@ -267,7 +267,7 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
               className="btn btn-dark btn-sm"
               disabled={!key.trim() || busy !== null || !settings.keychain.available}
             >
-              {busy === "key" && <Loader2 size={12} className="spin" aria-hidden="true" />}
+              {busy === "key" && <Loader2 className="spin" aria-hidden="true" />}
               Save key
             </button>
           </form>
@@ -298,27 +298,27 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
             </datalist>
           )}
           <button type="button" className="btn btn-ghost btn-sm" disabled={busy !== null} onClick={() => void test()}>
-            {busy === "test" ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <PlugZap size={12} aria-hidden="true" />}
+            {busy === "test" ? <Loader2 className="spin" aria-hidden="true" /> : <PlugZap aria-hidden="true" />}
             Test connection and list models
           </button>
         </div>
         {chosenModel?.preset && <ModelFacts preset={chosenModel.preset} />}
         {chosenModel?.images === false && (
           <p className="notice" role="note">
-            <AlertTriangle size={14} aria-hidden="true" /> {provider.name} says this model does not read images; formulas
+            <AlertTriangle aria-hidden="true" /> {provider.name} says this model does not read images; formulas
             and figures need one that does.
           </p>
         )}
         <div role="status" className="settings-status">
           {models?.ok === true && (
             <p className="hint">
-              <CheckCircle2 size={12} aria-hidden="true" /> Connected: {models.models.length} model
+              <CheckCircle2 aria-hidden="true" /> Connected: {models.models.length} model
               {models.models.length === 1 ? "" : "s"} available. Type or pick one above.
             </p>
           )}
           {models?.ok === false && (
             <p className="alert alert-error">
-              <AlertCircle size={14} aria-hidden="true" /> {models.message}
+              <AlertCircle aria-hidden="true" /> {models.message}
             </p>
           )}
         </div>
@@ -376,7 +376,7 @@ function ProviderForm({ provider, settings }: { provider: AiProvider; settings: 
 
       {error && (
         <p className="alert alert-error" role="alert">
-          <AlertCircle size={14} aria-hidden="true" /> {error}
+          <AlertCircle aria-hidden="true" /> {error}
         </p>
       )}
     </div>
@@ -392,12 +392,12 @@ function ModelFacts({ preset }: { preset: ModelPreset }) {
       </p>
       {preset.warning && (
         <p className="notice" role="note">
-          <AlertTriangle size={14} aria-hidden="true" /> Licence: {preset.warning}
+          <AlertTriangle aria-hidden="true" /> Licence: {preset.warning}
         </p>
       )}
       {!preset.figures && (
         <p className="notice" role="note">
-          <AlertTriangle size={14} aria-hidden="true" /> {preset.family} reads formulas and text only: it can&apos;t
+          <AlertTriangle aria-hidden="true" /> {preset.family} reads formulas and text only: it can&apos;t
           suggest alt text for figures.
         </p>
       )}

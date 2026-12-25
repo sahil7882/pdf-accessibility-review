@@ -5,6 +5,7 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
+  useDndContext,
   type Announcements,
   type DragEndEvent,
 } from "@dnd-kit/core";
@@ -18,6 +19,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { AlertTriangle, Check, CheckCheck, CheckCircle2, ChevronDown, ChevronUp, GripVertical, Keyboard, Search } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Switch } from "./Switch";
+import { scrollHow } from "../motion";
 import { fold, isKind, kindsOf, matches, snippet, textOf } from "../find";
 import { notesFor, summary, tagOf, type Note } from "../review";
 import { describe, useReview } from "../store";
@@ -64,8 +67,10 @@ const Row = memo(function Row({
   const text = summary(e);
   const found = query ? snippet(textOf(e), query) : null;
   const ref = useRef<HTMLLIElement | null>(null);
+  const listed = useRef(false); // a row that has just appeared is put in place without scrolling there
   useEffect(() => {
-    if (selected) ref.current?.scrollIntoView({ block: "nearest" });
+    if (selected) ref.current?.scrollIntoView({ block: "nearest", behavior: listed.current ? scrollHow() : "auto" });
+    listed.current = true;
   }, [selected]);
   // The <li> stays a list item; the sortable control inside it is named by its visible text, so
   // speech users can say what they see ("click H1 Introduction"). Move buttons sit beside it.
@@ -103,7 +108,7 @@ const Row = memo(function Row({
           listeners?.onKeyDown?.(event);
         }}
       >
-        {picked === undefined && <GripVertical size={14} className="grip" aria-hidden="true" />}
+        {picked === undefined && <GripVertical className="grip" aria-hidden="true" />}
         <span className="order-num">{index + 1}</span>{" "}
         <span className="tag-badge">{tagOf(e)}</span>{" "}
         <span className="order-main">
@@ -118,16 +123,18 @@ const Row = memo(function Row({
           )}
           {notes.length > 0 && (
             <span className={`order-note${decide ? " decide" : ""}`}>
-              <AlertTriangle size={11} aria-hidden="true" /> {notes[0].message.split(". ")[0]}
+              <AlertTriangle aria-hidden="true" /> {notes[0].message.split(". ")[0]}
               {notes.length > 1 && <span className="muted"> (+{notes.length - 1})</span>}
             </span>
           )}
         </span>{" "}
-        {e.confirmed && notes.length === 0 && (
+        {e.confirmed && notes.length === 0 ? (
           <span className="checked-mark" title="Checked">
-            <Check size={13} aria-hidden="true" />
+            <Check aria-hidden="true" />
             <span className="visually-hidden">checked</span>
           </span>
+        ) : (
+          <span className="checked-mark" /> // the same room, which the move buttons take
         )}
         <span className="page-pill">
           <span className="visually-hidden">page </span>
@@ -144,7 +151,7 @@ const Row = memo(function Row({
             aria-label={`Move ${describe(e, index)} up`}
             onClick={() => onMove(index, index - 1)}
           >
-            <ChevronUp size={14} aria-hidden="true" />
+            <ChevronUp aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -153,13 +160,24 @@ const Row = memo(function Row({
             aria-label={`Move ${describe(e, index)} down`}
             onClick={() => onMove(index, index + 1)}
           >
-            <ChevronDown size={14} aria-hidden="true" />
+            <ChevronDown aria-hidden="true" />
           </button>
         </span>
       )}
     </li>
   );
 });
+
+/** Which keys work while an element is moved with the keyboard. From the drag itself, so it can't outlast it. */
+function MovingBanner() {
+  const { active, activatorEvent } = useDndContext();
+  if (!active || !(activatorEvent instanceof KeyboardEvent)) return null;
+  return (
+    <p className="moving-banner">
+      Moving #{indexOf(active.id) + 1}: arrow keys to move, Space to drop, Esc to cancel
+    </p>
+  );
+}
 
 type Scope = "page" | "all" | "issues";
 // Rows per list page. Each row is a sortable item with several controls; a 700-page book has
@@ -195,7 +213,6 @@ export function OrderList({
   const [picking, setPicking] = useState(false);
   const picked = useReview((s) => s.picked);
   const setPicked = useReview((s) => s.setPicked);
-  const [moving, setMoving] = useState<number | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -307,15 +324,26 @@ export function OrderList({
   };
 
   function onDragEnd({ active, over }: DragEndEvent) {
-    setMoving(null);
     if (over && active.id !== over.id) move(indexOf(active.id), indexOf(over.id));
   }
 
   return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragEnd={onDragEnd}
+      accessibility={{
+        announcements,
+        screenReaderInstructions: {
+          draggable:
+            "To pick up an element, press Space. Use the arrow keys to move it, Space to drop it, Escape to cancel.",
+        },
+      }}
+    >
     <section className={`pane-section order-panel${picking ? " picking" : ""}`} aria-labelledby="order-heading">
       <div className="pane-head">
         <div className="pane-title-row">
-          <h2 id="order-heading" className="mono-title">
+          <h2 id="order-heading" className="section-title">
             Reading order <span className="count-pill">{elements.length}</span>
           </h2>
           <button
@@ -326,12 +354,12 @@ export function OrderList({
             aria-label="Keyboard help"
             onClick={() => setLegend(!legend)}
           >
-            <Keyboard size={14} aria-hidden="true" />
+            <Keyboard aria-hidden="true" />
           </button>
         </div>
         <div className="find-row" role="search" aria-label="Reading order">
           <span className="find-field">
-            <Search size={14} aria-hidden="true" />
+            <Search aria-hidden="true" />
             <input
               type="search"
               className="input-pill"
@@ -374,7 +402,7 @@ export function OrderList({
             </>
           )}
         </p>
-        <div className="segmented full three" role="group" aria-label="Show elements">
+        <Switch className="segmented full three" aria-label="Show elements">
           <button type="button" aria-pressed={scope === "page"} onClick={() => setScope("page")}>
             Page {page} <span className="count">{onPage}</span>
           </button>
@@ -384,17 +412,12 @@ export function OrderList({
           <button type="button" aria-pressed={scope === "issues"} onClick={() => setScope("issues")}>
             Needs review <span className={`count ${issues ? "bad" : "good"}`}>{issues}</span>
           </button>
-        </div>
+        </Switch>
         <p id="order-legend" className="legend" hidden={!legend}>
           <kbd>Space</kbd> pick up / drop · <kbd>↑</kbd>
           <kbd>↓</kbd> move · <kbd>Esc</kbd> cancel · <kbd>Enter</kbd> select. The order here is the
           order a screen reader reads.
         </p>
-        {moving !== null && (
-          <p className="moving-banner">
-            Moving #{moving + 1} — arrow keys to move, Space to drop, Esc to cancel
-          </p>
-        )}
         <div className="checked-progress">
           <span className="mono-small">
             Checked <strong>{checked}</strong> / {elements.length}
@@ -409,6 +432,7 @@ export function OrderList({
           >
             Select several
           </button>
+          <MovingBanner />
         </div>
         {scope === "page" && !finding && !picking && uncheckedOnPage.length > 0 && (
           <button
@@ -422,7 +446,7 @@ export function OrderList({
               )
             }
           >
-            <CheckCheck size={14} aria-hidden="true" /> Check all {uncheckedOnPage.length} on page {page}
+            <CheckCheck aria-hidden="true" /> Check all {uncheckedOnPage.length} on page {page}
           </button>
         )}
         {!sortable && !(picking && picked.size > 0) && (
@@ -435,20 +459,6 @@ export function OrderList({
           </p>
         )}
       </div>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragStart={({ active }) => setMoving(indexOf(active.id))}
-        onDragEnd={onDragEnd}
-        onDragCancel={() => setMoving(null)}
-        accessibility={{
-          announcements,
-          screenReaderInstructions: {
-            draggable:
-              "To pick up an element, press Space. Use the arrow keys to move it, Space to drop it, Escape to cancel.",
-          },
-        }}
-      >
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           {shown.length === 0 ? (
             finding ? (
@@ -460,7 +470,7 @@ export function OrderList({
               </div>
             ) : scope === "issues" ? (
               <div className="empty-pane">
-                <CheckCircle2 size={28} aria-hidden="true" />
+                <CheckCircle2 size={24} aria-hidden="true" />
                 <p className="strong">Nothing needs review</p>
                 <p className="hint">Every figure has alt text, tables have headers and heading levels follow on.</p>
               </div>
@@ -495,8 +505,8 @@ export function OrderList({
             </>
           )}
         </SortableContext>
-      </DndContext>
       {picking && <BulkBar shown={shown.map((r) => r.index)} pdf={pdf} onDone={stopPicking} />}
     </section>
+    </DndContext>
   );
 }

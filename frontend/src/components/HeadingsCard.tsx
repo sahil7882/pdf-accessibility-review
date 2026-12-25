@@ -95,7 +95,7 @@ export function HeadingsCard({ onShow }: { onShow: (index: number) => void }) {
                 <span className="outline-text">{e.text?.trim() || "(no text)"}</span>
                 {note && (
                   <span className="outline-note" title={note.message}>
-                    <AlertTriangle size={12} aria-hidden="true" />
+                    <AlertTriangle aria-hidden="true" />
                     <span className="visually-hidden">, {note.message.split(". ")[0]}</span>
                   </span>
                 )}
@@ -106,7 +106,7 @@ export function HeadingsCard({ onShow }: { onShow: (index: number) => void }) {
                 aria-label={`Show ${describe(e, index)} on the page`}
                 onClick={() => onShow(index)}
               >
-                <ArrowRight size={13} aria-hidden="true" />
+                <ArrowRight aria-hidden="true" />
               </button>
             </li>
           );
@@ -153,10 +153,10 @@ export function HeadingsCard({ onShow }: { onShow: (index: number) => void }) {
       </div>
       <div className="button-row">
         <button type="button" className="btn btn-light btn-sm" disabled={!chosen.length} onClick={() => apply("up")}>
-          <IndentDecrease size={13} aria-hidden="true" /> One level up
+          <IndentDecrease aria-hidden="true" /> One level up
         </button>
         <button type="button" className="btn btn-light btn-sm" disabled={!chosen.length} onClick={() => apply("down")}>
-          <IndentIncrease size={13} aria-hidden="true" /> One level down
+          <IndentIncrease aria-hidden="true" /> One level down
         </button>
       </div>
     </CollapsibleCard>

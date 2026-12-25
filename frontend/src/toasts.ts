@@ -9,6 +9,7 @@ export interface Toast {
   id: number;
   message: string;
   tone: Tone;
+  leaving?: boolean; // fading out
 }
 
 interface ToastState {
@@ -26,7 +27,10 @@ export const useToasts = create<ToastState>()((set, get) => ({
     set((s) => ({ toasts: [...s.toasts.slice(-3), { id, message, tone }] }));
     window.setTimeout(() => get().dismiss(id), 4000);
   },
-  dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+  dismiss: (id) => {
+    set((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
+    window.setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 200);
+  },
 }));
 
 export const toast = (message: string, tone?: Tone) => useToasts.getState().push(message, tone);

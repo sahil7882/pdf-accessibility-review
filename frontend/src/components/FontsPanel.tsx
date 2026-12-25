@@ -16,7 +16,7 @@ export function FontsPanel({ docId, report }: { docId: string; report: FontRepor
     <section className="card" aria-labelledby="fonts-heading">
       <h2 id="fonts-heading" className="card-head-button">
         <button type="button" aria-expanded={open} aria-controls="fonts-body" onClick={() => setOpen(!open)}>
-          <span className="mono-title">
+          <span className="section-title">
             Fonts{" "}
             {blocking.length > 0 && (
               <span className="count-pill">
@@ -25,10 +25,10 @@ export function FontsPanel({ docId, report }: { docId: string; report: FontRepor
               </span>
             )}
           </span>
-          <ChevronDown size={16} className={open ? "rotate" : ""} aria-hidden="true" />
+          <ChevronDown className={open ? "rotate" : ""} aria-hidden="true" />
         </button>
       </h2>
-      <div id="fonts-body" className="card-body stack-sm" hidden={!open}>
+      <div id="fonts-body" className="card-body stack-sm fold" hidden={!open}>
         <FontsBody report={report} problems={problems} blocking={blocking.length} />
       </div>
     </section>

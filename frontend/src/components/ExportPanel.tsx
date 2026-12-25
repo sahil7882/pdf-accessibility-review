@@ -1,5 +1,6 @@
 import { AlertCircle, AlertTriangle, ArrowRight, CheckCircle2, Download, FileOutput, ListChecks, Loader2, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
+import { scrollHow } from "../motion";
 import { api } from "../api";
 import { usePanels } from "../panels";
 import { openDecisions } from "../review";
@@ -45,8 +46,8 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
   }, [confirming, unfold]);
   useEffect(() => {
     if (confirming) {
-      reviewFirst.current?.scrollIntoView({ block: "nearest" });
-      reviewFirst.current?.focus();
+      reviewFirst.current?.scrollIntoView({ block: "nearest", behavior: scrollHow() });
+      reviewFirst.current?.focus({ preventScroll: true });
     }
   }, [confirming]);
   useEffect(() => {
@@ -58,15 +59,15 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
       unfold("tags");
       await new Promise(requestAnimationFrame); // let the card unfold before focusing in it
       const choice = document.querySelector<HTMLInputElement>('input[name="tags-choice"]');
-      choice?.scrollIntoView({ block: "nearest" });
-      return choice?.focus();
+      choice?.scrollIntoView({ block: "nearest", behavior: scrollHow() });
+      return choice?.focus({ preventScroll: true });
     }
     if (open.first !== null) return onJump(open.first);
     if (open.language) return document.getElementById("doc-lang")?.focus();
     // Only headers/footers are open: take the reviewer to that card.
     const heading = document.querySelector<HTMLButtonElement>("#furniture-heading button");
-    heading?.scrollIntoView({ block: "start" });
-    heading?.focus();
+    heading?.scrollIntoView({ block: "start", behavior: scrollHow() });
+    heading?.focus({ preventScroll: true });
   };
   const r = doc.export_result;
   const failed = Object.entries(r?.ua1_failed ?? {});
@@ -74,7 +75,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
     <CollapsibleCard id="export" title="Export and checks">
       <div className={`checklist ${open.total ? "open" : "clear"}`}>
         <p className="checklist-title">
-          <ListChecks size={15} aria-hidden="true" />
+          <ListChecks aria-hidden="true" />
           {open.total ? `Before export: ${open.total} decision${open.total === 1 ? "" : "s"} open` : "No open decisions"}
         </p>
         {open.total ? (
@@ -92,7 +93,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                   : open.language
                     ? "Go to the language"
                     : "Go to headers and footers"}{" "}
-              <ArrowRight size={13} aria-hidden="true" />
+              <ArrowRight aria-hidden="true" />
             </button>
           </>
         ) : keep ? (
@@ -136,9 +137,9 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
         disabled={exporting}
       >
         {exporting ? (
-          <Loader2 size={14} className="spin" aria-hidden="true" />
+          <Loader2 className="spin" aria-hidden="true" />
         ) : (
-          <FileOutput size={14} aria-hidden="true" />
+          <FileOutput aria-hidden="true" />
         )}
         {exporting ? "Exporting and checking…" : keep ? "Export with the existing tags" : "Export tagged PDF"}
       </button>
@@ -155,7 +156,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
         )}
         {startError && (
           <p className="alert alert-error">
-            <AlertCircle size={16} aria-hidden="true" /> Export could not start: {startError}
+            <AlertCircle aria-hidden="true" /> Export could not start: {startError}
           </p>
         )}
       </div>
@@ -163,11 +164,11 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
       {doc.export_status === "export_failed" && (
         <div className="result-box bad">
           <p className="result-title">
-            <AlertCircle size={16} aria-hidden="true" /> Export failed
+            <AlertCircle aria-hidden="true" /> Export failed
           </p>
           <p className="mono-small">{r?.error ?? "unknown error"}</p>
           <button type="button" className="btn btn-danger btn-sm" onClick={onExport}>
-            <RotateCcw size={14} aria-hidden="true" /> Retry export
+            <RotateCcw aria-hidden="true" /> Retry export
           </button>
         </div>
       )}
@@ -176,12 +177,12 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
         <div className={`result-box ${r.machine_checks_passed ? "good" : "bad"}`}>
           {r.machine_checks_passed ? (
             <p className="result-title">
-              <CheckCircle2 size={16} aria-hidden="true" /> Machine checks passed (veraPDF, PDF/UA-1)
+              <CheckCircle2 aria-hidden="true" /> Machine checks passed (veraPDF, PDF/UA-1)
             </p>
           ) : (
             <>
               <p className="result-title">
-                <AlertTriangle size={16} aria-hidden="true" /> Machine checks found {failed.length} failed rule
+                <AlertTriangle aria-hidden="true" /> Machine checks found {failed.length} failed rule
                 {failed.length === 1 ? "" : "s"} (veraPDF, PDF/UA-1)
               </p>
               <ul className="rule-list">
@@ -343,7 +344,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
           )}
           <p className="small">{REMINDER}</p>
           <a className="btn btn-light btn-block" href={api.exportUrl(doc.id)} download>
-            <Download size={14} aria-hidden="true" /> Download tagged PDF
+            <Download aria-hidden="true" /> Download tagged PDF
           </a>
         </div>
       )}

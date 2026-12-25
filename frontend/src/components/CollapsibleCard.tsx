@@ -11,11 +11,11 @@ export function CollapsibleCard({ id, title, children }: { id: PanelId; title: R
     <section className="card" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} className="card-head-button">
         <button type="button" aria-expanded={open} aria-controls={`${id}-body`} onClick={() => toggle(id)}>
-          <span className="mono-title">{title}</span>
-          <ChevronDown size={16} className={open ? "rotate" : ""} aria-hidden="true" />
+          <span className="section-title">{title}</span>
+          <ChevronDown className={open ? "rotate" : ""} aria-hidden="true" />
         </button>
       </h2>
-      <div id={`${id}-body`} className="card-body stack-sm" hidden={!open}>
+      <div id={`${id}-body`} className="card-body stack-sm fold" hidden={!open}>
         {children}
       </div>
     </section>

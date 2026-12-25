@@ -149,15 +149,16 @@ test("02 documents, every status", async ({ page }) => {
   });
   await page.goto("/");
   await page.getByRole("list", { name: "Documents" }).waitFor();
+  await page.locator(".proof canvas").nth(1).waitFor(); // drawn one after the other
   await shot(page, "02-documents-statuses");
 });
 
-test("03 documents, upload without a file", async ({ page }) => {
+test("03 documents, a file chosen", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Upload and detect" }).click();
-  await page.getByText("Choose a PDF file first.").waitFor();
-  await shot(page, "03-documents-upload-no-file");
+  await page.locator("#pdf-file").setInputFiles(repo(`spikes/samples/${SAMPLES.syllabus.name}`));
+  await page.getByRole("button", { name: "Upload and detect" }).waitFor();
+  await shot(page, "03-documents-file-chosen");
 });
 
 // --- Review screen: loading and errors ----------------------------------------------------------
@@ -240,7 +241,7 @@ test("13 review, keyboard focus on a box", async ({ page }) => {
 test("14 review, zoom 150%", async ({ page }) => {
   await mockApi(page);
   await openReview(page);
-  await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "150%" }).click();
+  await page.getByRole("combobox", { name: "Zoom" }).selectOption("150%");
   await shot(page, "14-review-zoom-150");
 });
 

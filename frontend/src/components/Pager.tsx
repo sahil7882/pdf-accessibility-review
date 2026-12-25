@@ -37,7 +37,7 @@ export function Pager({
         disabled={current === 0}
         aria-label="Show previous items"
       >
-        <ChevronLeft size={14} aria-hidden="true" />
+        <ChevronLeft aria-hidden="true" />
       </button>
       <span className="pager-status" aria-live="polite">
         <span className="strong">
@@ -56,7 +56,7 @@ export function Pager({
         disabled={current === pages - 1}
         aria-label="Show next items"
       >
-        <ChevronRight size={14} aria-hidden="true" />
+        <ChevronRight aria-hidden="true" />
       </button>
     </nav>
   );

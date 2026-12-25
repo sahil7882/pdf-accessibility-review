@@ -10,7 +10,7 @@ const PAGE_SIZE = 60;
 const Say = ({ children }: { children: ReactNode }) => <span className="say">{children}</span>;
 const Warn = ({ children }: { children: ReactNode }) => (
   <span className="read-warn">
-    <AlertTriangle size={12} aria-hidden="true" /> {children}
+    <AlertTriangle aria-hidden="true" /> {children}
   </span>
 );
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
