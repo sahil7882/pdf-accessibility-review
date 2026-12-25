@@ -395,6 +395,43 @@ def test_cli_export_end_to_end(tmp_path, capsys):
 
 
 @pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
+def test_export_closes_heading_gaps_and_says_so(tmp_path):
+    names = ["Report", "Method", "Sample", "Results", "Tables", "Annex", "Sources"]
+    levels = [1, 3, 3, 2, 3, 1, 2]
+    src, out = tmp_path / "doc.pdf", tmp_path / "out.pdf"
+    # Two pages; the levels carry on from one to the next.
+    spots = [(1, 700 - 40 * i) for i in range(4)] + [
+        (2, 700 - 40 * i) for i in range(3)
+    ]
+    pages: list[list[tuple[float, str, int]]] = [[], []]
+    for name, (page, y) in zip(names, spots, strict=True):
+        pages[page - 1].append((y, name, 16))
+    make_pdf(src, pages)
+    elements = [
+        {
+            "type": "H",
+            "level": lv,
+            "page": p,
+            "bbox": [70, y - 5, 300, y + 16],
+            "text": t,
+        }
+        for t, lv, (p, y) in zip(names, levels, spots, strict=True)
+    ]
+
+    result = export({"source": str(src), "title": "Report", "elements": elements}, out)
+
+    headings = [x.split() for x in structure_tree(out) if re.match(r"\s*H\d", x)]
+    assert [(h[-1], h[0]) for h in headings] == list(
+        zip(names, ["H1", "H2", "H2", "H2", "H3", "H1", "H2"], strict=True)
+    )
+    changed = "set to level 3, written as level 2"
+    assert [w.split(" (")[0] for w in result.writer.warnings] == [
+        f"WARNING #1 H: {changed}",
+        f"WARNING #2 H: {changed}",
+    ]
+
+
+@pytest.mark.skipif(not _writer_available(), reason="Java writer not built (see gate)")
 def test_cli_export_of_a_reviewed_list(tmp_path, capsys):
     """The list as the review UI leaves it: a wrapped item joined into one (its box is the union
     of the two lines) and a missed last item added from the paragraph after the list."""

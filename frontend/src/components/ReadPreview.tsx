@@ -23,7 +23,7 @@ function Content({ block: b }: { block: ReadBlock }) {
           <Say>heading level {b.level}</Say> <strong>{b.text || <Warn>no text</Warn>}</strong>
           {b.level !== b.set && (
             <Warn>
-              You set H{b.set}. The export writes H{b.level}, because there is a gap in the levels up to here.
+              You set H{b.set}. The export writes H{b.level}, because headings start at H1 and don&rsquo;t skip a level.
             </Warn>
           )}
         </p>

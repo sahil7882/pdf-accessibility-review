@@ -149,6 +149,8 @@ public final class ReviewedTagWriter {
                 }
             }
 
+            closeHeadingGaps(elements, built);
+
             List<List<IObject>> contents = new ArrayList<>();
             for (int p = 0; p < extracted.size(); p++) {
                 contents.add(new ArrayList<>());
@@ -365,6 +367,46 @@ public final class ReviewedTagWriter {
             }
         }
         mapper.writerWithDefaultPrettyPrinter().writeValue(new File(path), out);
+    }
+
+    /**
+     * Gives the built headings levels without gaps, as PDF/UA-1 requires, and reports each change. The
+     * engine would close gaps itself, but without a word, and it moves the headings after a gap too.
+     */
+    private void closeHeadingGaps(JsonNode elements, IObject[] built) {
+        List<Integer> headings = new ArrayList<>();
+        for (int i = 0; i < built.length; i++) {
+            if (built[i] instanceof SemanticHeading) {
+                headings.add(i);
+            }
+        }
+        headings.sort(java.util.Comparator.comparingInt(i -> elements.get(i).get("page").asInt())); // the engine's order
+        List<Integer> set = headings.stream().map(i -> ((SemanticHeading) built[i]).getHeadingLevel()).toList();
+        List<Integer> written = levelsWithoutGaps(set);
+        for (int n = 0; n < headings.size(); n++) {
+            if (!written.get(n).equals(set.get(n))) {
+                ((SemanticHeading) built[headings.get(n)]).setHeadingLevel(written.get(n));
+                report.add("WARNING #" + headings.get(n) + " H: set to level " + set.get(n) + ", written as level "
+                    + written.get(n) + " (the headings must start at level 1 and not skip a level)");
+            }
+        }
+    }
+
+    /**
+     * Each heading's depth in the outline: one below the nearest earlier heading of a higher rank. Levels
+     * without gaps stay as they are, and headings of the same level under the same heading stay equal.
+     */
+    static List<Integer> levelsWithoutGaps(List<Integer> levels) {
+        List<Integer> out = new ArrayList<>();
+        java.util.ArrayDeque<Integer> above = new java.util.ArrayDeque<>();
+        for (int level : levels) {
+            while (!above.isEmpty() && above.peek() >= level) {
+                above.pop();
+            }
+            above.push(level);
+            out.add(above.size());
+        }
+        return out;
     }
 
     /** A built paragraph (tagged /P), not a heading. */
