@@ -90,6 +90,10 @@ right.
 Follow the numbers on each page. They should go the way you would read it aloud: down the first column,
 and then down the second. Drag an element in the list on the left to move it, or use its arrow buttons.
 
+**Read as text**, below the page, shows the whole document the way a screen reader reads it: heading levels,
+how long each list is, the headers of each table cell, and the alternative text of pictures. Read it from top to
+bottom before you export. What sounds wrong there sounds wrong to a listener too.
+
 ### Headers, footers and language
 
 - Page numbers and repeated headers are skipped, so that they don't interrupt the text. If one says

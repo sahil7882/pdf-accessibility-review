@@ -743,6 +743,44 @@ test("several elements are changed, moved, checked and removed together", async 
   ]);
 });
 
+test("the document can be read as text, the way a screen reader reads it", async ({ page }) => {
+  const box: Element["bbox"] = [72, 300, 300, 400];
+  const c = (row: number, col: number, text: string, header: TableCell["header"] = null): TableCell => ({ row, col, row_span: 1, col_span: 1, bbox: null, header, text });
+  const extra: Element[] = [
+    { type: "L", page: 3, bbox: box, items: [{ bbox: box, text: "Bread" }, { bbox: box, text: "Rye", level: 1 }, { bbox: box, text: "Milk" }] },
+    { type: "Table", page: 3, bbox: box, rows: 2, cols: 2, cells: [c(0, 0, "Part", "column"), c(0, 1, "Weight", "column"), c(1, 0, "Essay", "row"), c(1, 1, "20%")] },
+    { type: "Figure", page: 3, bbox: box, alt: "" },
+    { type: "H", level: 3, page: 3, bbox: box, text: "Too deep" },
+  ];
+  await mockApi(page, { ...REVIEWED, elements: [...REVIEWED.elements, ...extra] });
+  await openReview(page);
+  await page.getByRole("button", { name: "Read as text" }).click();
+  const read = page.getByRole("list", { name: "What a screen reader says" });
+  const item = (n: number) => read.locator("> li").nth(n - 1);
+  await expect(item(1)).toContainText("heading level 1 An ordinary page");
+  await expect(item(10)).toContainText(/list with 2 items\s*Bread\s*list with 1 item\s*Rye\s*Milk\s*out of list/);
+  await expect(item(11)).toContainText("table with 2 rows and 2 columns");
+  await expect(item(11)).toContainText("row 2 Part: Essay | Weight, Essay: 20%");
+  await expect(item(12)).toContainText("graphic no alternative text");
+  await expect(item(13)).toContainText("heading level 2 Too deep");
+  await expect(item(13)).toContainText("You set H3. The export writes H2");
+  await expectNoAxeViolations(page);
+
+  // Turning the page goes to its text; a number selects the element, to fix it beside the text.
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(item(4)).toBeInViewport();
+  await item(13).getByRole("button", { name: "Select #13 H3" }).click();
+  await expect(page.getByRole("heading", { name: "Page 3 of 3" })).toBeVisible();
+  await page.getByRole("button", { name: "H2, heading level 2" }).click();
+  await expect(item(13)).toContainText("heading level 2 Too deep");
+  await expect(item(13)).not.toContainText("You set");
+  await page.getByRole("button", { name: /^1 H1 An ordinary page/ }).click();
+  await expect(item(1)).toBeInViewport();
+
+  await page.getByRole("button", { name: "Back to page" }).click();
+  await expect(page.locator("svg.overlay rect.box").first()).toBeVisible();
+});
+
 test("300 boxes on one page render and stay responsive", async ({ page }) => {
   const many: Element[] = Array.from({ length: 300 }, (_, i) => {
     const col = i % 10;
@@ -1913,6 +1951,10 @@ test("small windows: nothing is cut off, and the bars leave room for the page", 
     await expect(page.getByRole("switch", { name: "Boxes" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add box" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Next to review/ })).toBeVisible();
+    await page.getByRole("button", { name: "Read as text" }).click();
+    expect(await cutOff()).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByRole("button", { name: "Back to page" }).click();
     await expectNoAxeViolations(page);
   }
   // Too low for the bars and the page together: the window scrolls down to the page.

@@ -336,6 +336,9 @@ on any WARNING, and on any real text left as Artifact.
 6. `DocumentProcessor.setIDs` / `setIndexesForDocumentContents`, then
    `AutoTagger.tagAsIs(new ExtractionResult(contents, ns, null), null)` and `saveTo`.
 7. Accessure normalises heading levels (no skips) and builds the ParentTree, RoleMap, Artifacts and link OBJRs.
+   A heading deeper than the one before it is written one level below that one, whatever its own level;
+   a higher one goes up by the difference between the two set levels (never above H1). So a skipped
+   level also changes headings after it: H1, H3, H2 is written as H1, H2, H1.
    It sets each TH's Scope from its position (Column, Row, or Both for a corner).
 
 **Complex tables (Headers/IDs):** after the merge and the list nesting, finalize runs
@@ -613,6 +616,11 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   reading order filters to "Needs review", and a dock steps through elements and jumps to the next
   one to review. The page fits the pane width by default, with fixed zoom steps and a switch that
   hides the boxes. Below 1024 px one pane shows at a time, chosen by tabs.
+- **Read as text:** the dock swaps the page for the whole document as text, the way a screen reader
+  gives it (`reading.ts`, tested without the UI). It follows what the export writes: page parts are
+  joined, blocks are read inside their list item, each table cell comes with the headers that
+  `table_headers.py` would link to it, and headings have the levels the engine writes. A heading whose
+  level the engine changes is marked. Links are not announced yet.
 - **Long documents:** a 700-page book has over 10,000 elements. Review notes are computed once
   per edit; the reading order has a "Page n" view (the default above 300 elements) and pages its
   lists 100 rows at a time, turning to the list page that holds the selection; headers/footers and
