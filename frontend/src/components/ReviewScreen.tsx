@@ -2,12 +2,14 @@ import {
   AlertCircle,
   AlertTriangle,
   BookOpen,
+  BookOpenText,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
   FileOutput,
+  FileText,
   FileWarning,
   Loader2,
   SquareDashedMousePointer,
@@ -36,6 +38,7 @@ import { Furniture, Inspector } from "./Inspector";
 import { LinksCard } from "./LinksCard";
 import { OrderList } from "./OrderList";
 import { PageView, type Zoom } from "./PageView";
+import { ReadPreview } from "./ReadPreview";
 import { ReportCard } from "./ReportCard";
 import { rememberDoc, TopNav } from "./Shell";
 
@@ -139,6 +142,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
   const [overlays, setOverlays] = useState(true);
   const [mark, setMark] = useState<{ page: number; bboxes: BBox[] } | null>(null); // the link shown
   const [drawing, setDrawing] = useState(false);
+  const [reading, setReading] = useState(false); // the text preview instead of the page
   const endDraw = useCallback(() => setDrawing(false), []);
   const [pane, setPane] = useState<Pane>("page");
   const [exportError, setExportError] = useState<string | null>(null);
@@ -500,42 +504,48 @@ export function ReviewScreen({ docId }: { docId: string }) {
                 <ChevronRight size={15} aria-hidden="true" />
               </button>
             </div>
-            <select
-              className="zoom-select"
-              aria-label="Zoom"
-              title="Zoom"
-              value={String(zoom)}
-              onChange={(ev) => setZoom(ZOOMS.find((z) => String(z) === ev.target.value) ?? "fit")}
-            >
-              {ZOOMS.map((z) => (
-                <option key={String(z)} value={String(z)}>
-                  {zoomLabel(z)}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={overlays}
-              className={`btn btn-sm ${overlays ? "btn-dark" : "btn-light"}`}
-              onClick={() => setOverlays(!overlays)}
-              title="Show the elements' boxes on the page"
-            >
-              {overlays ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
-              <span className="fold-word">Boxes</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={drawing}
-              className={`btn btn-sm ${drawing ? "btn-dark" : "btn-light"}`}
-              onClick={() => {
-                setDrawing(!drawing);
-                if (!drawing) setOverlays(true);
-              }}
-              title="Draw a box for content the detector missed"
-            >
-              <SquareDashedMousePointer size={14} aria-hidden="true" /> <span className="fold-word">Add box</span>
-            </button>
+            {reading ? (
+              <p className="mono-small read-title">As a screen reader reads it</p>
+            ) : (
+              <>
+                <select
+                  className="zoom-select"
+                  aria-label="Zoom"
+                  title="Zoom"
+                  value={String(zoom)}
+                  onChange={(ev) => setZoom(ZOOMS.find((z) => String(z) === ev.target.value) ?? "fit")}
+                >
+                  {ZOOMS.map((z) => (
+                    <option key={String(z)} value={String(z)}>
+                      {zoomLabel(z)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={overlays}
+                  className={`btn btn-sm ${overlays ? "btn-dark" : "btn-light"}`}
+                  onClick={() => setOverlays(!overlays)}
+                  title="Show the elements' boxes on the page"
+                >
+                  {overlays ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
+                  <span className="fold-word">Boxes</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={drawing}
+                  className={`btn btn-sm ${drawing ? "btn-dark" : "btn-light"}`}
+                  onClick={() => {
+                    setDrawing(!drawing);
+                    if (!drawing) setOverlays(true);
+                  }}
+                  title="Draw a box for content the detector missed"
+                >
+                  <SquareDashedMousePointer size={14} aria-hidden="true" /> <span className="fold-word">Add box</span>
+                </button>
+              </>
+            )}
           </div>
           {drawing && (
             <div className="draw-hint" role="status">
@@ -565,16 +575,20 @@ export function ReviewScreen({ docId }: { docId: string }) {
             </div>
           )}
           <div className="canvas-scroll" ref={viewport}>
-            <PageView
-              pdf={pdf}
-              page={page}
-              zoom={zoom}
-              availableWidth={width - (width <= 368 ? 32 : 64)} // the padding of .canvas-scroll
-              showOverlays={overlays}
-              drawing={drawing}
-              onDrawEnd={endDraw}
-              mark={mark}
-            />
+            {reading ? (
+              <ReadPreview page={page} onSelect={show} />
+            ) : (
+              <PageView
+                pdf={pdf}
+                page={page}
+                zoom={zoom}
+                availableWidth={width - (width <= 368 ? 32 : 64)} // the padding of .canvas-scroll
+                showOverlays={overlays}
+                drawing={drawing}
+                onDrawEnd={endDraw}
+                mark={mark}
+              />
+            )}
           </div>
           <div className="dock" role="group" aria-label="Step through elements">
             <button type="button" className="dock-button" onClick={() => step(-1)} aria-label="Previous element">
@@ -594,6 +608,18 @@ export function ReviewScreen({ docId }: { docId: string }) {
                 {issueIndexes.length})
               </button>
             )}
+            <button
+              type="button"
+              className="dock-read"
+              onClick={() => {
+                setReading(!reading);
+                setDrawing(false);
+              }}
+              title={reading ? "Show the page again" : "The whole document as text, the way a screen reader reads it"}
+            >
+              {reading ? <FileText size={13} aria-hidden="true" /> : <BookOpenText size={13} aria-hidden="true" />}{" "}
+              <span className="fold-word">{reading ? "Back to page" : "Read as text"}</span>
+            </button>
           </div>
         </section>
 
@@ -626,6 +652,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
             onShow={(link) => {
               s.select(null);
               setMark({ page: link.page, bboxes: link.bboxes });
+              setReading(false);
               setOverlays(true);
               setPage(link.page);
               setPane("page");
@@ -634,6 +661,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
           <FontsPanel docId={docId} report={fontReport} />
           <DecorativeCard
             onShowPage={(n) => {
+              setReading(false);
               setPage(n);
               setPane("page");
             }}

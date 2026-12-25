@@ -432,6 +432,24 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
 .empty-pane svg { color: #a8a29e; margin-bottom: 0.4rem; }
 .order-panel .empty-pane svg { color: var(--ok-line); }
 
+/* The document as text, the way a screen reader reads it */
+.read-title { margin: 0; flex: 1; color: var(--ink); }
+.read-view { width: 100%; max-width: 46rem; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.8rem; }
+.read-view p { margin: 0; }
+.read-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.read-page { border-top: 1px dashed var(--line-strong); margin: 0.5rem 0 0.35rem !important; padding-top: 0.45rem; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600; color: var(--muted); }
+.read-block { display: flex; gap: 0.7rem; border-radius: 10px; padding: 0.3rem 0.5rem; border: 1px solid transparent; }
+.read-list .selected .read-block { border-color: var(--ink); background: var(--panel); }
+.read-num { flex-shrink: 0; align-self: flex-start; min-width: 2.4rem; min-height: 1.5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); font-family: var(--font-mono); font-size: 0.7rem; font-weight: 600; cursor: pointer; }
+.read-num:hover { border-color: var(--ink); color: var(--ink); }
+.read-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; line-height: 1.55; overflow-wrap: anywhere; }
+.read-item { border-left: 2px solid var(--line-strong); padding-left: 0.7rem; }
+.read-list > li { scroll-margin-bottom: 5rem; }
+.say { margin-right: 0.3em; font-family: var(--font-mono); font-size: 0.72rem; color: #1d4e89; }
+.read-sep { color: var(--muted); }
+.read-warn { display: inline-flex; align-items: baseline; gap: 0.3rem; margin-left: 0.4rem; font-size: 0.76rem; font-weight: 600; color: var(--bad-ink); }
+.read-warn svg { flex-shrink: 0; align-self: center; }
+
 /* Canvas */
 .canvas-bar {
   flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
@@ -449,6 +467,7 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
   .canvas-bar { padding-inline: 0.75rem; gap: 0.35rem; }
   .stepper .fold-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .canvas-bar .btn svg { display: none; }
+  .dock-read .fold-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @container canvas (max-width: 23rem) {
   .canvas-bar { flex-wrap: wrap; justify-content: center; } /* only a long document's page numbers need it */
@@ -506,6 +525,9 @@ kbd { font-family: var(--font-mono); font-size: 0.68rem; border: 1px solid var(-
   border: 0; background: rgb(255 255 255 / 0.12); color: var(--cream); cursor: pointer;
 }
 .dock-button:hover { background: rgb(255 255 255 / 0.22); }
+.dock-read { display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid rgb(245 239 230 / 0.45); border-radius: 999px; background: transparent; color: var(--cream);
+  padding: 0.3rem 0.75rem; font-size: 0.75rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.dock-read:hover { background: rgb(245 239 230 / 0.15); }
 .dock :focus-visible { outline-color: #fcd34d; }
 .dock-count { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; padding: 0 0.3rem; }
 .dock-count .dim { opacity: 0.6; }
