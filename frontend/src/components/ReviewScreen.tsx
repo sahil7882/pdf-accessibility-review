@@ -133,7 +133,8 @@ function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   return [ref, width];
 }
 
-export function ReviewScreen({ docId }: { docId: string }) {
+/** `arrived`: opened from another screen, so the focus goes to the review once it is there. */
+export function ReviewScreen({ docId, arrived = false }: { docId: string; arrived?: boolean }) {
   const [doc, setDoc] = useState<DocumentInfo | null>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +143,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
   const [zoom, setZoom] = useState<Zoom>("fit");
   const [overlays, setOverlays] = useState(true);
   const [mark, setMark] = useState<{ page: number; bboxes: BBox[] } | null>(null); // the link shown
+  const [shown, setShown] = useState(0); // counts requests to show an element, also the one selected already
   const [drawing, setDrawing] = useState(false);
   const [reading, setReading] = useState(false); // the text preview instead of the page
   const endDraw = useCallback(() => setDrawing(false), []);
@@ -185,8 +187,18 @@ export function ReviewScreen({ docId }: { docId: string }) {
   const show = useCallback((index: number) => {
     const { reviewed, select } = useReview.getState();
     select(index);
+    setShown((n) => n + 1);
     if (reviewed?.elements[index]) setPage(reviewed.elements[index].page);
   }, []);
+
+  // The "Loading" screen had the focus and is gone.
+  const ready = Boolean(doc && pdf && s.reviewed);
+  const takeFocus = useRef(arrived);
+  useEffect(() => {
+    if (!ready || !takeFocus.current) return;
+    takeFocus.current = false;
+    if (document.activeElement === document.body) document.getElementById("main")?.focus({ preventScroll: true });
+  }, [ready]);
 
   const saving = useSaving();
   // The server drops an earlier export when the review changes.
@@ -588,6 +600,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
                 drawing={drawing}
                 onDrawEnd={endDraw}
                 mark={mark}
+                shown={shown}
               />
             )}
           </div>

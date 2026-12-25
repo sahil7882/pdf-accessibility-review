@@ -2071,3 +2071,143 @@ test("AI settings: a local server is picked by name, its models show their licen
   await page.getByLabel("Requests at a time").fill("40");
   await expect(page.getByText("A whole number from 1 to 16.")).toBeVisible();
 });
+
+/** A page of paragraphs from top to bottom, and one more on page 2. */
+function longPage(): Reviewed {
+  const p = (page: number, y: number, text: string) =>
+    ({ type: "P", page, bbox: [72, y, 400, y + 24], text }) as unknown as Element;
+  return {
+    ...REVIEWED,
+    elements: [...Array.from({ length: 12 }, (_, i) => p(1, 700 - i * 58, `Paragraph ${i + 1}`)), p(2, 60, "Last one")],
+  };
+}
+
+test("the selected element is brought into view, clear of the dock, with its details", async ({ page }) => {
+  await mockApi(page, longPage());
+  await page.setViewportSize({ width: 1536, height: 742 });
+  await openReview(page);
+  const scrolled = () => page.locator(".canvas-scroll").evaluate((e) => e.scrollTop);
+  const selected = page.locator("svg.overlay rect.box.selected");
+  const dock = page.getByRole("group", { name: "Step through elements" });
+  for (let i = 1; i <= 13; i++) {
+    await dock.getByRole("button", { name: "Next element" }).click();
+    await expect(dock).toContainText(`${i} / 13`);
+    await expect(selected).toHaveCount(1);
+    await expect
+      .poll(async () => {
+        const [box, bar, view] = await Promise.all([
+          selected.boundingBox(),
+          dock.boundingBox(),
+          page.locator(".canvas-scroll").boundingBox(),
+        ]);
+        return box!.y >= view!.y && box!.y + box!.height <= bar!.y;
+      })
+      .toBe(true);
+  }
+  // Turning the page starts at its top.
+  expect(await scrolled()).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByRole("heading", { name: "Page 3 of 3" })).toBeVisible();
+  await expect.poll(scrolled).toBe(0);
+
+  // A click on the page itself doesn't move it, also at the edge.
+  await page.getByRole("button", { name: "Previous page" }).click();
+  await page.getByRole("button", { name: "Previous page" }).click();
+  await expect(page.locator("svg.overlay rect.box")).toHaveCount(12);
+  await page.locator(".canvas-scroll").evaluate((e) => e.scrollTo(0, 60));
+  await page.locator("svg.overlay rect.box").nth(1).click();
+  expect(await scrolled()).toBe(60);
+
+  // The inspector comes back when another card was scrolled to.
+  const pane = page.getByRole("complementary", { name: "Details" });
+  await pane.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  const inspector = page.getByRole("button", { name: /^Element inspector/ });
+  await expect(inspector).not.toBeInViewport();
+  await page.getByRole("button", { name: /^3 P Paragraph 3/ }).click();
+  await expect(inspector).toBeInViewport();
+});
+
+test("a page wider than its pane can be scrolled to its left edge", async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 1100, height: 742 });
+  await openReview(page);
+  await page.getByRole("combobox", { name: "Zoom" }).selectOption("150%");
+  const left = (sel: string) => page.locator(sel).evaluate((e) => (e.scrollTo?.(0, 0), e.getBoundingClientRect().left));
+  await expect.poll(async () => (await left(".paper")) - (await left(".canvas-scroll"))).toBeGreaterThanOrEqual(0);
+});
+
+test("a quick drop leaves no message about moving, and a drag with the pointer shows none", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  // Pressed, moved and let go before the list is drawn again.
+  await page.locator(".order-handle").first().evaluate((row) => {
+    const r = row.getBoundingClientRect();
+    const send = (type: string, on: EventTarget, y: number) =>
+      on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, button: 0, pointerId: 1, clientX: r.x + 60, clientY: y }));
+    send("pointerdown", row, r.y + 10);
+    send("pointermove", document, r.y + 25);
+    send("pointerup", document, r.y + 25);
+  });
+  await page.waitForTimeout(300);
+  await expect(page.locator(".moving-banner")).toHaveCount(0);
+
+  const row = page.locator(".order-handle").first();
+  await row.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByText("Moving #1: arrow keys to move")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".moving-banner")).toHaveCount(0);
+});
+
+test("a box ends where the pointer was let go, also after a quick drag", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: "Add box" }).click();
+  await page.locator("svg.overlay").evaluate(async (svg) => {
+    const r = svg.getBoundingClientRect();
+    const scale = r.width / (svg as SVGSVGElement).viewBox.baseVal.width;
+    svg.setPointerCapture = () => undefined; // a made-up pointer can't be captured
+    const send = (type: string, x: number, y: number) =>
+      svg.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: r.x + x * scale, clientY: r.y + y * scale }));
+    send("pointerdown", 100, 400);
+    await new Promise((done) => setTimeout(done, 50));
+    send("pointermove", 120, 410); // drawn too late to count
+    send("pointerup", 200, 460);
+  });
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => saved.length).toBeGreaterThan(0);
+  const [x0, y0, x1, y1] = saved.at(-1)!.elements.find((e) => e.type === "Figure")!.bbox;
+  expect([Math.round(x1 - x0), Math.round(y1 - y0)]).toEqual([100, 60]);
+});
+
+test("the skip link stays on the screen, and each screen has its title and takes the focus", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await expect(page).toHaveTitle("Workbench - PDF Accessibility Review");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main")).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Page 1 of 3" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveTitle("Settings - PDF Accessibility Review");
+  await expect(page.locator("main.settings")).toBeFocused();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(page).toHaveTitle("Documents - PDF Accessibility Review");
+  await page.getByRole("link", { name: "Open layout.pdf" }).click();
+  await expect(page.locator("main.studio")).toBeFocused(); // after "Loading the document"
+});
+
+test("the delete question is left with Escape, and gives the focus back", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  const bin = page.getByRole("button", { name: "Delete layout.pdf" });
+  await bin.click();
+  await expect(page.getByRole("button", { name: "Yes, delete" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(bin).toBeFocused();
+  await bin.click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(bin).toBeFocused();
+});

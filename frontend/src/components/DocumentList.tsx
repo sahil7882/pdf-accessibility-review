@@ -62,13 +62,18 @@ const pagesOf = (d: DocumentInfo) => (d.pages ? `${d.pages} ${d.pages === 1 ? "p
 function DeleteControl({ doc, onDelete }: { doc: DocumentInfo; onDelete: (d: DocumentInfo) => void }) {
   const [confirming, setConfirming] = useState(false);
   const yes = useRef<HTMLButtonElement>(null);
+  const bin = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
   useEffect(() => {
     if (confirming) yes.current?.focus();
+    else if (asked.current) bin.current?.focus(); // back to where the question came from
+    asked.current = confirming;
   }, [confirming]);
   if (!confirming)
     return (
       <button
         type="button"
+        ref={bin}
         className="icon-button"
         onClick={() => setConfirming(true)}
         aria-label={`Delete ${doc.name}`}
@@ -77,7 +82,12 @@ function DeleteControl({ doc, onDelete }: { doc: DocumentInfo; onDelete: (d: Doc
       </button>
     );
   return (
-    <span className="confirm-delete" role="group" aria-label={`Delete ${doc.name} and all its files?`}>
+    <span
+      className="confirm-delete"
+      role="group"
+      aria-label={`Delete ${doc.name} and all its files?`}
+      onKeyDown={(e) => e.key === "Escape" && setConfirming(false)}
+    >
       <span aria-hidden="true">Delete?</span>
       <button type="button" ref={yes} className="btn btn-danger btn-sm" onClick={() => onDelete(doc)}>
         Yes, delete
@@ -189,6 +199,7 @@ export function DocumentList() {
       forgetReview(doc.id);
       withTransition(() => setDocs((prev) => (prev ?? []).filter((d) => d.id !== doc.id)));
       toast(`${doc.name} deleted.`, "info");
+      document.getElementById("main")?.focus({ preventScroll: true }); // the button pressed is gone
     } catch (e) {
       toast(`Could not delete ${doc.name}: ${(e as Error).message}`, "error");
     }

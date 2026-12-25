@@ -47,6 +47,7 @@
   background: var(--paper);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  accent-color: var(--ink);
 }
 
 /* Element-type themes: --ink for text on --tint, --line for outlines (3:1 on white). */
@@ -57,7 +58,7 @@
 .t-Figure { --t-ink: #14532d; --t-tint: #e8f7ee; --t-line: #059669; }
 .t-Figure.missing { --t-ink: #7a1424; --t-tint: #fcebed; --t-line: #e11d48; }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #8f8474 transparent; }
 body { margin: 0; background: var(--paper); }
 h1, h2, h3, p { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -123,7 +124,7 @@ main:focus { outline: none; }
   width: 2rem; height: 2rem; border-radius: var(--r-control); border: 1px solid var(--line);
   background: #fff; color: var(--ink-2); cursor: pointer;
 }
-.icon-button:hover:not(:disabled) { color: var(--ink); border-color: var(--ink); }
+.icon-button:hover:not(:disabled):not(.active) { color: var(--ink); border-color: var(--ink); }
 .icon-button:disabled { opacity: 0.35; cursor: default; }
 .icon-button.active { background: var(--ink); color: var(--cream); border-color: var(--ink); }
 .icon-button.tiny { width: 1.5rem; height: 1.5rem; }
@@ -318,8 +319,7 @@ textarea { width: 100%; resize: vertical; font-size: var(--text-md); }
 kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px solid var(--line); border-radius: 4px; background: #fff; padding: 0.125rem 0.375rem; color: var(--ink); }
 /* Floats over the top of the list: changing the layout mid-drag would move the drop targets. */
 .moving-banner {
-  position: absolute; left: 1rem; right: 1rem; top: calc(100% + 0.375rem);
-  box-shadow: 0 10px 24px -12px rgb(17 17 18 / 0.6);
+  position: absolute; inset: -0.25rem 0; display: flex; align-items: center; /* over the count, not over the rows */
   border-radius: var(--r-inner); background: var(--ink); color: var(--cream); padding: 0.5rem 0.75rem;
   font-size: var(--text-xs); font-weight: 600;
 }
@@ -328,7 +328,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px soli
   position: relative; display: flex; align-items: center; border-radius: var(--r-inner); border: 1px solid transparent;
   transition: background 0.2s var(--ease), border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
-.order-row:hover { background: rgb(255 255 255 / 0.7); border-color: var(--line); }
+.order-row:hover { background: #fff; border-color: var(--line); }
 .order-row.selected { background: #fff; border-color: var(--ink); box-shadow: 0 2px 6px -2px rgb(17 17 18 / 0.15); }
 .order-row.picked { background: var(--sand); }
 .pick { flex-shrink: 0; display: grid; place-items: center; width: 2rem; align-self: stretch; cursor: pointer; }
@@ -361,8 +361,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px soli
   line-height: 1; background: var(--t-tint); color: var(--t-ink); border: 1px solid color-mix(in srgb, var(--t-line) 45%, transparent);
 }
 .order-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.order-text { font-size: var(--text-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.order-text.found { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.order-text { font-size: var(--text-sm); font-weight: 500; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .order-text mark { background: #fde68a; color: var(--ink); border-radius: 3px; }
 .find-row { display: flex; gap: 0.375rem; }
 .find-row select { width: 7.5rem; flex-shrink: 0; }
@@ -375,7 +374,8 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px soli
 .order-note svg { flex-shrink: 0; }
 .order-note.decide { color: var(--bad-ink); }
 .page-pill { flex-shrink: 0; min-width: 2rem; text-align: right; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
-.move-buttons { display: none; gap: 2px; padding-right: 0.375rem; }
+/* Over the check mark and page number, so that the text keeps its lines when they come */
+.move-buttons { display: none; position: absolute; right: 0.375rem; top: 50%; translate: 0 -50%; gap: 2px; padding-left: 0.5rem; background: #fff; }
 .order-row:hover .move-buttons, .order-row:focus-within .move-buttons, .order-row.selected .move-buttons { display: inline-flex; }
 .empty-pane { padding: 2.5rem 1.25rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.375rem; color: var(--muted); }
 .empty-pane svg { color: #a8a29e; margin-bottom: 0.375rem; }
@@ -428,7 +428,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px soli
   .canvas-bar .fold-word, .dock .fold-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .canvas-scroll { padding-inline: 1rem; }
 }
-.canvas-scroll { flex: 1; overflow: auto; padding: 2rem 2rem 5rem; display: flex; justify-content: center; align-items: flex-start; }
+.canvas-scroll { flex: 1; overflow: auto; padding: 2rem 2rem 5rem; display: flex; justify-content: safe center; align-items: flex-start; }
 .paper {
   position: relative; flex-shrink: 0; background: #fff; border-radius: 4px;
   box-shadow: 0 24px 60px -15px rgb(17 17 18 / 0.22), 0 0 0 1px rgb(17 17 18 / 0.08);
@@ -715,8 +715,8 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px soli
 /* Checked (reviewer attestation) */
 .check-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .btn-ok { background: #e7f6ee; color: #065f46; border-color: rgb(5 150 105 / 0.45); }
-.checked-mark { display: inline-flex; align-items: center; color: #047857; flex-shrink: 0; }
-.checked-progress { display: flex; align-items: center; gap: 0.625rem; }
+.checked-mark { width: 1rem; display: inline-flex; align-items: center; color: #047857; flex-shrink: 0; }
+.checked-progress { position: relative; display: flex; align-items: center; gap: 0.625rem; }
 .checked-progress meter { flex: 1; height: 0.5rem; }
 .checked-line { border-top: 1px dashed var(--line); padding-top: 0.375rem; margin: 0; }
 .chip.ok rect { fill: #047857; }

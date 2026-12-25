@@ -773,6 +773,16 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
   useEffect(() => {
     if (index !== null) unfold("inspector");
   }, [index, unfold]);
+  // And brings it back when another card was scrolled to, unless the work is going on in that card.
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const pane = card.current?.closest(".pane-right");
+    if (index === null || !card.current || !pane?.clientHeight || pane.contains(document.activeElement)) return;
+    const c = card.current.getBoundingClientRect();
+    const p = pane.getBoundingClientRect();
+    if (c.bottom < p.top + 160 || c.top > p.bottom - 160)
+      pane.scrollBy({ top: c.top - p.top - 16, behavior: scrollHow() });
+  }, [index]);
   // The new element's details settle into place. Not remounted, so the focus stays where it is.
   const details = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -782,7 +792,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
 
   const tone = e ? `t-${e.type}${missingAlt(e) ? " missing" : ""}` : "";
   return (
-    <section className={`card inspector ${tone}${open ? "" : " folded"}`} aria-labelledby="inspector-title">
+    <section ref={card} className={`card inspector ${tone}${open ? "" : " folded"}`} aria-labelledby="inspector-title">
       <div className="card-head tinted">
         <h2 id="inspector-heading" className="inspector-toggle">
           <button type="button" aria-expanded={open} aria-controls="inspector-body" onClick={() => toggle("inspector")}>
@@ -1029,7 +1039,7 @@ export function Furniture() {
                   </div>
                   <button
                     type="button"
-                    className="btn btn-dark btn-sm"
+                    className={`btn btn-sm ${g.review.length ? "btn-dark" : "btn-light"}`}
                     onClick={() => {
                       promote(g.indexes[0]);
                       toast(`Promoted to reading order as a paragraph (page ${g.pages[0]}).`);

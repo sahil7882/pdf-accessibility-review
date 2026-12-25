@@ -20,6 +20,8 @@ interface Props {
   onDrawEnd?: () => void;
   /** Boxes to point out that are not elements, such as a link. */
   mark?: { page: number; bboxes: BBox[] } | null;
+  /** Goes up when the selected element is asked for again. */
+  shown?: number;
 }
 
 /** A box being dragged: a corner of the selected element, or a new box. Viewbox points. */
@@ -34,6 +36,16 @@ function rectFrom(a: { x: number; y: number }, b: { x: number; y: number }): Svg
   return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
 }
 
+const EDGE = 16; // px kept free around the selected element
+const DOCK = 72; // and at the bottom, where the dock floats over the page
+
+/** How far to scroll so that a..b is seen between from..to. Nothing, when it is; the start, when it can't all be. */
+function shift(a: number, b: number, from: number, to: number): number {
+  if (a >= from && b <= to) return 0;
+  if (b - a > to - from) return a >= from && a <= (from + to) / 2 ? 0 : a - from;
+  return (a + b) / 2 - (from + to) / 2;
+}
+
 function label(e: Element, index: number, notes: number): string {
   const text = summary(e);
   return (
@@ -45,7 +57,7 @@ function label(e: Element, index: number, notes: number): string {
 }
 
 /** One page: the pdf.js bitmap with an SVG overlay in displayed-page points (see coords.ts). */
-export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawing = false, onDrawEnd, mark }: Props) {
+export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawing = false, onDrawEnd, mark, shown }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [proxy, setProxy] = useState<PDFPageProxy | null>(null);
   const reviewed = useReview((s) => s.reviewed);
@@ -179,10 +191,10 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
     setDrag({ ...drag, rect: rectFrom(drag.fixed, point(ev)) });
   }
 
-  async function onPointerUp() {
+  async function onPointerUp(ev: React.PointerEvent) {
     if (!drag || !size) return;
     setDrag(null);
-    const { rect } = drag;
+    const rect = rectFrom(drag.fixed, point(ev)); // where it was let go, which may be past the last move drawn
     if (rect.width < MIN_SIZE || rect.height < MIN_SIZE) return;
     // A pointer is no more precise than a point: whole points keep the edit log readable.
     const bbox = toContract(rect, size).map(Math.round) as Element["bbox"];
@@ -204,6 +216,31 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
     return () => window.removeEventListener("keydown", onKey);
   }, [drawing, onDrawEnd]);
 
+  // Bring the selected element into view, and start a page that was turned to at its top.
+  const paper = useRef<HTMLDivElement>(null);
+  const seenPage = useRef<number | null>(null);
+  const clicked = useRef(false); // on the page itself, so it is seen already: don't move it from under the pointer
+  const inView = availableWidth > 0; // not in a narrow window that shows another pane
+  useEffect(() => {
+    const box = paper.current?.closest(".canvas-scroll");
+    if (!box || !paper.current || !size || drawn !== page || !inView) return;
+    const turned = seenPage.current !== drawn;
+    seenPage.current = drawn;
+    if (turned) box.scrollTo({ top: 0, behavior: "auto" });
+    const byClick = clicked.current;
+    clicked.current = false;
+    const e = selected === null ? undefined : useReview.getState().reviewed?.elements[selected];
+    if (byClick || !e || e.page !== drawn) return;
+    const r = toSvg(e.bbox, size);
+    const p = paper.current.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const x = p.left + r.x * scale;
+    const y = p.top + r.y * scale;
+    const left = shift(x, x + r.width * scale, b.left + EDGE, b.left + box.clientWidth - EDGE);
+    const top = shift(y, y + r.height * scale, b.top + EDGE, b.top + box.clientHeight - DOCK);
+    if (left || top) box.scrollBy({ left, top, behavior: turned ? "auto" : scrollHow() });
+  }, [selected, shown, drawn, page, inView]); // eslint-disable-line react-hooks/exhaustive-deps -- not on a zoom or an edit
+
   const markRef = useRef<SVGRectElement>(null);
   useEffect(() => {
     if (mark?.page === drawn) markRef.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: scrollHow() });
@@ -215,7 +252,7 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
   // Chips are sized in screen pixels, whatever the zoom.
   const px = 1 / scale;
   return (
-    <div className="paper" style={size ? { width: size.width * scale, height: size.height * scale } : undefined}>
+    <div ref={paper} className="paper" style={size ? { width: size.width * scale, height: size.height * scale } : undefined}>
       <canvas ref={canvas} aria-hidden="true" />
       {(rendering || drawn !== page) && (
         <span className="rendering" aria-hidden="true">
@@ -228,7 +265,7 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
           className={`overlay${drawing ? " drawing" : ""}${drag ? " dragging" : ""}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
-          onPointerUp={() => void onPointerUp()}
+          onPointerUp={(ev) => void onPointerUp(ev)}
           onPointerCancel={() => setDrag(null)}
           viewBox={viewBox(size)}
           width={size.width * scale}
@@ -267,7 +304,10 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
                   tabIndex={index === tabStop ? 0 : -1}
                   aria-pressed={isSelected}
                   aria-label={label(e, index, count)}
-                  onClick={() => select(index)}
+                  onClick={() => {
+                    clicked.current = !isSelected;
+                    select(index);
+                  }}
                   onKeyDown={(ev) => onKey(ev, position, index)}
                 />
                 <g aria-hidden="true" className={`chip${count ? " warn" : e.confirmed ? " ok" : ""}`}>
