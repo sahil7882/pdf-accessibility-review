@@ -18,6 +18,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { AlertTriangle, Check, CheckCheck, CheckCircle2, ChevronDown, ChevronUp, GripVertical, Keyboard, Search } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Switch } from "./Switch";
+import { scrollHow } from "../motion";
 import { fold, isKind, kindsOf, matches, snippet, textOf } from "../find";
 import { notesFor, summary, tagOf, type Note } from "../review";
 import { describe, useReview } from "../store";
@@ -64,8 +66,10 @@ const Row = memo(function Row({
   const text = summary(e);
   const found = query ? snippet(textOf(e), query) : null;
   const ref = useRef<HTMLLIElement | null>(null);
+  const listed = useRef(false); // a row that has just appeared is put in place without scrolling there
   useEffect(() => {
-    if (selected) ref.current?.scrollIntoView({ block: "nearest" });
+    if (selected) ref.current?.scrollIntoView({ block: "nearest", behavior: listed.current ? scrollHow() : "auto" });
+    listed.current = true;
   }, [selected]);
   // The <li> stays a list item; the sortable control inside it is named by its visible text, so
   // speech users can say what they see ("click H1 Introduction"). Move buttons sit beside it.
@@ -374,7 +378,7 @@ export function OrderList({
             </>
           )}
         </p>
-        <div className="segmented full three" role="group" aria-label="Show elements">
+        <Switch className="segmented full three" aria-label="Show elements">
           <button type="button" aria-pressed={scope === "page"} onClick={() => setScope("page")}>
             Page {page} <span className="count">{onPage}</span>
           </button>
@@ -384,7 +388,7 @@ export function OrderList({
           <button type="button" aria-pressed={scope === "issues"} onClick={() => setScope("issues")}>
             Needs review <span className={`count ${issues ? "bad" : "good"}`}>{issues}</span>
           </button>
-        </div>
+        </Switch>
         <p id="order-legend" className="legend" hidden={!legend}>
           <kbd>Space</kbd> pick up / drop · <kbd>↑</kbd>
           <kbd>↓</kbd> move · <kbd>Esc</kbd> cancel · <kbd>Enter</kbd> select. The order here is the

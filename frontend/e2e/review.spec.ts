@@ -349,6 +349,49 @@ test("document list: shows a page of each PDF, and takes a new one", async ({ pa
   await expect(choose).toBeFocused();
 });
 
+test("motion: screens, cards and switches move, and end up where they belong", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await mockApi(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Open layout.pdf" }).click();
+  await expect(page.locator("svg.overlay rect.box").first()).toBeVisible();
+
+  const card = page.locator("#export-body");
+  const toggle = page.getByRole("button", { name: "Export and checks" });
+  const full = (await card.boundingBox())!.height;
+  await toggle.click();
+  const heights = await card.evaluate(async (el) => {
+    const seen: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      seen.push(el.getBoundingClientRect().height);
+      await new Promise(requestAnimationFrame);
+    }
+    return seen;
+  });
+  expect(heights.some((h) => h > 0 && h < full)).toBe(true); // on its way, not at once
+  await expect(card).toBeHidden();
+  await toggle.click();
+  await expect.poll(async () => (await card.boundingBox())!.height).toBe(full);
+
+  // The surface behind the chosen item lands exactly on it.
+  const group = page.getByRole("group", { name: "Show elements" });
+  await group.getByRole("button", { name: /^Page 1/ }).click();
+  await expect
+    .poll(() =>
+      group.evaluate((el) => {
+        const on = el.querySelector<HTMLElement>('[aria-pressed="true"]')!;
+        const at = new DOMMatrix(getComputedStyle(el, "::before").transform);
+        return Math.round(at.e - on.offsetLeft) + Math.round(parseFloat(getComputedStyle(el, "::before").width) - on.offsetWidth);
+      }),
+    )
+    .toBe(0);
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Documents", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Table" }).click();
+  await expect(page.getByRole("table")).toBeVisible();
+  expect(cspErrors).toEqual([]);
+});
+
 test("review screen has no axe violations", async ({ page }) => {
   await mockApi(page);
   await openReview(page);

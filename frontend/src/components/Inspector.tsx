@@ -1,5 +1,7 @@
 import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, IndentDecrease, IndentIncrease, Layers, ListChecks, ListTree, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Switch } from "./Switch";
+import { calm, EASE, scrollHow } from "../motion";
 import { AltSuggestPanel } from "./AltSuggestPanel";
 import { MarkDecorative } from "./Decorative";
 import { FormulaPanel, isFormulaCandidate } from "./FormulaPanel";
@@ -66,7 +68,7 @@ function TableHeaders({ index }: { index: number }) {
         <p className="field-label" id="header-rows-label">
           Header rows at the top
         </p>
-        <div className="segmented small" role="group" aria-labelledby="header-rows-label">
+        <Switch className="segmented small" aria-labelledby="header-rows-label">
           {options(Math.min(3, rowCount - 1)).map((n) => (
             <button
               key={n}
@@ -77,11 +79,11 @@ function TableHeaders({ index }: { index: number }) {
               {n}
             </button>
           ))}
-        </div>
+        </Switch>
         <p className="field-label" id="header-cols-label">
           Header columns at the left
         </p>
-        <div className="segmented small" role="group" aria-labelledby="header-cols-label">
+        <Switch className="segmented small" aria-labelledby="header-cols-label">
           {options(Math.min(2, colCount - 1)).map((n) => (
             <button
               key={n}
@@ -92,7 +94,7 @@ function TableHeaders({ index }: { index: number }) {
               {n}
             </button>
           ))}
-        </div>
+        </Switch>
       </div>
       {!pattern && (
         <p className="note confirm small">
@@ -771,6 +773,12 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
   useEffect(() => {
     if (index !== null) unfold("inspector");
   }, [index, unfold]);
+  // The new element's details settle into place. Not remounted, so the focus stays where it is.
+  const details = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (index === null || calm()) return;
+    details.current?.animate({ opacity: [0.3, 1], transform: ["translateY(6px)", "none"] }, { duration: 260, easing: EASE });
+  }, [index]);
 
   const tone = e ? `t-${e.type}${missingAlt(e) ? " missing" : ""}` : "";
   return (
@@ -791,7 +799,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
         </h2>
       </div>
 
-      <div id="inspector-body" hidden={!open}>
+      <div id="inspector-body" className="fold" hidden={!open}>
         {!e || index === null ? (
           <div className="empty-pane">
             <Layers size={24} aria-hidden="true" />
@@ -799,7 +807,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
             <p className="hint">Select an element on the page or in the reading order.</p>
           </div>
         ) : (
-          <div className="card-body stack-sm">
+          <div className="card-body stack-sm" ref={details}>
             <div className="check-row">
               <button
                 type="button"
@@ -857,7 +865,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                     onClick={() => {
                       unfold("headings");
                       const heading = document.querySelector<HTMLButtonElement>("#headings-heading button");
-                      heading?.scrollIntoView({ block: "start" });
+                      heading?.scrollIntoView({ block: "start", behavior: scrollHow() });
                       heading?.focus({ preventScroll: true });
                     }}
                   >
@@ -1001,7 +1009,7 @@ export function Furniture() {
           <ChevronDown className={open ? "rotate" : ""} aria-hidden="true" />
         </button>
       </h2>
-      <div id="furniture-body" className="card-body stack-sm" hidden={!open}>
+      <div id="furniture-body" className="card-body stack-sm fold" hidden={!open}>
         <p className="hint small">Skipped by screen readers. Promote one if it is real content.</p>
         {groups.length === 0 ? (
           <p className="empty-line">No headers or footers detected.</p>

@@ -28,7 +28,7 @@ export function FontsPanel({ docId, report }: { docId: string; report: FontRepor
           <ChevronDown className={open ? "rotate" : ""} aria-hidden="true" />
         </button>
       </h2>
-      <div id="fonts-body" className="card-body stack-sm" hidden={!open}>
+      <div id="fonts-body" className="card-body stack-sm fold" hidden={!open}>
         <FontsBody report={report} problems={problems} blocking={blocking.length} />
       </div>
     </section>

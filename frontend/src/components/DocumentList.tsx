@@ -1,5 +1,7 @@
 import { AlertCircle, AlertTriangle, Check, FileText, LayoutGrid, Loader2, Table as TableIcon, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Switch } from "./Switch";
+import { withTransition } from "../motion";
 import { PageProof } from "./PageProof";
 import { Pager, pageSlice } from "./Pager";
 import { api } from "../api";
@@ -170,7 +172,7 @@ export function DocumentList() {
     setUploadError(null);
     try {
       const doc = await api.upload(file);
-      setDocs((prev) => [doc, ...(prev ?? [])]);
+      withTransition(() => setDocs((prev) => [doc, ...(prev ?? [])]));
       toast(`${doc.name} uploaded. Detecting its structure on this computer.`, "info");
       watch(doc);
       clear();
@@ -185,7 +187,7 @@ export function DocumentList() {
     try {
       await api.remove(doc.id);
       forgetReview(doc.id);
-      setDocs((prev) => (prev ?? []).filter((d) => d.id !== doc.id));
+      withTransition(() => setDocs((prev) => (prev ?? []).filter((d) => d.id !== doc.id)));
       toast(`${doc.name} deleted.`, "info");
     } catch (e) {
       toast(`Could not delete ${doc.name}: ${(e as Error).message}`, "error");
@@ -284,19 +286,19 @@ export function DocumentList() {
           <div className="list-bar">
             <div className="filter-pills" role="group" aria-label="Show documents">
               {FILTERS.map((f) => (
-                <button key={f} type="button" className="pill-button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                <button key={f} type="button" className="pill-button" aria-pressed={filter === f} onClick={() => withTransition(() => setFilter(f))}>
                   {f} <span className="count">{counts[f] ?? 0}</span>
                 </button>
               ))}
             </div>
-            <div className="segmented" role="group" aria-label="Layout">
-              <button type="button" aria-pressed={layout === "grid"} onClick={() => setLayout("grid")}>
+            <Switch className="segmented" aria-label="Layout">
+              <button type="button" aria-pressed={layout === "grid"} onClick={() => withTransition(() => setLayout("grid"))}>
                 <LayoutGrid aria-hidden="true" /> Grid
               </button>
-              <button type="button" aria-pressed={layout === "table"} onClick={() => setLayout("table")}>
+              <button type="button" aria-pressed={layout === "table"} onClick={() => withTransition(() => setLayout("table"))}>
                 <TableIcon aria-hidden="true" /> Table
               </button>
-            </div>
+            </Switch>
           </div>
         )}
 
@@ -319,7 +321,7 @@ export function DocumentList() {
         ) : layout === "grid" ? (
           <ul className="doc-grid" aria-label="Documents">
             {onScreen.map((d) => (
-              <li key={d.id} className="doc-card">
+              <li key={d.id} className="doc-card" style={{ viewTransitionName: `doc-${d.id}` }}>
                 <PageProof id={d.id} />
                 <div className="doc-card-body">
                   <h2 className="card-title" title={d.name}>
@@ -378,7 +380,7 @@ export function DocumentList() {
             </table>
           </div>
         )}
-        <Pager label="Document list pages" total={shown.length} size={DOCS_PER_PAGE} index={listPage} onChange={setListPage} />
+        <Pager label="Document list pages" total={shown.length} size={DOCS_PER_PAGE} index={listPage} onChange={(p) => withTransition(() => setListPage(p))} />
       </main>
     </div>
   );

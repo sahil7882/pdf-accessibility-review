@@ -1,5 +1,6 @@
 import { AlertCircle, AlertTriangle, ArrowRight, CheckCircle2, Download, FileOutput, ListChecks, Loader2, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
+import { scrollHow } from "../motion";
 import { api } from "../api";
 import { usePanels } from "../panels";
 import { openDecisions } from "../review";
@@ -45,8 +46,8 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
   }, [confirming, unfold]);
   useEffect(() => {
     if (confirming) {
-      reviewFirst.current?.scrollIntoView({ block: "nearest" });
-      reviewFirst.current?.focus();
+      reviewFirst.current?.scrollIntoView({ block: "nearest", behavior: scrollHow() });
+      reviewFirst.current?.focus({ preventScroll: true });
     }
   }, [confirming]);
   useEffect(() => {
@@ -58,15 +59,15 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
       unfold("tags");
       await new Promise(requestAnimationFrame); // let the card unfold before focusing in it
       const choice = document.querySelector<HTMLInputElement>('input[name="tags-choice"]');
-      choice?.scrollIntoView({ block: "nearest" });
-      return choice?.focus();
+      choice?.scrollIntoView({ block: "nearest", behavior: scrollHow() });
+      return choice?.focus({ preventScroll: true });
     }
     if (open.first !== null) return onJump(open.first);
     if (open.language) return document.getElementById("doc-lang")?.focus();
     // Only headers/footers are open: take the reviewer to that card.
     const heading = document.querySelector<HTMLButtonElement>("#furniture-heading button");
-    heading?.scrollIntoView({ block: "start" });
-    heading?.focus();
+    heading?.scrollIntoView({ block: "start", behavior: scrollHow() });
+    heading?.focus({ preventScroll: true });
   };
   const r = doc.export_result;
   const failed = Object.entries(r?.ua1_failed ?? {});

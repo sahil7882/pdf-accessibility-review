@@ -15,7 +15,7 @@ export function CollapsibleCard({ id, title, children }: { id: PanelId; title: R
           <ChevronDown className={open ? "rotate" : ""} aria-hidden="true" />
         </button>
       </h2>
-      <div id={`${id}-body`} className="card-body stack-sm" hidden={!open}>
+      <div id={`${id}-body`} className="card-body stack-sm fold" hidden={!open}>
         {children}
       </div>
     </section>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { calm, EASE, scrollHow } from "../motion";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 import { toContract, toSvg, viewBox, type PageSize, type SvgRect } from "../coords";
 import { pageRuns, textIn } from "../pageText";
@@ -82,6 +83,7 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
   // Render off screen and copy when done, so the visible bitmap never goes blank mid-render and
   // never shows one page under another page's boxes.
   const [rendering, setRendering] = useState(false);
+  const shownPage = useRef<number | null>(null); // a new page fades in; a new zoom does not
   useEffect(() => {
     if (!proxy || !size || !canvas.current) return;
     const ratio = window.devicePixelRatio || 1;
@@ -100,6 +102,8 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
         c.style.width = `${size.width * scale}px`;
         c.style.height = `${size.height * scale}px`;
         c.getContext("2d")?.drawImage(off, 0, 0);
+        if (shownPage.current !== proxy.pageNumber && !calm()) c.animate({ opacity: [0.2, 1] }, { duration: 260, easing: EASE });
+        shownPage.current = proxy.pageNumber;
         setDrawn(proxy.pageNumber);
         setRendering(false);
       })
@@ -202,7 +206,7 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
 
   const markRef = useRef<SVGRectElement>(null);
   useEffect(() => {
-    if (mark?.page === drawn) markRef.current?.scrollIntoView({ block: "center", inline: "nearest" });
+    if (mark?.page === drawn) markRef.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: scrollHow() });
   }, [mark, drawn]);
 
   const selectedEl = selected !== null ? reviewed?.elements[selected] : undefined;

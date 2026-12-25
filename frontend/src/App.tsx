@@ -5,6 +5,7 @@ import { ReviewScreen } from "./components/ReviewScreen";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { Toaster } from "./components/Shell";
 import { useAi } from "./aiSettings";
+import { withTransition } from "./motion";
 import { commitField, hasUnsaved } from "./saving";
 
 /** Hash routes: "#/" the document list, "#/doc/<id>" the review workbench, "#/settings". */
@@ -22,7 +23,7 @@ export function App() {
   useEffect(() => {
     const onHash = () => {
       commitField(); // the browser's Back button leaves a field without a blur
-      setRoute(route());
+      withTransition(() => setRoute(route()));
     };
     const onUnload = (e: BeforeUnloadEvent) => {
       commitField();

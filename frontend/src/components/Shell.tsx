@@ -67,7 +67,7 @@ export function Toaster() {
   return (
     <div className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.tone}`}>
+        <div key={t.id} className={`toast ${t.tone}${t.leaving ? " leaving" : ""}`}>
           {t.tone === "success" && <CheckCircle2 aria-hidden="true" />}
           {t.tone === "info" && <Info aria-hidden="true" />}
           {t.tone === "error" && <AlertCircle aria-hidden="true" />}

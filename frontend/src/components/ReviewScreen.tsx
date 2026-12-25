@@ -18,6 +18,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Switch } from "./Switch";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "../api";
 import { boxText } from "../pageText";
@@ -461,7 +462,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
           </div>
         )}
 
-        <div className="pane-tabs" role="group" aria-label="Show pane">
+        <Switch className="pane-tabs" aria-label="Show pane">
           {(
             [
               ["order", "Reading order"],
@@ -473,7 +474,7 @@ export function ReviewScreen({ docId }: { docId: string }) {
               {name}
             </button>
           ))}
-        </div>
+        </Switch>
       </section>
 
       <main id="main" tabIndex={-1} className={`studio show-${pane}`}>

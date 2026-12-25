@@ -102,7 +102,6 @@ main:focus { outline: none; }
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
   border-radius: var(--r-control); padding: 0.5rem 1rem; font-size: var(--text-sm); font-weight: 600;
   border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap;
-  transition: transform 0.2s var(--ease), background 0.2s var(--ease), border-color 0.2s;
 }
 .btn:active:not(:disabled) { transform: scale(0.98); }
 .btn:disabled { opacity: 0.5; cursor: default; }
@@ -152,7 +151,6 @@ main:focus { outline: none; }
   border: 0; background: transparent; border-radius: var(--r-control); padding: 0.375rem 1rem;
   font-size: var(--text-sm); font-weight: 600; color: var(--ink-2); text-decoration: none; cursor: pointer;
   display: inline-flex; align-items: center; gap: 0.375rem;
-  transition: background 0.25s var(--ease), color 0.25s var(--ease);
 }
 .segmented > [aria-current="page"], .segmented > [aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .segmented > button:disabled { opacity: 0.35; cursor: default; }
@@ -206,12 +204,11 @@ textarea { width: 100%; resize: vertical; font-size: var(--text-md); }
 .toast {
   display: flex; align-items: center; gap: 0.625rem; border-radius: var(--r-control); padding: 0.625rem 1rem;
   background: var(--ink); color: var(--cream); font-size: var(--text-sm); font-weight: 500;
-  box-shadow: 0 12px 30px -10px rgb(17 17 18 / 0.45); animation: rise 0.3s var(--ease);
+  box-shadow: 0 12px 30px -10px rgb(17 17 18 / 0.45);
 }
 .toast.success svg { color: #34d399; }
 .toast.info svg { color: #fcd34d; }
 .toast.error svg { color: #fb7185; }
-@keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 
 /* ---- Documents screen ------------------------------------------------------------------------ */
 .page-width { width: 100%; max-width: 72rem; margin: 0 auto; padding: 0 1.5rem; }
@@ -252,8 +249,7 @@ textarea { width: 100%; resize: vertical; font-size: var(--text-md); }
   border-radius: 2px 2px 0 0; box-shadow: 0 0 0 1px rgb(17 17 18 / 0.08), 0 4px 16px -4px rgb(17 17 18 / 0.2);
 }
 .proof-page.drawn { align-items: flex-start; }
-.proof-page canvas { width: 100%; animation: appear 0.2s var(--ease); }
-@keyframes appear { from { opacity: 0; } }
+.proof-page canvas { width: 100%; }
 .doc-card-body { flex: 1; display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; }
 .doc-card .card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .doc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -442,7 +438,7 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px soli
 
 .box {
   fill: color-mix(in srgb, var(--t-line) 7%, transparent); stroke: var(--t-line); stroke-width: 1.5;
-  vector-effect: non-scaling-stroke; cursor: pointer; transition: fill 0.15s;
+  vector-effect: non-scaling-stroke; cursor: pointer;
 }
 .box:hover { fill: color-mix(in srgb, var(--t-line) 14%, transparent); }
 .box:focus { outline: none; }
@@ -529,7 +525,6 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px soli
 .tag-grid button {
   border-radius: var(--r-inner); border: 1px solid var(--line); background: #fff; padding: 0.375rem 0; cursor: pointer;
   font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 600; color: var(--ink-2);
-  transition: transform 0.2s var(--ease), background 0.2s var(--ease);
 }
 .tag-grid button:disabled { opacity: 0.45; cursor: not-allowed; }
 .tag-grid button:hover:not(:disabled) { border-color: rgb(17 17 18 / 0.4); color: var(--ink); }
@@ -649,9 +644,6 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px soli
   .top-nav { position: static; }
   .screen-workbench { height: auto; overflow: visible; }
   .screen-workbench .studio { flex: none; height: 100vh; }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
 /* Long documents: the reading-order list renders a window of rows. */
@@ -826,3 +818,68 @@ a.local-pill:hover { border-color: var(--line-strong); color: var(--ink-2); }
 .bookmarks-choice { margin-bottom: 0.75rem; }
 .bookmarks-choice legend { display: flex; align-items: center; gap: 0.375rem; }
 .choice:has(input:disabled) { cursor: default; opacity: 0.6; }
+
+/* ---- Motion ----------------------------------------------------------------------------------
+   It shows what changed or where something went, and never loops except while work is going on.
+   Colours 0.16s, things that move or appear 0.26s, on one curve. Reduced motion turns it all off. */
+@keyframes appear { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* Hover, press and chosen states */
+.btn, .icon-button, .pill-button, .segmented > *, .pane-tabs button, .tag-grid button, .dock button, .read-num, .local-pill,
+.card-head-button button, .inspector-toggle button, .choice, .doc-card, .page-text, .tag-badge, input, select, textarea {
+  transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease), color 0.16s var(--ease),
+    box-shadow 0.26s var(--ease), opacity 0.16s var(--ease), transform 0.26s var(--ease);
+}
+.btn:active:not(:disabled), .icon-button:active:not(:disabled), .pill-button:active, .tag-grid button:active:not(:disabled), .dock button:active { transform: scale(0.97); }
+.icon-button:active:not(:disabled), .dock-button:active { transform: scale(0.92); }
+.icon-button:hover:not(:disabled):not(.active) { background: var(--panel); }
+.btn-ghost:hover:not(:disabled) { background: rgb(17 17 18 / 0.05); color: var(--ink); }
+.segmented > :is(a, button):hover:not(:disabled) { color: var(--ink); }
+
+/* The surface of the chosen item slides along (useGlide places it) */
+.glide { position: relative; }
+.glide > button { position: relative; }
+.glide > button[aria-pressed="true"] { background: transparent; box-shadow: none; }
+.glide::before {
+  content: ""; position: absolute; left: 0; top: 0; width: var(--glide-w, 0); height: var(--glide-h, 0); opacity: var(--glide-shown, 0);
+  transform: translate(var(--glide-x, 0), var(--glide-y, 0)); border-radius: var(--r-control); background: #fff; box-shadow: inset 0 0 0 1px var(--ink);
+}
+.glides::before { transition: transform 0.26s var(--ease), width 0.26s var(--ease), opacity 0.16s var(--ease); }
+
+/* Cards fold and unfold. Closed ones are hidden with visibility, because display can't be animated from. */
+.fold { interpolate-size: allow-keywords; display: flex; flex-direction: column; overflow: hidden; height: auto;
+  transition: height 0.26s var(--ease), padding 0.26s var(--ease), opacity 0.2s var(--ease), visibility 0.26s; }
+.fold > * { flex-shrink: 0; }
+.fold[hidden] { display: flex !important; height: 0; padding-block: 0; border-width: 0; opacity: 0; visibility: hidden; }
+.unfold-at-once .fold { transition: none; }
+
+/* Things that appear */
+.toast, .banner, .draw-hint, .bulk-bar, .result-box, .confirm-export, .dropzone .alert, .state-card, .dropzone-actions, .chosen-file, .confirm-delete { animation: rise 0.26s var(--ease); }
+.toast { transition: opacity 0.2s var(--ease), transform 0.2s var(--ease); }
+.toast.leaving { opacity: 0; transform: translateY(4px); }
+.legend, .overlay, .handle, .proof-page canvas, .read-view, .studio, .order-row:not(.dragging) .move-buttons { animation: appear 0.26s var(--ease); }
+.paper .rendering { animation: appear 0.16s var(--ease) 0.2s backwards; } /* a page that comes quickly shows no message */
+
+/* The page and its boxes */
+.box { transition: fill 0.16s var(--ease), stroke 0.16s var(--ease), stroke-width 0.16s var(--ease); }
+.chip rect { transition: fill 0.16s var(--ease); }
+
+/* Document cards: under the pointer the page is pulled up a little from the table */
+.proof-page { transform: translateY(8px); transition: transform 0.36s var(--ease); }
+.doc-card:hover, .doc-card:focus-within { border-color: var(--line-strong); box-shadow: 0 12px 28px -18px rgb(17 17 18 / 0.35); }
+.doc-card:hover .proof-page, .doc-card:focus-within .proof-page { transform: none; }
+
+/* From one screen, or one list, to the next (withTransition) */
+.top-nav { view-transition-name: top-nav; }
+.top-nav .segmented > [aria-current="page"] { view-transition-name: current-screen; }
+::view-transition-group(*) { animation-duration: 0.26s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.22s; }
+
+@media (max-width: 1023px) {
+  .studio .pane { animation: appear 0.22s var(--ease); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition: none !important; }
+}
