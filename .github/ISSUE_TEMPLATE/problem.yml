@@ -30,7 +30,7 @@ body:
     attributes:
       label: Version and system
       description: "`uv tool list` shows the version."
-      placeholder: "0.1.1, Windows 11"
+      placeholder: "0.2.0, Windows 11"
     validations:
       required: true
   - type: textarea
