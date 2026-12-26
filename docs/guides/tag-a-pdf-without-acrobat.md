@@ -61,7 +61,8 @@ their type, move them, mark them as checked or remove them in one step.
 ![The heading "Course Overview" is selected. The details say: Another H1. Check whether this is a top-level heading or a section (H2). Buttons for H1 to H6, P and Figure are below.](../screenshots/guide-heading-levels.png)
 
 Headings are how screen reader users find their way through a document. The title is the H1, its sections
-are H2, and the parts of a section are H3. Don't skip a level.
+are H2, and the parts of a section are H3. Don't skip a level: PDF/UA doesn't allow it, so the export would
+close the gap and tell you which headings it changed.
 
 Here the app proposed H1 for the title and also for every section. To change one heading, select it and press
 the right level. To change several at once, use the **Headings** card on the right: it shows the whole
@@ -93,6 +94,8 @@ and then down the second. Drag an element in the list on the left to move it, or
 **Read as text**, below the page, shows the whole document the way a screen reader reads it: heading levels,
 how long each list is, the headers of each table cell, and the alternative text of pictures. Read it from top to
 bottom before you export. What sounds wrong there sounds wrong to a listener too.
+
+![The syllabus as text. It says "heading level 2 Grading", then "table with 5 rows and 3 columns", and reads each row with its headers: "Component: Essays, Weight: 20%, Due: Weeks 4, 8".](../screenshots/read-as-text.png)
 
 ### Headers, footers and language
 
