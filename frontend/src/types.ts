@@ -6,6 +6,11 @@ export type BBox = [number, number, number, number];
 
 export type ElementType = "H" | "P" | "L" | "Table" | "Figure";
 
+/** What a paragraph or a figure (Formula) is exported as when it is more than that. */
+export type Role = "Caption" | "Note" | "BlockQuote" | "Code" | "Formula";
+/** The tags one box can be changed between. */
+export type BoxTag = "H" | "P" | "Figure" | Role;
+
 export interface ReviewFlag {
   code: string;
   level: "confirm" | "decide";
@@ -33,6 +38,8 @@ export interface TableCell {
 
 export interface Element {
   type: ElementType;
+  /** Only on a P (Caption, Note, BlockQuote, Code) or a Figure (Formula): the tag it gets. */
+  role?: Role;
   page: number;
   bbox: BBox;
   text?: string;
@@ -320,6 +327,9 @@ export interface ExportResult {
   lists_nested_skipped?: string[];
   /** Complex tables whose cells were linked to their header cells (Headers/IDs), one line each. */
   headers_linked?: string[];
+  /** Captions, notes, quotes, code and formulas given their tag, a line per kind; and those not. */
+  semantic_tags?: string[];
+  semantic_tags_skipped?: string[];
   /** What was done with the bookmarks: built from the headings or the original's kept. */
   bookmarks?: string[];
   /** How the links are described, and descriptions that could not be written. */

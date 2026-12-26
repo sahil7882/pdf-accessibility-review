@@ -36,6 +36,9 @@ describe("find", () => {
     expect(kindsOf(list).map((k) => `${k.value} ${k.label} ${k.count}`)).toEqual([
       "H All headings 2", "H1 Heading 1 1", "H2 Heading 2 1", "P Paragraphs 1", "Figure Figures 1",
     ]);
+    const roles = [el({}), el({ role: "Note" }), el({ role: "BlockQuote" })];
+    expect(kindsOf(roles).map((k) => `${k.value} ${k.label} ${k.count}`)).toEqual(["P Paragraphs 1", "Note Notes 1", "BlockQuote Quotes 1"]);
+    expect(roles.map((e) => isKind(e, "P"))).toEqual([true, false, false]);
     expect(list.map((e) => isKind(e, "H"))).toEqual([true, true, false, false]);
     expect(list.map((e) => isKind(e, "H2"))).toEqual([true, false, false, false]);
   });

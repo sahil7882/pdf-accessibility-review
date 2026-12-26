@@ -3,7 +3,7 @@
 // edit state, so they update as the reviewer works. None of them is a PDF/UA verdict: they
 // point at what a person should look at.
 
-import type { Artifact, BBox, Element, ListItem, ReviewFlag, TableCell, TagsChoice } from "./types";
+import type { Artifact, BBox, Element, ListItem, ReviewFlag, Role, TableCell, TagsChoice } from "./types";
 
 export type NoteLevel = ReviewFlag["level"];
 
@@ -18,10 +18,18 @@ export function unionBox(a: BBox, b: BBox): BBox {
   return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 }
 
-/** The tag as a reviewer reads it: H2, P, L, Table, Figure. */
+/** The tag as a reviewer reads it: H2, P, Caption, L, Table, Figure. */
 export function tagOf(e: Element): string {
-  return e.type === "H" ? `H${e.level ?? 1}` : e.type;
+  return e.type === "H" ? `H${e.level ?? 1}` : (e.role ?? e.type);
 }
+
+export const ROLE_NAME: Record<Role, string> = {
+  Caption: "Caption",
+  Note: "Note",
+  BlockQuote: "Quote",
+  Code: "Code block",
+  Formula: "Formula",
+};
 
 export const TYPE_NAME: Record<Element["type"], string> = {
   H: "Heading",
@@ -30,6 +38,8 @@ export const TYPE_NAME: Record<Element["type"], string> = {
   Table: "Table",
   Figure: "Figure",
 };
+
+export const nameOf = (e: Element) => (e.role ? ROLE_NAME[e.role] : TYPE_NAME[e.type]);
 
 export function missingAlt(e: Element): boolean {
   return e.type === "Figure" && !e.alt?.trim();
@@ -57,6 +67,25 @@ export function summary(e: Element): string {
     return headers.length ? `${size}: ${headers.join(" | ")}` : `${size}, no header cells`;
   }
   return (e.text ?? "").trim();
+}
+
+const gap = (a: BBox, b: BBox) => Math.max(0, a[1] - b[3], b[1] - a[3]);
+
+/** The table a caption is exported inside, or null: the one right before or after it on its page,
+ * unless a figure on the other side is nearer or its words name a figure; not between two page parts
+ * of a table. (The export has the same rule: `table_of_caption`.) */
+export function tableOfCaption(elements: Element[], index: number): number | null {
+  const e = elements[index];
+  if (e.role !== "Caption" || /^\s*(fig|abb)/i.test(e.text ?? "")) return null;
+  const near = [index - 1, index + 1].filter((k) => {
+    const o = elements[k];
+    return o && (o.type === "Table" || o.type === "Figure") && o.page === e.page && Boolean(o.in_item) === Boolean(e.in_item);
+  });
+  if (!near.length) return null;
+  const k = near.reduce((a, b) => (gap(e.bbox, elements[b].bbox) < gap(e.bbox, elements[a].bbox) ? b : a));
+  if (elements[k].type !== "Table") return null;
+  const part = k > index ? elements[k] : elements.slice(index + 1).find((o) => o.type === "Table");
+  return part?.continues ? null : k;
 }
 
 // Several components need the notes; a 700-page book has over 10,000 elements, so compute them
@@ -431,9 +460,9 @@ export function tableJoin(
   const t = elements[target];
   if ((t.cols ?? 0) !== (e.cols ?? 0))
     return { target, between, problem: `Table #${target + 1} has ${t.cols} columns, this one ${e.cols}.` };
-  const other = between.find((k) => !LABEL_TYPES.has(elements[k].type));
+  const other = between.find((k) => !LABEL_TYPES.has(elements[k].type) || elements[k].role);
   if (other !== undefined)
-    return { target, between, problem: `#${other + 1} (${TYPE_NAME[elements[other].type]}) is between them: move it first.` };
+    return { target, between, problem: `#${other + 1} (${nameOf(elements[other])}) is between them: move it first.` };
   const elsewhere = between.find((k) => elements[k].page !== e.page);
   if (elsewhere !== undefined)
     return { target, between, problem: `#${elsewhere + 1} is between them on another page: move it first.` };

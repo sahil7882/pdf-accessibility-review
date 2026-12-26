@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { furnitureGroups, headerPattern, notesFor, openDecisions, pageRanges, pagesText, summary, tableOverlaps } from "./review";
+import { furnitureGroups, headerPattern, notesFor, openDecisions, pageRanges, pagesText, summary, tableOfCaption, tableOverlaps, tagOf } from "./review";
 import type { Artifact, Element } from "./types";
 import { pageSlice } from "./components/Pager";
 
@@ -23,6 +23,32 @@ describe("summary", () => {
     expect(summary({ type: "Table", page: 1, bbox: box, rows: 3, cols: 3, cells: [] })).toBe("3×3, no header cells");
     expect(summary({ type: "Figure", page: 1, bbox: box })).toBe("(no alt text)");
     expect(summary({ type: "Figure", page: 1, bbox: box, alt: " Bar chart " })).toBe("Bar chart");
+  });
+});
+
+describe("tableOfCaption", () => {
+  const at = (type: Element["type"], y0: number, y1: number, over: Partial<Element> = {}): Element => ({
+    type, page: 1, bbox: [70, y0, 370, y1], ...over,
+  });
+  const cap = (y: number, text = "Costs", over: Partial<Element> = {}) => at("P", y, y + 12, { role: "Caption", text, ...over });
+  const table = at("Table", 560, 610);
+
+  // The same cases as the export's own rule (test_semantic_tags.py).
+  it.each<[string, Element[], number, number | null]>([
+    ["after its table", [table, cap(540)], 1, 0],
+    ["before its table", [cap(615), table], 0, 1],
+    ["the table is nearer than the figure", [at("Figure", 660, 800), cap(615), table], 1, 2],
+    ["the figure is nearer than the table", [at("Figure", 660, 800), cap(645), table], 1, null],
+    ["its words name a figure", [table, cap(540, "Fig. 2: Costs")], 1, null],
+    ["something in between", [cap(615), at("P", 612, 614), table], 0, null],
+    ["another page", [cap(615, "Costs", { page: 2 }), table], 0, null],
+    ["between two parts of a table", [table, cap(540), { ...table, continues: true }], 1, null],
+    ["not a caption", [table, at("P", 540, 552, { text: "Costs" })], 1, null],
+  ])("%s", (_, elements, index, expected) => expect(tableOfCaption(elements, index)).toBe(expected));
+
+  it("a role is the tag the reviewer sees", () => {
+    expect(tagOf(cap(1))).toBe("Caption");
+    expect(tagOf(at("Figure", 0, 1, { role: "Formula" }))).toBe("Formula");
   });
 });
 

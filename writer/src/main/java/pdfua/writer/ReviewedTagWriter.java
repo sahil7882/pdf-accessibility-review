@@ -282,6 +282,8 @@ public final class ReviewedTagWriter {
      * A P or Table the reviewer put in a list item ({@code in_item}) records the list before it
      * ({@code item_of}); a P also its place among the paragraphs built on its page ({@code nth}, of
      * {@code of}), since the structure tree has no other way to tell which /P it became.
+     * A P or Figure with a {@code role} (Caption, Note, Formula ...) is recorded the same way: the engine
+     * has no such objects, so its element gets that tag afterwards.
      */
     private void writeContinuationMap(JsonNode elements, IObject[] built, String path) throws java.io.IOException {
         ObjectMapper mapper = new ObjectMapper();
@@ -289,9 +291,14 @@ public final class ReviewedTagWriter {
         Map<String, Integer> lastCols = new HashMap<>();
         Map<Integer, Integer> paragraphsOn = new HashMap<>();  // page -> P built so far
         Map<Integer, Integer> paragraphsTotal = new HashMap<>();
+        Map<Integer, Integer> figuresOn = new HashMap<>();
+        Map<Integer, Integer> figuresTotal = new HashMap<>();
         for (int i = 0; i < built.length; i++) {
+            int page = elements.get(i).get("page").asInt();
             if (isParagraph(elements.get(i), built[i])) {
-                paragraphsTotal.merge(elements.get(i).get("page").asInt(), 1, Integer::sum);
+                paragraphsTotal.merge(page, 1, Integer::sum);
+            } else if (built[i] instanceof ImageChunk) {
+                figuresTotal.merge(page, 1, Integer::sum);
             }
         }
         int listBefore = -1;  // the L the next in-item block belongs to, while only such blocks follow it
@@ -318,17 +325,23 @@ public final class ReviewedTagWriter {
             } else if (!inItem) {
                 listBefore = -1;
             }
-            if (isParagraph(e, o)) {
+            boolean paragraph = isParagraph(e, o);
+            if (paragraph || o instanceof ImageChunk) {
                 int page = e.get("page").asInt();
-                int nth = paragraphsOn.merge(page, 1, Integer::sum) - 1;
-                if (itemOf != null) {
+                int nth = (paragraph ? paragraphsOn : figuresOn).merge(page, 1, Integer::sum) - 1;
+                if (itemOf != null || e.hasNonNull("role")) {
                     com.fasterxml.jackson.databind.node.ObjectNode n = out.addObject();
                     n.put("index", i);
-                    n.put("type", "P");
+                    n.put("type", elementType);
                     n.put("page", page);
                     n.put("nth", nth);
-                    n.put("of", paragraphsTotal.get(page));
-                    n.put("item_of", itemOf);
+                    n.put("of", (paragraph ? paragraphsTotal : figuresTotal).get(page));
+                    if (itemOf != null) {
+                        n.put("item_of", itemOf);
+                    }
+                    if (e.hasNonNull("role")) {
+                        n.put("role", e.get("role").asText());
+                    }
                 }
                 continue;
             }

@@ -95,6 +95,8 @@ class ExportResult:
         lines += [f"lists: {x}" for x in fin.blocks_in_items_skipped]
         lines += [f"lists: {x}" for x in fin.lists_nested]
         lines += [f"tables: {x}" for x in fin.headers_linked]
+        lines += [f"tags: {x}" for x in fin.semantic_tags]
+        lines += [f"tags: {x}" for x in fin.semantic_tags_skipped]
         lines += [f"lists: {x}" for x in fin.lists_nested_skipped]
         lines += [f"bookmarks: {x}" for x in fin.bookmarks]
         lines += [f"links: {x}" for x in fin.links]

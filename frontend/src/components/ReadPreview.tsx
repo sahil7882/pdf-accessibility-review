@@ -15,6 +15,9 @@ const Warn = ({ children }: { children: ReactNode }) => (
 );
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** What is said before a text that is more than a paragraph. */
+const SAID = { Caption: "caption", Note: "note", BlockQuote: "block quote", Code: "code", Formula: "formula" } as const;
+
 function Content({ block: b }: { block: ReadBlock }) {
   switch (b.kind) {
     case "heading":
@@ -31,11 +34,15 @@ function Content({ block: b }: { block: ReadBlock }) {
     case "figure":
       return (
         <p>
-          <Say>graphic</Say> {b.alt || <Warn>no alternative text</Warn>}
+          <Say>{b.role ? SAID[b.role] : "graphic"}</Say> {b.alt || <Warn>no alternative text</Warn>}
         </p>
       );
     case "text":
-      return <p>{b.text || <Warn>nothing to read: this element has no text</Warn>}</p>;
+      return (
+        <p>
+          {b.role && <Say>{SAID[b.role]}</Say>} {b.text || <Warn>nothing to read: this element has no text</Warn>}
+        </p>
+      );
     case "list":
       return (
         <>

@@ -17,6 +17,7 @@ import {
   pageRanges,
   subtreeEnd,
   tableJoin,
+  tagOf,
   unionBox,
   isDecorative,
   readableFormulas,
@@ -27,6 +28,7 @@ import type {
   Artifact,
   BBox,
   BookmarksChoice,
+  BoxTag,
   DocumentLink,
   Element,
   ElementSource,
@@ -35,6 +37,7 @@ import type {
   FormulasChoice,
   Proposal,
   Reviewed,
+  Role,
   TagsChoice,
 } from "./types";
 
@@ -61,7 +64,7 @@ export interface ReviewState {
   setPicked: (indexes: Iterable<number>) => void;
   /** Change, move or remove several elements in one step. Each returns what was done, or null.
    * Lists and tables keep their type. `texts`: what a figure's box covers, for one turned into text. */
-  retagMany: (indexes: number[], type: "H" | "P" | "Figure", level?: number, texts?: Map<number, string>) => string | null;
+  retagMany: (indexes: number[], type: BoxTag, level?: number, texts?: Map<number, string>) => string | null;
   /** Put them together, in the order they have, the first at position `to`. */
   moveMany: (indexes: number[], to: number) => string | null;
   removeMany: (indexes: number[]) => string | null;
@@ -70,8 +73,8 @@ export interface ReviewState {
   undo: () => void;
   redo: () => void;
 
-  /** Change H, P or Figure into one another. `text`: what the box covers, for a figure turned into text. */
-  retag: (index: number, type: "H" | "P" | "Figure", level?: number, text?: string) => void;
+  /** Change a heading, paragraph (or caption, note ...) or figure into another. `text`: what the box covers, for a figure turned into text. */
+  retag: (index: number, type: BoxTag, level?: number, text?: string) => void;
   /** Set several headings to one level, make them paragraphs, or move each one level up or down
    * (all or none: a move past H1 or H6 changes nothing). Returns what was done, or null. */
   levelHeadings: (indexes: number[], to: number | "P" | "up" | "down") => string | null;
@@ -170,8 +173,7 @@ export const FORMULA_FLAGS = new Set(["formula-unreadable", "formula-as-text"]);
 const HEADER_FLAGS = new Set(["table-no-headers", "table-headers-from-style"]);
 
 export function describe(e: Element, index: number): string {
-  const kind = e.type === "H" ? `H${e.level ?? 1}` : e.type;
-  return `#${index + 1} ${kind}`;
+  return `#${index + 1} ${tagOf(e)}`;
 }
 
 /** Where promoted furniture goes in reading order: before the first element on a later page, or
@@ -192,9 +194,12 @@ function several(indexes: number[]): string {
 }
 
 /** Turn a heading, paragraph or figure into another of these. */
-function applyTag(el: Element, type: "H" | "P" | "Figure", level?: number, text?: string) {
+function applyTag(el: Element, tag: BoxTag, level?: number, text?: string) {
   const wasFigure = el.type === "Figure";
+  const type = tag === "H" || tag === "P" ? tag : tag === "Figure" || tag === "Formula" ? "Figure" : "P";
   el.type = type;
+  if (tag === type) delete el.role;
+  else el.role = tag as Role;
   if (type === "H") el.level = level;
   else delete el.level;
   if (type === "Figure") {
@@ -202,6 +207,10 @@ function applyTag(el: Element, type: "H" | "P" | "Figure", level?: number, text?
   } else if (wasFigure) {
     delete el.alt;
     if (text !== undefined) el.text = text;
+  }
+  if (el.review) {
+    el.review = el.review.filter((f) => f.code !== "code-guessed");
+    if (!el.review.length) delete el.review;
   }
   // Math or text turned into a figure (or back) is the reviewer's answer to the formula note.
   if (el.review && (type === "Figure" || wasFigure)) {
@@ -338,19 +347,20 @@ export const useReview = create<ReviewState>()((set, get) => {
       const e = get().reviewed?.elements[index];
       if (!e || !BOXED.has(e.type)) return;
       const newLevel = type === "H" ? (level ?? e.level ?? 1) : undefined;
-      if (e.type === type && e.level === newLevel) return;
       const name = type === "H" ? `H${newLevel}` : type;
+      if (tagOf(e) === name && e.level === newLevel) return;
       command(`${describe(e, index)} retagged as ${name}`, (d) => applyTag(d.elements[index], type, newLevel, text));
     },
 
     retagMany: (indexes, type, level = 1, texts) => {
       const elements = get().reviewed?.elements ?? [];
       const target = type === "H" ? level : undefined;
+      const name = type === "H" ? `H${level}` : type;
       const change = inOrder(indexes).filter(
-        (i) => BOXED.has(elements[i].type) && !(elements[i].type === type && elements[i].level === target),
+        (i) => BOXED.has(elements[i].type) && !(tagOf(elements[i]) === name && elements[i].level === target),
       );
       if (!change.length) return null;
-      const label = `${several(change)} retagged as ${type === "H" ? `H${level}` : type}`;
+      const label = `${several(change)} retagged as ${name}`;
       command(label, (d) => {
         for (const i of change) applyTag(d.elements[i], type, target, texts?.get(i));
       });
@@ -900,8 +910,7 @@ export const useReview = create<ReviewState>()((set, get) => {
           for (const i of targets) {
             const el = d.elements[i];
             const latex = read.get(boxKey(el.page, el.bbox))!;
-            el.type = "Figure";
-            delete el.level;
+            applyTag(el, "Formula");
             el.latex = latex;
             el.alt = latex;
             el.review = [...(el.review ?? []).filter((f) => !FORMULA_FLAGS.has(f.code)), flag];

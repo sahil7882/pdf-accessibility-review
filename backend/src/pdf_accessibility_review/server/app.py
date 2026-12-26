@@ -92,6 +92,7 @@ from pdf_accessibility_review.report import (
     check_problem,
     checks_view,
 )
+from pdf_accessibility_review.semantic_tags import role_problem
 from pdf_accessibility_review.server import refresh as proposals_refresh
 from pdf_accessibility_review.server.formula_reads import (
     Busy,
@@ -1039,7 +1040,7 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
             )
             if why:
                 problems.append(f"element {nr(i)}: list levels: {why}")
-        if why := in_item_problem(body["elements"], i):
+        if why := in_item_problem(body["elements"], i) or role_problem(e):
             problems.append(f"element {nr(i)}: {why}")
     return problems[:50]
 
@@ -1089,6 +1090,8 @@ def run_export(store: Store, doc_id: str) -> None:
                 "lists_nested": result.finalize.lists_nested,
                 "lists_nested_skipped": result.finalize.lists_nested_skipped,
                 "headers_linked": result.finalize.headers_linked,
+                "semantic_tags": result.finalize.semantic_tags,
+                "semantic_tags_skipped": result.finalize.semantic_tags_skipped,
                 "bookmarks": result.finalize.bookmarks,
                 "links": result.finalize.links,
                 "links_skipped": result.finalize.links_skipped,

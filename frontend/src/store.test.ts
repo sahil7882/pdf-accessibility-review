@@ -145,6 +145,36 @@ describe("commands", () => {
     expect(state().reviewed!.elements[0]).not.toHaveProperty("level");
   });
 
+  it("retag gives a paragraph or figure a role, and takes it away", () => {
+    const el = (i: number) => state().reviewed!.elements[i];
+    state().retag(1, "Note");
+    expect(el(1)).toMatchObject({ type: "P", role: "Note", text: "Intro" });
+    state().retag(1, "Note"); // nothing to change
+    state().retag(1, "Caption");
+    state().retag(1, "H", 2);
+    expect(el(1).role).toBeUndefined();
+    state().retag(2, "Formula");
+    expect(el(2)).toMatchObject({ type: "Figure", role: "Formula", alt: "" });
+    state().retag(2, "Code", undefined, "x = 1");
+    expect(el(2)).toMatchObject({ type: "P", role: "Code", text: "x = 1" });
+    expect(el(2).alt).toBeUndefined();
+    expect(state().reviewed!.edits).toEqual([
+      "#2 P retagged as Note", "#2 Note retagged as Caption", "#2 Caption retagged as H2",
+      "#3 Figure retagged as Formula", "#3 Formula retagged as Code",
+    ]);
+    expect(state().retagMany([1, 2, 3], "BlockQuote")).toBe("3 elements (#2–4) retagged as BlockQuote");
+    expect(state().retagMany([1, 3], "P")).toBe("2 elements (#2, 4) retagged as P");
+    expect(el(1)).toEqual({ type: "P", page: 1, bbox: [72, 500, 500, 690], text: "Intro" });
+  });
+
+  it("choosing a tag answers the question whether text is code", () => {
+    const d = doc();
+    d.elements[1] = { ...d.elements[1], role: "Code", review: [{ code: "code-guessed", level: "confirm", message: "?" }] };
+    state().load(d);
+    state().retag(1, "P");
+    expect(state().reviewed!.elements[1].review).toBeUndefined();
+  });
+
   it("retag ignores lists, tables and no-op changes", () => {
     state().load({ ...doc(), elements: [...doc().elements, { type: "Table", page: 2, bbox: [0, 0, 9, 9], cells: [] }] });
     state().retag(4, "P");

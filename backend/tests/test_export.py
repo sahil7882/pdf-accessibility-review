@@ -31,8 +31,8 @@ FONTS = [
 ]
 
 
-def make_pdf(path: Path, pages: list[list[tuple[float, str, int]]]) -> None:
-    """One text line per (y, text, size); an embedded TrueType font when one is available, so
+def make_pdf(path: Path, pages: list[list[tuple]]) -> None:
+    """One text line per (y, text, size), or (y, text, size, x); an embedded TrueType font when one is available, so
     the only veraPDF failures are ours, not the font's."""
     from reportlab.pdfgen import canvas
 
@@ -46,9 +46,9 @@ def make_pdf(path: Path, pages: list[list[tuple[float, str, int]]]) -> None:
         font = "Body"
     c = canvas.Canvas(str(path), pagesize=(612, 792))
     for lines in pages:
-        for y, text, size in lines:
+        for y, text, size, *x in lines:
             c.setFont(font, size)
-            c.drawString(72, y, text)
+            c.drawString(x[0] if x else 72, y, text)
         c.showPage()
     c.save()
 

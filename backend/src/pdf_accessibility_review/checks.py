@@ -18,7 +18,18 @@ import pypdfium2 as pdfium
 from pypdfium2 import raw
 
 # Elements whose subtree is read as one piece of text in `structure_tree`.
-_LEAF_LIKE = {"P", "LBody", "Lbl", "Figure", "TH", "TD", "Caption"}
+_LEAF_LIKE = {
+    "P",
+    "LBody",
+    "Lbl",
+    "Figure",
+    "TH",
+    "TD",
+    "Caption",
+    "Note",
+    "Code",
+    "Formula",
+}
 
 
 @dataclass
@@ -151,7 +162,7 @@ def structure_counts(pdf_path: Path) -> dict[str, int]:
 
 
 # What an item's LBody can hold besides its own text: a nested list, a paragraph, a table.
-_IN_ITEM = {"/L", "/P", "/Table"}
+_IN_ITEM = {"/L", "/P", "/Table", "/Caption", "/Note", "/BlockQuote"}
 
 
 def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
@@ -210,7 +221,11 @@ def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
                     ]
                     line += f" [Headers: {', '.join(heads)}]"
             heading = name[:1] == "H" and name[1:].isdigit()
-            leaf = heading or name in _LEAF_LIKE
+            holds_code = any(
+                isinstance(k, pikepdf.Dictionary) and k.get("/S") == pikepdf.Name.Code
+                for k in _kids(node)
+            )
+            leaf = heading or (name in _LEAF_LIKE and not (name == "P" and holds_code))
             if leaf:
                 t = " ".join(text_of(node, page, name != "LBody").split())
                 line += f"  | {t[:width]}" if t else ""

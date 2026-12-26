@@ -24,8 +24,8 @@ TYPE_MAP = {
     "paragraph": "P",
     "caption": "P",
     "footnote": "P",
-    # The writer has no Formula, Code, TOC or form-field elements yet (math and forms are out of
-    # the MVP). Tag their text as P so it stays readable instead of silently becoming an Artifact.
+    # Math needs a description before it can be a Formula, and TOC and form-field elements are not
+    # written yet. Tag their text as P so it stays readable instead of becoming an Artifact.
     "formula": "P",
     "code": "P",
     "document_index": "P",
@@ -38,6 +38,16 @@ TYPE_MAP = {
     "chart": "Figure",
 }
 
+# Text that is more than a paragraph: Docling's type -> the tag it is exported with
+# (`semantic_tags`).
+ROLE_MAP = {"caption": "Caption", "footnote": "Note", "code": "Code"}
+
+CODE_FLAG = {
+    "code": "code-guessed",
+    "level": "confirm",
+    "message": "This looks like program code, and is tagged as Code. If it is ordinary text, "
+    "change the tag to P.",
+}
 
 # How the reviewer handles the formulas whose characters don't read as text, all at once:
 # one by one, read all with the formula model (marked as not checked), or leave them out as
@@ -54,8 +64,8 @@ def unreadable(text: str) -> bool:
 
 
 def formula_flag(text: str) -> dict:
-    """PDF/UA wants math as a Formula with alt text. The writer has no Formula yet, so math is
-    tagged as a paragraph of its characters: say so, and how bad those characters are."""
+    """PDF/UA wants math as a Formula with alt text, which a person has to write or accept. Until
+    then it is a paragraph of its characters: say so, and how bad those characters are."""
     preview = text if len(text) <= 60 else text[:57] + "..."
     if unreadable(text):
         return {
@@ -63,7 +73,7 @@ def formula_flag(text: str) -> dict:
             "level": "decide",
             "message": (
                 f"Math whose characters don't read as text ({preview or 'none'}). A screen "
-                "reader would read this out. Make it a figure and describe the formula, or "
+                "reader would read this out. Change its tag to Formula and describe it, or "
                 "remove it if it is decoration."
             ),
         }
@@ -71,8 +81,8 @@ def formula_flag(text: str) -> dict:
         "code": "formula-as-text",
         "level": "confirm",
         "message": (
-            f"Math tagged as text: {preview}. Check it reads correctly; if not, make it a "
-            "figure and describe the formula."
+            f"Math tagged as text: {preview}. Check it reads correctly; if not, change its tag "
+            "to Formula and describe it."
         ),
     }
 
@@ -124,6 +134,10 @@ def proposals_to_elements(
         el = {"type": t, "page": b["page"], "bbox": b["bbox"], "text": b["text"]}
         if t == "H":
             el["level"] = b["level"] or 1
+        if t == "P" and b["type"] in ROLE_MAP:
+            el["role"] = ROLE_MAP[b["type"]]
+        if b["type"] == "code":
+            el["review"] = [dict(CODE_FLAG)]
         if b["type"] == "formula":
             el["review"] = [formula_flag(b["text"])]
         if t == "Table":

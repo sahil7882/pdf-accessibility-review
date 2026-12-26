@@ -1503,7 +1503,7 @@ test("unreadable math becomes a described figure, and a figure can become text a
     {
       ...REVIEWED.elements[1],
       text: "� aJ T 4� (1.1)",
-      review: [{ code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text. Make it a figure and describe the formula." }],
+      review: [{ code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text. Change its tag to Formula and describe it." }],
     },
   ];
   const saved = await mockApi(page, { ...REVIEWED, elements, artifacts: [] });
@@ -1534,13 +1534,34 @@ test("unreadable math becomes a described figure, and a figure can become text a
   expect(saved.at(-1)!.edits).toEqual(["#2 P retagged as Figure", "#2 Figure alt text set", "#2 Figure retagged as P"]);
 });
 
+test("a caption, a note and a quote are tagged as what they are", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: /^#2 P, reading order 2/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  const tags = inspector.getByRole("group", { name: "Tag" });
+  await tags.getByRole("button", { name: "Quote, quoted paragraph" }).click();
+  await expect(inspector.getByText("exported as one quotation")).toBeVisible();
+  await tags.getByRole("button", { name: "Caption, of a table or figure" }).click();
+  await expect(tags.getByRole("button", { name: "Caption, of a table or figure" })).toHaveAttribute("aria-pressed", "true");
+  // The pointer is still on it: the label stays readable.
+  await expect(tags.getByRole("button", { name: "Caption, of a table or figure" })).toHaveCSS("color", "rgb(245, 239, 230)");
+  await expect(inspector.getByText("Read on its own, where it is in the reading order.")).toBeVisible();
+  await expectNoAxeViolations(page);
+  await tags.getByRole("button", { name: "Note, footnote or endnote" }).click();
+  await page.getByRole("button", { name: /^#2 Note, reading order 2/ }).focus();
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements[1]).toMatchObject({ type: "P", role: "Note" });
+});
+
 test("a formula suggestion is checked against the page, corrected, accepted and used as alt text", async ({ page }) => {
   const elements: Element[] = [
     REVIEWED.elements[0],
     {
       ...REVIEWED.elements[1],
       text: "\uFFFD = mc\uFFFD",
-      review: [{ code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text. Make it a figure and describe the formula." }],
+      review: [{ code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text. Change its tag to Formula and describe it." }],
     },
   ];
   const saved = await mockApi(page, { ...REVIEWED, elements, artifacts: [] });
@@ -1746,7 +1767,7 @@ test("with an AI provider on, formulas can be read by it, in bulk or one at a ti
   expect(formulaReaders).toEqual(["ai"]);
 
   // One at a time from the inspector.
-  await page.getByRole("button", { name: /^#3 Figure, reading order 3/ }).first().click();
+  await page.getByRole("button", { name: /^#3 Formula, reading order 3/ }).first().click();
   const inspector = page.getByRole("region", { name: "Element inspector" });
   await expect(inspector.getByText("Sends the crop of this box, and nothing else, to Anthropic (Claude (Anthropic)).")).toBeVisible();
   await inspector.getByRole("button", { name: "Ask claude-opus-5-5" }).click();

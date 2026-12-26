@@ -3,10 +3,14 @@ import { useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText } from "../pageText";
 import { BOXED, useReview } from "../store";
+import type { BoxTag } from "../types";
 import { toast } from "../toasts";
 
-const TYPES = ["H1", "H2", "H3", "H4", "H5", "H6", "P", "Figure"] as const;
-const NAMES: Record<string, string> = { P: "P, paragraph", Figure: "Figure" };
+const TYPES = ["H1", "H2", "H3", "H4", "H5", "H6", "P", "Caption", "Note", "BlockQuote", "Code", "Formula", "Figure"] as const;
+const NAMES: Record<string, string> = {
+  P: "P, paragraph", Caption: "Caption", Note: "Note, footnote or endnote", BlockQuote: "BlockQuote, quotation",
+  Code: "Code, program code", Formula: "Formula, described by alt text", Figure: "Figure",
+};
 
 const MOVE_HINT = "Moves them together, in the order they have now. The first one gets this number.";
 
@@ -33,10 +37,10 @@ export function BulkBar({ shown, pdf, onDone }: { shown: number[]; pdf?: PDFDocu
   };
 
   async function retag() {
-    const to = type.startsWith("H") ? "H" : (type as "P" | "Figure");
+    const to = type.startsWith("H") ? "H" : (type as BoxTag);
     const before = useReview.getState().reviewed;
     const texts = new Map<number, string>();
-    if (to !== "Figure" && pdf) {
+    if (to !== "Figure" && to !== "Formula" && pdf) {
       setBusy(true);
       try {
         // A figure turned into text takes the text its box covers on the page.
