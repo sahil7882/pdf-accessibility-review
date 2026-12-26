@@ -11,6 +11,9 @@ Here, after tagging, that structure element gets its tag, in the form PDF 1.7 gi
 - Note: with an ID of its own, which PDF/UA-1 requires.
 - BlockQuote: holds the paragraphs; quoted paragraphs that follow each other are one quote.
 - Code: an inline tag, so it goes inside a P.
+- TOC: a list whose items are the entries of a table of contents. L becomes TOC, LI TOCI, and the
+  item's body the Reference that holds the entry's text and link; a nested list moves out of the
+  body, into the TOCI.
 - Formula: described by its alternative text, like a figure.
 
 Elements are found before the page parts of tables are merged and changed after the other moves.
@@ -32,7 +35,9 @@ from pdf_accessibility_review.wording import count, nr
 
 TEXT_ROLES = ("Caption", "Note", "BlockQuote", "Code")
 FIGURE_ROLES = ("Formula",)
-_ROLES = {"P": TEXT_ROLES, "Figure": FIGURE_ROLES}
+_ROLES = {"P": TEXT_ROLES, "Figure": FIGURE_ROLES, "L": ("TOC",)}
+# What the body of an entry may hold besides its text.
+_IN_ENTRY = {"/L", "/P", "/Link", "/Span", "/Reference"}
 # "Figure 3", "Fig. 3", "Figura 3", "Abb. 3": not the caption of a table, wherever it stands.
 _OF_FIGURE = re.compile(r"\s*(fig|abb)", re.IGNORECASE)
 
@@ -90,6 +95,8 @@ class _Target:
 @dataclass
 class RoleTargets:
     found: list[_Target] = field(default_factory=list)
+    # Tables of contents: (index in `elements`, its L, how many entries were built).
+    contents: list[tuple[int, pikepdf.Dictionary, int]] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
 
 
@@ -99,9 +106,11 @@ class RoleResult:
     skipped: list[str] = field(default_factory=list)
 
 
-def _tables(pdf: pikepdf.Pdf, parts: list[dict]) -> dict[int, pikepdf.Dictionary]:
-    """For each table part, the Table its rows are in once the parts are merged."""
-    tables = [p for p in parts if p["type"] == "Table"]
+def _whole(
+    pdf: pikepdf.Pdf, parts: list[dict], kind: str
+) -> dict[int, pikepdf.Dictionary]:
+    """For each Table (or L) part, the element its rows (items) are in once the parts are merged."""
+    tables = [p for p in parts if p["type"] == kind]
     elem_of, problems = pair_parts(pdf, tables) if tables else ({}, [])
     if problems:
         return {}
@@ -120,11 +129,12 @@ def find_roles(
     """Pair every element with a role in the writer's map with its structure element. Call before
     the page parts are merged."""
     result = RoleTargets()
+    _find_contents(pdf, parts, elements, result)
     wanted = [p for p in parts if p.get("role")]
     if not wanted:
         return result
-    on_page = {t: built_on_pages(pdf, f"/{t}") for t in _ROLES}
-    tables = _tables(pdf, parts)
+    on_page = {t: built_on_pages(pdf, f"/{t}") for t in ("P", "Figure")}
+    tables = _whole(pdf, parts, "Table")
     captioned: set[tuple[int, int]] = set()
     for p in wanted:
         built = on_page[p["type"]].get(p["page"], [])
@@ -143,6 +153,76 @@ def find_roles(
                 target.table, target.first = table, j > p["index"]
         result.found.append(target)
     return result
+
+
+def _find_contents(
+    pdf: pikepdf.Pdf, parts: list[dict], elements: list[dict], result: RoleTargets
+) -> None:
+    chains: list[list[dict]] = []
+    for p in parts:
+        if p["type"] == "L" and p["continues"] and chains:
+            chains[-1].append(p)
+        elif p["type"] == "L":
+            chains.append([p])
+    chains = [
+        c
+        for c in chains
+        if c[0]["index"] < len(elements)
+        and elements[c[0]["index"]].get("role") == "TOC"
+    ]
+    lists = _whole(pdf, parts, "L") if chains else {}
+    for chain in chains:
+        index = chain[0]["index"]
+        if index in lists:
+            size = sum(p["size"] for p in chain)
+            result.contents.append((index, lists[index], size))
+        else:
+            result.skipped.append(
+                f"{nr(index)} TOC (page {chain[0]['page']}): left a list: it was not found with "
+                "certainty in the structure tree"
+            )
+
+
+def _entry_bodies(lst: pikepdf.Dictionary) -> list[pikepdf.Dictionary]:
+    """The bodies of a list's items, those of the lists nested in it too."""
+    out = []
+    for li in _kids(lst):
+        for body in _kids(li) if _is_elem(li) else []:
+            if _is_elem(body) and body.S == pikepdf.Name.LBody:
+                out.append(body)
+                for kid in _kids(body):
+                    if _is_elem(kid) and kid.S == pikepdf.Name.L:
+                        out += _entry_bodies(kid)
+    return out
+
+
+def _to_contents(lst: pikepdf.Dictionary) -> None:
+    lst.S = pikepdf.Name.TOC
+    if "/A" in lst:  # only the list numbering
+        del lst["/A"]
+    for li in _kids(lst):
+        if not (_is_elem(li) and li.S == pikepdf.Name.LI):
+            continue
+        li.S = pikepdf.Name.TOCI
+        kids = []
+        for kid in _kids(li):
+            if not (_is_elem(kid) and kid.S == pikepdf.Name.LBody):
+                kids.append(kid)
+                continue
+            own, out = [], []
+            for k in _kids(kid):
+                block = _is_elem(k) and str(k.S) in ("/L", "/P")
+                (out if block else own).append(k)
+            if own:
+                kid.S = pikepdf.Name.Reference
+                kid.K = pikepdf.Array(own)
+                kids.append(kid)
+            for k in out:
+                k.P = li
+                if k.S == pikepdf.Name.L:
+                    _to_contents(k)
+            kids += out
+        li.K = pikepdf.Array(kids)
 
 
 def _place(parent: pikepdf.Dictionary, elem: pikepdf.Dictionary) -> int:
@@ -218,6 +298,23 @@ def apply_roles(pdf: pikepdf.Pdf, targets: RoleTargets) -> RoleResult:
             kids.insert(0 if t.first else len(kids), elem)
             t.table.K = pikepdf.Array(kids)
             elem.P = t.table
+    for index, lst, size in targets.contents:
+        odd = {
+            str(k.S)
+            for body in _entry_bodies(lst)
+            for k in _kids(body)
+            if _is_elem(k) and str(k.S) not in _IN_ENTRY
+        }
+        if odd:
+            result.skipped.append(
+                f"{nr(index)} TOC: left a list: an entry holds a {', '.join(sorted(odd))[1:]}, "
+                "which a table of contents cannot"
+            )
+            continue
+        _to_contents(lst)
+        result.lines.append(
+            f"{nr(index)}: table of contents with {count(size, 'entry', 'entries')} tagged as TOC"
+        )
     for role, one, many in (
         ("Caption", "caption", None),
         ("Note", "note", None),

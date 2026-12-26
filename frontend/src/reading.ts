@@ -32,7 +32,7 @@ export type ReadBlock = Base &
     | { kind: "heading"; text: string; level: number; set: number }
     | { kind: "text"; text: string; role?: Role }
     | { kind: "figure"; alt: string; role?: Role }
-    | { kind: "list"; items: ReadItem[] }
+    | { kind: "list"; items: ReadItem[]; role?: Role }
     | { kind: "table"; rows: ReadCell[][]; cols: number; headers: boolean }
   );
 
@@ -132,7 +132,7 @@ export function readingOf(elements: Element[]): ReadBlock[] {
         list.items.push(...items);
         list.parts.push(index);
       } else {
-        block = list = { ...base, kind: "list", items };
+        block = list = { ...base, kind: "list", items, role: e.role };
       }
     } else if (e.type === "Table") {
       const grid = gridOf(e);

@@ -207,6 +207,14 @@ test("51 review, a paragraph tagged as a caption", async ({ page }) => {
   await shot(page, "51-review-caption");
 });
 
+test("52 review, a table of contents", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await box(page, 22).click();
+  await page.getByRole("button", { name: "This is a table of contents" }).click();
+  await shot(page, "52-review-contents");
+});
+
 test("09 review, list selected", async ({ page }) => {
   await mockApi(page);
   await openReview(page);

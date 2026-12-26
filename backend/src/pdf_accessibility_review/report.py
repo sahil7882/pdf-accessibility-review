@@ -130,7 +130,11 @@ def _list(lines: list[str], kind: str = "") -> str:
 
 
 def _structure(elements: list[dict]) -> list[str]:
-    kinds = Counter(e.get("role") or e.get("type") for e in elements)
+    kinds = Counter(
+        e.get("role") or e.get("type")
+        for e in elements
+        if not (e.get("role") == "TOC" and e.get("continues"))
+    )
     lines = []
     if kinds["H"]:
         levels = Counter(int(e.get("level") or 1) for e in elements if e["type"] == "H")
@@ -148,8 +152,19 @@ def _structure(elements: list[dict]) -> list[str]:
             many = "blocks of code" if role == "Code" else None
             lines.append(count(kinds[role], one, many))
     if kinds["L"]:
-        items = sum(len(e.get("items") or []) for e in elements if e["type"] == "L")
+        items = sum(
+            len(e.get("items") or [])
+            for e in elements
+            if e["type"] == "L" and not e.get("role")
+        )
         lines.append(f"{count(kinds['L'], 'list')} with {count(items, 'item')}")
+    if kinds["TOC"]:
+        items = sum(len(e["items"]) for e in elements if e.get("role") == "TOC")
+        many = "tables of contents"
+        lines.append(
+            f"{count(kinds['TOC'], 'table of contents', many)} with "
+            f"{count(items, 'entry', 'entries')}"
+        )
     if kinds["Table"]:
         lines.append(count(kinds["Table"], "table"))
     for kind, one in (("Figure", "picture"), ("Formula", "formula")):

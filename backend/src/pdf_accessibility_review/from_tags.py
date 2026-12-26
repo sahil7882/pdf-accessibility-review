@@ -39,8 +39,9 @@ BBox = list[float]
 # Types that only group other elements; their children are walked.
 GROUPING = {
     "Document", "DocumentFragment", "Part", "Art", "Sect", "Div", "NonStruct", "Private",
-    "TOC", "Aside", "Index", "THead", "TBody", "TFoot",
+    "TOC", "TOCI", "Aside", "Index", "THead", "TBody", "TFoot",
 }  # fmt: skip
+LISTS = {"L": "LI", "TOC": "TOCI"}  # and what their items are
 HEADING_LEVELS = {"H": None, **{f"H{n}": n for n in range(1, 7)}}
 FIGURES = {"Figure", "Formula"}
 # Children that become their own elements, wherever they appear.
@@ -191,10 +192,20 @@ def _segments(n: Node):
             yield "content", (page, ref)
             continue
         child = n.children[ref]
-        if child.kind == "L":
+        if child.kind in LISTS:
             yield "list", child
         else:
             yield from _segments(child)
+
+
+def _is_contents(n: Node) -> bool:
+    """A TOC made of entries only, with nothing in them that needs an element of its own. Any other
+    is read as what it holds."""
+    return (
+        bool(n.children)
+        and all(c.kind == "TOCI" for c in n.children)
+        and not _descendants(n, {"Table", "Figure", "Formula", "L", *HEADING_LEVELS})
+    )
 
 
 def _descendants(n: Node, kinds: set[str]) -> list[Node]:
@@ -275,7 +286,9 @@ class _Builder:
 
     def walk(self, n: Node) -> None:
         kind = n.kind
-        if kind in GROUPING:
+        if kind == "TOC" and _is_contents(n):
+            self._list(n)
+        elif kind in GROUPING:
             self._group(n)
         elif kind in HEADING_LEVELS:
             level = HEADING_LEVELS[kind]
@@ -471,7 +484,7 @@ class _Builder:
                     item["level"] = lv
                 parts[page].append(item)
 
-        items = [c for c in n.children if c.kind == "LI"] or n.children
+        items = [c for c in n.children if c.kind == LISTS[n.kind]] or n.children
         for item in items:
             # The item's own content up to a nested list, then that list one level deeper;
             # content after it (rare) becomes an item of its own, so its box can't cover the
@@ -517,6 +530,8 @@ class _Builder:
                 "items": items_here,
                 "text": " ".join(it["text"] for it in items_here),
             }
+            if n.kind == "TOC":
+                e["role"] = "TOC"
             if i:
                 e["continues"] = True
             self.elements.append(e)

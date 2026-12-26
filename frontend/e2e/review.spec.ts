@@ -1265,7 +1265,7 @@ test("list items are joined, a missed item is added, and a false list becomes pa
   const items = inspector.getByRole("list", { name: "List items" }).getByRole("listitem");
   await expect(items).toHaveCount(4);
 
-  await inspector.getByRole("button", { name: "Join item 1 with item 2" }).click();
+  await inspector.getByRole("button", { name: "Join with next: item 1 with item 2" }).click();
   await expect(items).toHaveCount(3);
   await expect(items.first()).toContainText("• Bring a pen and paper");
   const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
@@ -1553,6 +1553,25 @@ test("a caption, a note and a quote are tagged as what they are", async ({ page 
   await page.keyboard.press("Control+s");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   expect(saved.at(-1)!.elements[1]).toMatchObject({ type: "P", role: "Note" });
+});
+
+test("a list is made a table of contents, and is read as one", async ({ page }) => {
+  const item = (y: number, text: string, level?: number) => ({ bbox: [100, y, 400, y + 12] as Element["bbox"], text, ...(level ? { level } : {}) });
+  const list: Element = { type: "L", page: 1, bbox: [100, 560, 400, 612], items: [item(600, "1 Light 1"), item(580, "1.1 Waves 2", 1), item(560, "2 Sound 3")] };
+  const saved = await mockApi(page, { ...REVIEWED, elements: [REVIEWED.elements[0], list], artifacts: [] });
+  await openReview(page);
+  await page.getByRole("button", { name: /^#2 L, reading order 2/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await inspector.getByRole("button", { name: "This is a table of contents" }).click();
+  await expect(inspector.getByText("Table of contents: 3 entries")).toBeVisible();
+  await expectNoAxeViolations(page);
+  await page.getByRole("button", { name: "Read as text" }).click();
+  const text = page.getByRole("list", { name: "What a screen reader says" });
+  await expect(text.getByText("table of contents with 2 entries", { exact: true })).toBeVisible();
+  await expect(text.getByText("list with 1 entry", { exact: true })).toBeVisible();
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements[1]).toMatchObject({ type: "L", role: "TOC" });
 });
 
 test("a formula suggestion is checked against the page, corrected, accepted and used as alt text", async ({ page }) => {

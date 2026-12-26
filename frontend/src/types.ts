@@ -6,10 +6,10 @@ export type BBox = [number, number, number, number];
 
 export type ElementType = "H" | "P" | "L" | "Table" | "Figure";
 
-/** What a paragraph or a figure (Formula) is exported as when it is more than that. */
-export type Role = "Caption" | "Note" | "BlockQuote" | "Code" | "Formula";
+/** What a paragraph, a figure (Formula) or a list (TOC) is exported as when it is more than that. */
+export type Role = "Caption" | "Note" | "BlockQuote" | "Code" | "Formula" | "TOC";
 /** The tags one box can be changed between. */
-export type BoxTag = "H" | "P" | "Figure" | Role;
+export type BoxTag = "H" | "P" | "Figure" | Exclude<Role, "TOC">;
 
 export interface ReviewFlag {
   code: string;
@@ -38,7 +38,8 @@ export interface TableCell {
 
 export interface Element {
   type: ElementType;
-  /** Only on a P (Caption, Note, BlockQuote, Code) or a Figure (Formula): the tag it gets. */
+  /** Only on a P (Caption, Note, BlockQuote, Code), a Figure (Formula) or an L (TOC, a table of
+   * contents): the tag it gets. */
   role?: Role;
   page: number;
   bbox: BBox;

@@ -89,6 +89,6 @@ export function kindsOf(elements: Element[]): Kind[] {
   for (const type of ["P", "L", "Table", "Figure"] as const)
     if (counts.has(type)) kinds.push({ value: type, label: `${TYPE_NAME[type]}s`, count: counts.get(type)! });
   for (const [role, name] of Object.entries(ROLE_NAME) as [Role, string][])
-    if (counts.has(role)) kinds.push({ value: role, label: `${name}s`, count: counts.get(role)! });
+    if (counts.has(role)) kinds.push({ value: role, label: role === "TOC" ? "Tables of contents" : `${name}s`, count: counts.get(role)! });
   return kinds;
 }

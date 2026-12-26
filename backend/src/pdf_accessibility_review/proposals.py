@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from pdf_accessibility_review.contents import entries
 from pdf_accessibility_review.furniture import propose_artifacts
 from pdf_accessibility_review.list_blocks import propose_in_item
 from pdf_accessibility_review.lists import infer_levels, join_bare_markers
@@ -24,11 +25,11 @@ TYPE_MAP = {
     "paragraph": "P",
     "caption": "P",
     "footnote": "P",
-    # Math needs a description before it can be a Formula, and TOC and form-field elements are not
-    # written yet. Tag their text as P so it stays readable instead of becoming an Artifact.
+    # Math needs a description before it can be a Formula, and form fields are not written yet.
+    # Tag their text as P so it stays readable instead of becoming an Artifact.
     "formula": "P",
     "code": "P",
-    "document_index": "P",
+    "document_index": "P",  # unless it reads as a table of contents (`contents.entries`)
     "reference": "P",
     "handwritten_text": "P",
     "checkbox_selected": "P",
@@ -91,6 +92,13 @@ def union(a, b):
     return [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
 
 
+def _around(items: list[dict]) -> list[float]:
+    box = items[0]["bbox"]
+    for it in items[1:]:
+        box = union(box, it["bbox"])
+    return box
+
+
 def proposals_to_elements(
     blocks: list[dict], dropped: list[dict] | None = None
 ) -> list[dict]:
@@ -122,6 +130,25 @@ def proposals_to_elements(
                         "_list_id": b.get("list_id"),
                     }
                 )
+            continue
+        if b["type"] == "document_index" and (items := entries(b)):
+            elements.append(
+                {
+                    "type": "L",
+                    "role": "TOC",
+                    "page": b["page"],
+                    "bbox": union(b["bbox"], _around(items)),
+                    "items": items,
+                    "review": [
+                        {
+                            "code": "contents-guessed",
+                            "level": "confirm",
+                            "message": f"Read as a table of contents with {len(items)} entries. "
+                            "Check that each entry is one item, at the right level.",
+                        }
+                    ],
+                }
+            )
             continue
         t = TYPE_MAP.get(b["type"])
         if t is None:
@@ -163,14 +190,14 @@ def proposals_to_elements(
         elements.append(el)
     for e in elements:
         e.pop("_list_id", None)
-        if e["type"] == "L":
+        if e["type"] == "L" and e.get("role") != "TOC":
             e["items"] = join_bare_markers(e["items"])
             infer_levels(e["items"])  # Docling reads a nested list as one flat group
     propose_continuations(elements)
     propose_in_item(elements)  # after: a list continued on the next page is one list
     for e in elements:
         nested = sum(1 for it in e.get("items") or [] if it.get("level"))
-        if e["type"] == "L" and nested:
+        if e["type"] == "L" and nested and e.get("role") != "TOC":
             e.setdefault("review", []).append(
                 {
                     "code": "list-nested",

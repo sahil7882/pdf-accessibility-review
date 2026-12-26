@@ -166,7 +166,7 @@ def normalized(levels: list[int]) -> list[int]:
 
 # --- labels -> ListNumbering ------------------------------------------------------------------
 
-_ROMAN = re.compile(
+ROMAN = re.compile(
     r"^(?=[ivxlcdm]+$)m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$"
 )
 _BULLETS = {
@@ -195,7 +195,7 @@ def list_numbering(labels: list[str]) -> str | None:
         consecutive = letters and all(
             ord(b) - ord(a) == 1 for a, b in itertools.pairwise(cores)
         )
-        roman = all(_ROMAN.match(c.lower()) for c in cores)
+        roman = all(ROMAN.match(c.lower()) for c in cores)
         if roman and not (consecutive and cores[0].lower() != "i"):
             return f"{case}Roman"
         if letters:

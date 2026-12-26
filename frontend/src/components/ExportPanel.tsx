@@ -244,7 +244,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
           )}
           {!!r.semantic_tags?.length && <p className="small">{r.semantic_tags.join("; ")}.</p>}
           {!!r.semantic_tags_skipped?.length && (
-            <p className="small">Exported as plain paragraphs or figures: {r.semantic_tags_skipped.join("; ")}.</p>
+            <p className="small">Exported without their own tag: {r.semantic_tags_skipped.join("; ")}.</p>
           )}
           {!!r.links?.length && <p className="small">Links: {r.links.join("; ")}.</p>}
           {!!r.links_skipped?.length && (

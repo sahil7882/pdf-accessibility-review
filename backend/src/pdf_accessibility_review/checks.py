@@ -22,6 +22,7 @@ _LEAF_LIKE = {
     "P",
     "LBody",
     "Lbl",
+    "Reference",
     "Figure",
     "TH",
     "TD",

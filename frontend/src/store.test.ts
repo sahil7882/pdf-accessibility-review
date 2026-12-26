@@ -167,6 +167,22 @@ describe("commands", () => {
     expect(el(1)).toEqual({ type: "P", page: 1, bbox: [72, 500, 500, 690], text: "Intro" });
   });
 
+  it("a list is made a table of contents with all its page parts", () => {
+    const d = doc();
+    const list = (page: number, over = {}) => ({ type: "L" as const, page, bbox: [72, 100, 500, 200] as [number, number, number, number], items: [], ...over });
+    d.elements.push(list(2), list(3, { continues: true, review: [{ code: "contents-guessed", level: "confirm", message: "?" }] }), list(3));
+    state().load(d);
+    const roles = () => state().reviewed!.elements.map((e) => e.role);
+    state().setContents(5, true);
+    expect(roles().slice(4)).toEqual(["TOC", "TOC", undefined]);
+    expect(state().reviewed!.elements[5].review).toBeUndefined();
+    state().setContents(0, true); // not a list
+    state().setContents(4, true); // already is
+    state().setContents(4, false);
+    expect(roles().every((r) => r === undefined)).toBe(true);
+    expect(state().reviewed!.edits).toEqual(["#5 L is a table of contents", "#5 TOC is a plain list again"]);
+  });
+
   it("choosing a tag answers the question whether text is code", () => {
     const d = doc();
     d.elements[1] = { ...d.elements[1], role: "Code", review: [{ code: "code-guessed", level: "confirm", message: "?" }] };

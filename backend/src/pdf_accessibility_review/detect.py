@@ -43,6 +43,7 @@ from docling_core.types.doc import (
     TableItem,
 )
 
+from pdf_accessibility_review.contents import read_lines
 from pdf_accessibility_review.hub import cache_first, offline
 
 
@@ -82,6 +83,8 @@ class Block:
     rows: int | None = None
     cols: int | None = None
     cells: list[dict] | None = None
+    # tables of contents: the lines of the page under the bbox ({"text", "bbox", "bold"})
+    lines: list[dict] | None = None
     # Docling gave no text; `text` was read from the PDF's text layer under the bbox.
     text_from_pdf: bool = False
 
@@ -269,13 +272,22 @@ def missing_text(blocks: list[dict]) -> list[dict]:
 
 
 def fill_missing_text(pdf: Path, blocks: list[dict]) -> int:
-    """`missing_text` for stored blocks, in place. Returns how many were filled."""
+    """`missing_text` for stored blocks, in place, and the lines of tables of contents. Returns how
+    many texts were filled."""
     empty = missing_text(blocks)
     for b, text in zip(
         empty, _texts_under(pdf, [(b["page"], b["bbox"]) for b in empty]), strict=True
     ):
         b["text"] = text
         b["text_from_pdf"] = True
+    contents = [
+        b
+        for b in blocks
+        if b.get("type") == "document_index" and b.get("lines") is None
+    ]
+    found = read_lines(pdf, [(b["page"], b["bbox"]) for b in contents])
+    for b, lines in zip(contents, found, strict=True):
+        b["lines"] = lines
     return len(empty)
 
 
@@ -345,4 +357,8 @@ def detect(
             order += 1
     _add_bold_shares(pdf, result.blocks)
     _fill_missing_text(pdf, result.blocks)
+    contents = [b for b in result.blocks if b.type == "document_index"]
+    found = read_lines(pdf, [(b.page, b.bbox) for b in contents])
+    for b, lines in zip(contents, found, strict=True):
+        b.lines = lines
     return result
