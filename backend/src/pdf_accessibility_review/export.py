@@ -18,6 +18,7 @@ from pathlib import Path
 
 from pdf_accessibility_review.finalize import FinalizeResult, finalize
 from pdf_accessibility_review.review import attestation
+from pdf_accessibility_review.wording import count
 from pdf_accessibility_review.writer import WriterReport, run_writer
 
 
@@ -44,47 +45,47 @@ class ExportResult:
             )
             if r["figures_without_alt"]:
                 lines.append(
-                    f"review: {r['figures_without_alt']} figure(s) without alt text"
+                    f"review: {count(r['figures_without_alt'], 'figure')} without alt text"
                 )
             if r["tables_without_headers"]:
                 lines.append(
-                    f"review: {r['tables_without_headers']} table(s) without header cells"
+                    f"review: {count(r['tables_without_headers'], 'table')} without header cells"
                 )
             if r.get("empty_header_cells"):
                 lines.append(
-                    f"review: {r['empty_header_cells']} empty header cell(s) without header text"
+                    f"review: {count(r['empty_header_cells'], 'empty header cell')} without header text"
                 )
             if r.get("formulas_model_unchecked"):
                 lines.append(
-                    f"review: {r['formulas_model_unchecked']} formula(s) with alt text read "
+                    f"review: {count(r['formulas_model_unchecked'], 'formula')} with alt text read "
                     "by a model, not checked by a person"
                 )
             if r.get("formulas_left_out"):
                 lines.append(
-                    f"review: {r['formulas_left_out']} unreadable formula(s) left out as "
+                    f"review: {count(r['formulas_left_out'], 'unreadable formula')} left out as "
                     "decoration"
                 )
             if r.get("figures_decorative"):
                 lines.append(
-                    f"review: {r['figures_decorative']} image(s) marked as decorative by the "
+                    f"review: {count(r['figures_decorative'], 'image')} marked as decorative by the "
                     "reviewer"
                 )
         fin = self.finalize
         if fin.actualtext_restored:
             lines.append(
-                f"kept {fin.actualtext_restored} replacement text(s) (ActualText) of the "
+                f"kept {count(fin.actualtext_restored, 'replacement text')} (ActualText) of the "
                 "original"
             )
         lines += [f"replacement text: {x}" for x in fin.actualtext_skipped]
         if fin.characters_mapped:
             lines.append(
-                f"characters: {fin.characters_mapped} character(s) given the reviewer's text "
+                f"characters: {count(fin.characters_mapped, 'character')} given the reviewer's text "
                 "in their font's Unicode map"
             )
         lines += [f"characters: not written: {x}" for x in fin.characters_skipped]
         if fin.header_texts_written:
             lines.append(
-                f"tables: {fin.header_texts_written} empty header cell(s) given the "
+                f"tables: {count(fin.header_texts_written, 'empty header cell')} given the "
                 "reviewer's header text"
             )
         lines += [
@@ -110,7 +111,7 @@ class ExportResult:
             lines.append(
                 "veraPDF PDF/UA-1: machine checks passed"
                 if not self.ua1_failed
-                else f"veraPDF PDF/UA-1: {len(self.ua1_failed)} rule(s) failed"
+                else f"veraPDF PDF/UA-1: {count(len(self.ua1_failed), 'rule')} failed"
             )
             lines += [f"  {r}: {d}" for r, d in self.ua1_failed.items()]
             lines += [f"fidelity PROBLEM: {p}" for p in self.fidelity_problems]

@@ -27,6 +27,7 @@ from pdf_accessibility_review.lists import (
     level_of,
     matching_level,
 )
+from pdf_accessibility_review.wording import nr
 
 IN_ITEM_TYPES = ("P", "Table")
 
@@ -210,7 +211,7 @@ def find_targets(pdf: pikepdf.Pdf, parts: list[dict]) -> BlockTargets:
     numbers = _item_numbers(parts)
 
     for b in blocks:
-        where = f"#{b['index']} {b['type']} (page {b['page']})"
+        where = f"{nr(b['index'])} {b['type']} (page {b['page']})"
         lst = lists_of.get(b["item_of"])
         if list_problems or lst is None:
             why = "; ".join(list_problems) or "the list was not found"
@@ -263,7 +264,7 @@ def attach_blocks(targets: BlockTargets) -> AttachResult:
         body.K = pikepdf.Array(kids)
         block.P = body
         result.attached.append(
-            f"#{b['index']} {b['type']} (page {b['page']}): put into item {number} of the "
-            f"list before it (#{b['item_of']})"
+            f"{nr(b['index'])} {b['type']} (page {b['page']}): put into item {number} of the "
+            f"list before it ({nr(b['item_of'])})"
         )
     return result

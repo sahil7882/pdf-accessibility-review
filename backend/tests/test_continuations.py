@@ -139,7 +139,7 @@ def test_chains_join_the_first_part():
     result = merge_continuations(pdf, parts)
     assert result.problems == []
     assert len(doc.K) == 1 and len(parts_struct[0].K) == 3
-    assert "into #0" in result.merged[1]
+    assert "into #1" in result.merged[1]
 
 
 def _writer_available() -> bool:
@@ -192,7 +192,7 @@ def test_small_tables_on_one_page_join_under_one_header_row(tmp_path):
 
     result = export(reviewed, tmp_path / "out.pdf")
 
-    assert result.finalize.merged == ["#1 Table (page 1): 2 rows merged into #0"]
+    assert result.finalize.merged == ["#2 Table (page 1): 2 rows merged into #1"]
     with pikepdf.open(tmp_path / "out.pdf") as pdf:
         doc = pdf.Root.StructTreeRoot.K
         doc = doc[0] if isinstance(doc, pikepdf.Array) else doc

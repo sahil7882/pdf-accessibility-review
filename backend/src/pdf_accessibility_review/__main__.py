@@ -267,6 +267,7 @@ def _export(args: argparse.Namespace) -> int:
 
 def _validate(args: argparse.Namespace) -> int:
     from pdf_accessibility_review.verapdf import validate
+    from pdf_accessibility_review.wording import count
 
     failed_any = False
     for flavour in args.flavour:
@@ -274,7 +275,11 @@ def _validate(args: argparse.Namespace) -> int:
         failed_any |= bool(rules)
         print(
             f"[{flavour}] "
-            + ("machine checks passed" if not rules else f"{len(rules)} rule(s) failed")
+            + (
+                "machine checks passed"
+                if not rules
+                else f"{count(len(rules), 'rule')} failed"
+            )
         )
         for r in rules:
             print(f"  - {r.rule} x{r.failed_checks}: {r.description[:150]}")

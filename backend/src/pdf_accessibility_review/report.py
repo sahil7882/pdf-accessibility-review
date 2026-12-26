@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 
+from pdf_accessibility_review.wording import count
+
 MAX_NOTE = 2000
 MAX_REVIEWER = 200
 
@@ -110,12 +112,8 @@ class ReportData:
     font_rules: tuple[str, ...] = ()  # failures caused by the original's fonts
 
 
-def _count(n: int, one: str, many: str | None = None) -> str:
-    return f"{n} {one if n == 1 else many or one + 's'}"
-
-
 def _plural(line: str) -> str:
-    """ "2 bookmark(s)" -> "2 bookmarks"."""
+    """ "2 bookmark(s)" -> "2 bookmarks", for exports kept from before the wording was fixed."""
     line = re.sub(r"\b1 ([^\d;,.]*?)\(s\)", r"1 \1", line)
     return line.replace("(s)", "s")
 
@@ -137,14 +135,14 @@ def _structure(elements: list[dict]) -> list[str]:
     if kinds["H"]:
         levels = Counter(int(e.get("level") or 1) for e in elements if e["type"] == "H")
         each = ", ".join(f"{n} at level {level}" for level, n in sorted(levels.items()))
-        lines.append(f"{_count(kinds['H'], 'heading')} ({each})")
+        lines.append(f"{count(kinds['H'], 'heading')} ({each})")
     if kinds["P"]:
-        lines.append(_count(kinds["P"], "paragraph"))
+        lines.append(count(kinds["P"], "paragraph"))
     if kinds["L"]:
         items = sum(len(e.get("items") or []) for e in elements if e["type"] == "L")
-        lines.append(f"{_count(kinds['L'], 'list')} with {_count(items, 'item')}")
+        lines.append(f"{count(kinds['L'], 'list')} with {count(items, 'item')}")
     if kinds["Table"]:
-        lines.append(_count(kinds["Table"], "table"))
+        lines.append(count(kinds["Table"], "table"))
     if kinds["Figure"]:
         described = sum(
             bool((e.get("alt") or "").strip())
@@ -152,7 +150,7 @@ def _structure(elements: list[dict]) -> list[str]:
             if e["type"] == "Figure"
         )
         lines.append(
-            f"{_count(kinds['Figure'], 'picture')}, {described} with alternative text"
+            f"{count(kinds['Figure'], 'picture')}, {described} with alternative text"
         )
     return lines
 
@@ -177,7 +175,7 @@ def _done(d: ReportData, keep: bool) -> list[str]:
         ]
         edits = len(d.reviewed.get("edits") or [])
         if edits:
-            lines.append(f"The reviewer made {_count(edits, 'change')}.")
+            lines.append(f"The reviewer made {count(edits, 'change')}.")
     lines += [f"Links: {escape(_plural(x))}." for x in r.get("links") or []]
     lines += [f"Bookmarks: {escape(_plural(x))}." for x in r.get("bookmarks") or []]
     for key, one, many in (
@@ -193,14 +191,14 @@ def _done(d: ReportData, keep: bool) -> list[str]:
         ),
     ):
         if n := len(r.get(key) or []):
-            lines.append(f"{_count(n, one, many)}.")
+            lines.append(f"{count(n, one, many)}.")
     if n := (r.get("review") or {}).get("figures_decorative"):
         lines.append(
-            f"{_count(n, 'picture')} marked as decorative, so screen readers skip "
+            f"{count(n, 'picture')} marked as decorative, so screen readers skip "
             f"{'it' if n == 1 else 'them'}."
         )
     if n := r.get("characters_mapped"):
-        lines.append(f"{_count(n, 'character')} without a readable meaning given one.")
+        lines.append(f"{count(n, 'character')} without a readable meaning given one.")
     lines.append(
         f"Title set to “{escape(d.reviewed.get('title') or '')}”, language to "
         f"{escape(d.reviewed.get('lang') or '')}."
@@ -215,7 +213,7 @@ def _open(d: ReportData, keep: bool) -> list[str]:
         left = review.get("elements", 0) - review.get("checked", 0)
         if left:
             lines.append(
-                f"{_count(left, 'element was', 'elements were')} not marked as checked by the "
+                f"{count(left, 'element was', 'elements were')} not marked as checked by the "
                 "reviewer."
             )
     for key, one, many in (
@@ -246,7 +244,7 @@ def _open(d: ReportData, keep: bool) -> list[str]:
         ),
     ):
         if n := review.get(key):
-            lines.append(f"{_count(n, one, many)}.")
+            lines.append(f"{count(n, one, many)}.")
     if d.reviewed.get("lang_from") == "default":
         lines.append("The language is a default that nobody confirmed.")
     for warning in (d.result.get("writer_warnings") or [])[:50]:
@@ -274,7 +272,7 @@ def _machine(d: ReportData) -> str:
                 else ""
             )
             rows.append(f"<strong>{escape(rule)}</strong>: {escape(text)}.{why}")
-        out = f"<p>veraPDF found {_count(len(failed), 'failed rule')} of PDF/UA-1:</p>"
+        out = f"<p>veraPDF found {count(len(failed), 'failed rule')} of PDF/UA-1:</p>"
         out += _list(rows)
     else:
         out = "<p>veraPDF found no failed rule of PDF/UA-1.</p>"

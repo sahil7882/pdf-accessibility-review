@@ -224,8 +224,8 @@ def test_blocks_move_into_their_items_through_the_writer(tmp_path):
     result = export(reviewed, tmp_path / "out.pdf")
 
     assert result.finalize.blocks_in_items == [
-        "#2 P (page 1): put into item 1 of the list before it (#1)",
-        "#4 Table (page 1): put into item 3 of the list before it (#3)",
+        "#3 P (page 1): put into item 1 of the list before it (#2)",
+        "#5 Table (page 1): put into item 3 of the list before it (#4)",
     ]
     assert result.finalize.blocks_in_items_skipped == []
     tree = [line.strip() for line in structure_tree(tmp_path / "out.pdf")]
@@ -255,7 +255,7 @@ def test_a_block_with_no_list_before_it_stays_and_the_writer_says_so(tmp_path):
     result = export(reviewed, tmp_path / "out.pdf")
 
     assert any(
-        "#0 P: in a list item, but no list comes before it" in w
+        "#1 P: in a list item, but no list comes before it" in w
         for w in result.writer.warnings
     )
     assert len(result.finalize.blocks_in_items) == 2
@@ -282,11 +282,11 @@ def test_a_paragraph_that_cannot_be_identified_stays_where_it_is(tmp_path):
     result = finalize(tagged, tmp_path / "out.pdf", "Steps", continuation_map=parts)
 
     assert result.blocks_in_items == [
-        "#4 Table (page 1): put into item 3 of the list before it (#3)"
+        "#5 Table (page 1): put into item 3 of the list before it (#4)"
     ]
     assert result.blocks_in_items_skipped == [
         (
-            "#2 P (page 1): left after the list: writer built 4 paragraphs on the page, "
+            "#3 P (page 1): left after the list: writer built 4 paragraphs on the page, "
             "structure tree has 3"
         )
     ]

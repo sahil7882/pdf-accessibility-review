@@ -157,9 +157,9 @@ def test_export_describes_links_by_their_words(linked, tmp_path):
     result = export(doc, tmp_path / "out.pdf")
     assert result.finalize.links_skipped == []
     assert result.finalize.links == [
-        "1 link(s) described by the reviewer",
-        "4 link(s) described by their own words on the page",
-        "1 link(s) without readable words, described only by where they lead",
+        "1 link described by the reviewer",
+        "4 links described by their own words on the page",
+        "1 link without readable words, described only by where they lead",
     ]
     with pikepdf.open(result.output) as pdf:
         said = [str(a.Contents) for a in pdf.pages[0].Annots]

@@ -58,7 +58,7 @@ def test_headings_nest_by_level_in_reading_order():
         ("Results", []),
     ]
     assert result.written == 5
-    assert result.lines == ["5 bookmark(s) built from the headings (3 level(s))"]
+    assert result.lines == ["5 bookmarks built from the headings (3 levels)"]
 
 
 def test_a_bookmark_points_at_its_heading():
@@ -93,7 +93,7 @@ def test_headings_without_text_are_left_out_and_reported():
     pdf = blank(1)
     result = write_outlines(pdf, [heading("Kept", 1), heading("  \n ", 2)])
     assert tree(pdf) == [("Kept", [])]
-    assert "1 heading(s) without text left out of the bookmarks" in result.lines
+    assert "1 heading without text left out of the bookmarks" in result.lines
 
 
 def test_a_title_is_one_line_and_not_endless():
@@ -111,12 +111,12 @@ def test_the_original_s_bookmarks_are_kept_unless_replaced():
     kept = write_outlines(pdf, [heading("From the headings", 1)])
     assert tree(pdf) == [("Original bookmark", [])]
     assert kept.kept == 1 and kept.written == 0
-    assert kept.lines == ["kept the original's 1 bookmark(s)"]
+    assert kept.lines == ["kept the original's 1 bookmark"]
 
     replaced = write_outlines(pdf, [heading("From the headings", 1)], "headings")
     assert tree(pdf) == [("From the headings", [])]
     assert replaced.lines == [
-        "1 bookmark(s) built from the headings (1 level(s)), replacing the original's 1"
+        "1 bookmark built from the headings (1 level), replacing the original's 1"
     ]
 
 
@@ -223,9 +223,7 @@ def test_export_builds_bookmarks_and_changes_nothing_on_the_page(tmp_path, capsy
 
     printed = capsys.readouterr()
     assert code == 0, printed
-    assert (
-        "bookmarks: 2 bookmark(s) built from the headings (2 level(s))" in printed.out
-    )
+    assert "bookmarks: 2 bookmarks built from the headings (2 levels)" in printed.out
     with pikepdf.open(out) as pdf:
         assert tree(pdf) == [("Annual Report", [("Finances", [])])]
         with pdf.open_outline() as outline:

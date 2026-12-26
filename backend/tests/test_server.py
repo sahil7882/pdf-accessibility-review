@@ -515,7 +515,7 @@ def test_validate_reviewed_shape():
     good = [{"page": 1, "index": 0, "text": "The form"}]
     assert validate_reviewed(dict(ok, links=good), 1) == []
     assert validate_reviewed(dict(ok, links=[{"page": 2}]), 1) == [
-        "link #0: page 2 is not in 1..1"
+        "link #1: page 2 is not in 1..1"
     ]
     assert validate_reviewed(dict(ok, bookmarks="none"), 1) == [
         "'bookmarks' must be one of keep, headings, or null"
@@ -528,7 +528,7 @@ def test_validate_reviewed_shape():
     assert validate_reviewed(dict(ok, elements=[table]), 1) == []
     table["cells"][0]["header_text"] = "x" * 201
     assert validate_reviewed(dict(ok, elements=[table]), 1) == [
-        "element #0: a cell's header_text must be text of at most 200 characters"
+        "element #1: a cell's header_text must be text of at most 200 characters"
     ]
     lst = {"type": "L", "page": 1, "bbox": [0, 0, 10, 10],
            "items": [{"bbox": [0, 0, 1, 1], "text": "a"},
@@ -537,7 +537,7 @@ def test_validate_reviewed_shape():
     lst["items"][1]["level"] = 2
     assert validate_reviewed(dict(ok, elements=[lst]), 1) == [
         (
-            "element #0: list levels: item 2 is more than one level deeper than the item "
+            "element #1: list levels: item 2 is more than one level deeper than the item "
             "before it"
         )
     ]
@@ -552,7 +552,7 @@ def test_validate_reviewed_shape():
         "in_item": True,
     }
     assert validate_reviewed(dict(ok, elements=[lst, heading]), 1) == [
-        "element #1: only a P or Table can be in a list item"
+        "element #2: only a P or Table can be in a list item"
     ]
     given = [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}]
     assert validate_reviewed(dict(ok, characters=given), 1) == []
@@ -560,13 +560,13 @@ def test_validate_reviewed_shape():
         "'characters' must be a list"
     ]
     assert validate_reviewed(dict(ok, characters=[{"font": "F", "code": -1}]), 1) == [
-        "character #0 must be an object with a font name and a code (0 or more)"
+        "character #1 must be an object with a font name and a code (0 or more)"
     ]
     assert validate_reviewed(
         dict(ok, characters=[{"font": "F", "code": 1, "text": "a﻿"}]), 1
-    ) == ["character #0: the text contains a character PDF/UA forbids in a Unicode map"]
+    ) == ["character #1: the text contains a character PDF/UA forbids in a Unicode map"]
     assert validate_reviewed(dict(ok, characters=given * 2), 1) == [
-        "character #1: ABCDEF+CMEX10 code 20 is given twice"
+        "character #2: ABCDEF+CMEX10 code 20 is given twice"
     ]
     assert validate_reviewed(dict(ok, lang="de-DE", lang_from="set"), 1) == []
     assert validate_reviewed(dict(ok, lang="English"), 1) == [
@@ -578,12 +578,12 @@ def test_validate_reviewed_shape():
     checked = dict(ok, elements=[dict(ok["elements"][0], confirmed=True)])
     assert validate_reviewed(checked, 1) == []
     bad = dict(ok, elements=[dict(ok["elements"][0], confirmed="yes")])
-    assert validate_reviewed(bad, 1) == ["element #0: confirmed must be true or false"]
+    assert validate_reviewed(bad, 1) == ["element #1: confirmed must be true or false"]
     latex = dict(ok, elements=[dict(ok["elements"][0], latex="x^{2}")])
     assert validate_reviewed(latex, 1) == []
     bad = dict(ok, elements=[dict(ok["elements"][0], latex=["x"])])
     assert validate_reviewed(bad, 1) == [
-        "element #0: latex must be text of at most 20000 characters"
+        "element #1: latex must be text of at most 20000 characters"
     ]
 
 

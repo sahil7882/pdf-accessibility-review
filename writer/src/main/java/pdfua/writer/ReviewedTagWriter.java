@@ -143,8 +143,8 @@ public final class ReviewedTagWriter {
                     }
                 }
                 if (!stray.isEmpty()) {
-                    report.add("WARNING #" + check[0] + " L: " + stray.size()
-                        + " text chunk(s) inside the list but in no item or other element, left as Artifact: "
+                    report.add("WARNING " + nr((Integer) check[0]) + " L: " + count(stray.size(), "text chunk")
+                        + " inside the list but in no item or other element, left as Artifact: "
                         + preview(stray));
                 }
             }
@@ -200,8 +200,8 @@ public final class ReviewedTagWriter {
             for (TextChunk t : lost) {
                 lostBy.computeIfAbsent(claimedBy.get(t), k -> new ArrayList<>()).add(t);
             }
-            lostBy.forEach((i, chunks) -> report.add("WARNING #" + i + " claimed text missing from the structure"
-                + " tree, left as Artifact: " + chunks.size() + " chunk(s): " + preview(chunks)));
+            lostBy.forEach((i, chunks) -> report.add("WARNING " + nr(i) + " claimed text missing from the structure"
+                + " tree, left as Artifact: " + count(chunks.size(), "chunk") + ": " + preview(chunks)));
 
             writeContinuationMap(elements, built, outPdf + ".map.json");
 
@@ -302,12 +302,12 @@ public final class ReviewedTagWriter {
             boolean inItem = e.path("in_item").asBoolean(false);
             Integer itemOf = null;
             if (inItem && !Set.of("P", "Table").contains(elementType)) {
-                report.add("WARNING #" + i + " " + elementType + ": only a P or Table can be in a list item; left where it is");
+                report.add("WARNING " + nr(i) + " " + elementType + ": only a P or Table can be in a list item; left where it is");
             } else if (inItem && o != null) {
                 if (listBefore < 0) {
-                    report.add("WARNING #" + i + " " + elementType + ": in a list item, but no list comes before it; left where it is");
+                    report.add("WARNING " + nr(i) + " " + elementType + ": in a list item, but no list comes before it; left where it is");
                 } else if (built[listBefore] == null) {
-                    report.add("WARNING #" + i + " " + elementType + ": in a list item, but list #" + listBefore
+                    report.add("WARNING " + nr(i) + " " + elementType + ": in a list item, but list " + nr(listBefore)
                         + " was not built; left where it is");
                 } else {
                     itemOf = listBefore;
@@ -339,10 +339,10 @@ public final class ReviewedTagWriter {
             boolean continues = e.path("continues").asBoolean(false);
             int cols = o instanceof TableBorder ? ((TableBorder) o).getNumberOfColumns() : 0;
             if (continues && !lastCols.containsKey(type)) {
-                report.add("WARNING #" + i + " " + type + ": continues, but there is no earlier " + type + "; kept separate");
+                report.add("WARNING " + nr(i) + " " + type + ": continues, but there is no earlier " + type + "; kept separate");
                 continues = false;
             } else if (continues && type.equals("Table") && lastCols.get(type) != cols) {
-                report.add("WARNING #" + i + " Table: continues a table with " + lastCols.get(type) + " columns but has "
+                report.add("WARNING " + nr(i) + " Table: continues a table with " + lastCols.get(type) + " columns but has "
                     + cols + "; kept separate");
                 continues = false;
             }
@@ -363,7 +363,7 @@ public final class ReviewedTagWriter {
                 listLabels.get(i).forEach(n.putArray("labels")::add);
             }
             if (continues) {
-                report.add("#" + i + " " + type + ": continues the previous " + type + " (merged after tagging)");
+                report.add(nr(i) + " " + type + ": continues the previous " + type + " (merged after tagging)");
             }
         }
         mapper.writerWithDefaultPrettyPrinter().writeValue(new File(path), out);
@@ -386,7 +386,7 @@ public final class ReviewedTagWriter {
         for (int n = 0; n < headings.size(); n++) {
             if (!written.get(n).equals(set.get(n))) {
                 ((SemanticHeading) built[headings.get(n)]).setHeadingLevel(written.get(n));
-                report.add("WARNING #" + headings.get(n) + " H: set to level " + set.get(n) + ", written as level "
+                report.add("WARNING " + nr(headings.get(n)) + " H: set to level " + set.get(n) + ", written as level "
                     + written.get(n) + " (the headings must start at level 1 and not skip a level)");
             }
         }
@@ -473,10 +473,10 @@ public final class ReviewedTagWriter {
                 // Legacy path: no cells in the contract, reuse Accessure's own table.
                 TableBorder table = bestOverlap(pool.tables, box);
                 if (table == null) {
-                    report.add("WARNING #" + index + " Table: no cells given and Accessure found no table here, skipped");
+                    report.add("WARNING " + nr(index) + " Table: no cells given and Accessure found no table here, skipped");
                     return null;
                 }
-                report.add("WARNING #" + index + " Table: no cells given, reused Accessure's own table");
+                report.add("WARNING " + nr(index) + " Table: no cells given, reused Accessure's own table");
                 int headerRows = e.path("header_rows").asInt(1);
                 for (TableBorderRow row : table.getRows()) {
                     for (TableBorderCell cell : row.getCells()) {
@@ -492,7 +492,7 @@ public final class ReviewedTagWriter {
             case "L":
                 return buildList(e, page, box, pool, index);
             default:
-                report.add("#" + index + ": unsupported type " + type);
+                report.add(nr(index) + ": unsupported type " + type);
                 return null;
         }
     }
@@ -515,7 +515,7 @@ public final class ReviewedTagWriter {
         TableGrid grid = TableGrid.plan(e.path("rows").asInt(), e.path("cols").asInt(),
             continues ? e.path("repeat_header_rows").asInt(0) : 0, specs);
         for (TableGrid.Message m : grid.messages) {
-            report.add((m.warning() ? "WARNING #" : "#") + index + " Table: " + m.text());
+            report.add((m.warning() ? "WARNING " : "") + nr(index) + " Table: " + m.text());
         }
         if (!grid.valid) {
             return null;
@@ -587,7 +587,7 @@ public final class ReviewedTagWriter {
         }
         int filled = grid.emptySlots();
         if (filled > 0) {
-            report.add("#" + index + " Table: " + filled + " empty grid slot(s) filled with empty TD");
+            report.add(nr(index) + " Table: " + count(filled, "empty grid slot") + " filled with empty TD");
         }
         // Stray text inside the table but in no cell goes to the nearest cell, and is reported. This runs
         // after pass 1, so text of later elements that lies inside the table bbox is not taken from them.
@@ -616,8 +616,8 @@ public final class ReviewedTagWriter {
                 cellChunks.computeIfAbsent(nearest, k -> new ArrayList<>()).add(t);
             }
             if (!stray.isEmpty()) {
-                report.add("WARNING #" + index + " Table: " + stray.size()
-                    + " text chunk(s) inside the table but in no cell, assigned to the nearest cell: "
+                report.add("WARNING " + nr(index) + " Table: " + count(stray.size(), "text chunk")
+                    + " inside the table but in no cell, assigned to the nearest cell: "
                     + preview(stray));
             }
             for (TableBorderCell cell : cellChunks.keySet()) {
@@ -643,13 +643,13 @@ public final class ReviewedTagWriter {
             headers += cell.isHeaderCell() ? 1 : 0;
         }
         if (repeat > 0) {
-            report.add("#" + index + " Table: " + repeat + " repeated header row(s) left as Artifact (pagination), "
-                + repeatedChunks + " text chunk(s)");
+            report.add(nr(index) + " Table: " + count(repeat, "repeated header row") + " left as Artifact (pagination), "
+                + count(repeatedChunks, "text chunk"));
         }
         if (headers == 0 && !continues) {
-            report.add("WARNING #" + index + " Table: no header cells (a reviewer must confirm this is a layout table or mark headers)");
+            report.add("WARNING " + nr(index) + " Table: no header cells (a reviewer must confirm this is a layout table or mark headers)");
         }
-        report.add("#" + index + " Table: " + nRows + "x" + nCols + ", " + cells.size() + " cells, " + headers + " header cells");
+        report.add(nr(index) + " Table: " + nRows + "x" + nCols + ", " + cells.size() + " cells, " + headers + " header cells");
         return new TableBorder(box, rows, nRows, nCols);
     }
 
@@ -661,7 +661,7 @@ public final class ReviewedTagWriter {
     private IObject buildList(JsonNode e, int page, BoundingBox box, PagePool pool, int index) {
         JsonNode items = e.path("items");
         if (items.size() == 0 || !items.get(0).isObject()) {
-            report.add("WARNING #" + index + " L: no item bboxes given, skipped");
+            report.add("WARNING " + nr(index) + " L: no item bboxes given, skipped");
             return null;
         }
         PDFList list = new PDFList(nextId++);
@@ -673,7 +673,7 @@ public final class ReviewedTagWriter {
             BoundingBox itemBox = bbox(it, page);
             List<TextChunk> chunks = take(pool.texts, itemBox);
             if (chunks.isEmpty()) {
-                report.add("WARNING #" + index + " L: item with no text inside its bbox, skipped: " + it.path("text").asText(""));
+                report.add("WARNING " + nr(index) + " L: item with no text inside its bbox, skipped: " + it.path("text").asText(""));
                 continue;
             }
             ListItem item = new ListItem(itemBox, nextId++);
@@ -697,10 +697,10 @@ public final class ReviewedTagWriter {
         // columns and cover text that belongs to later elements, so it must not claim anything here.
         listChecks.add(new Object[] {index, page, box});
         if (list.getNumberOfListItems() == 0) {
-            report.add("WARNING #" + index + " L: no items left, skipped");
+            report.add("WARNING " + nr(index) + " L: no items left, skipped");
             return null;
         }
-        report.add("#" + index + " L: " + list.getNumberOfListItems() + " items, " + labelled + " with a label");
+        report.add(nr(index) + " L: " + list.getNumberOfListItems() + " items, " + labelled + " with a label");
         return list;
     }
 
@@ -732,6 +732,15 @@ public final class ReviewedTagWriter {
         double dx = Math.max(0, Math.max(b.getLeftX() - a.getRightX(), a.getLeftX() - b.getRightX()));
         double dy = Math.max(0, Math.max(b.getBottomY() - a.getTopY(), a.getBottomY() - b.getTopY()));
         return Math.hypot(dx, dy);
+    }
+
+    /** An element as the review screen numbers it: from 1, where `elements` counts from 0. */
+    private static String nr(int index) {
+        return "#" + (index + 1);
+    }
+
+    private static String count(int n, String one) {
+        return n + " " + one + (n == 1 ? "" : "s");
     }
 
     private static String preview(List<TextChunk> chunks) {
@@ -768,7 +777,7 @@ public final class ReviewedTagWriter {
         ImageChunk figure = new ImageChunk(box);
         figure.getStreamInfos().addAll(infos);
         String alt = e.path("alt").asText("");
-        report.add("#" + index + " Figure: " + infos.size() + " content operators, alt " + (alt.isEmpty() ? "MISSING" : "set"));
+        report.add(nr(index) + " Figure: " + infos.size() + " content operators, alt " + (alt.isEmpty() ? "MISSING" : "set"));
         return alt.isEmpty() ? figure : new EnrichedImageChunk(figure, alt);
     }
 
@@ -800,12 +809,13 @@ public final class ReviewedTagWriter {
             }
         }
         if (!owners.isEmpty()) {
-            return "#" + index + " " + type + ": its text is already in element(s) " + owners + ", skipped";
+            return nr(index) + " " + type + ": its text is already in "
+                + String.join(", ", owners.stream().map(o -> o < 0 ? "another element" : nr(o)).toList()) + ", skipped";
         }
         if (e.path("text").asText("").isBlank()) {
-            return "#" + index + " " + type + ": no text (none proposed, none in bbox), skipped";
+            return nr(index) + " " + type + ": no text (none proposed, none in bbox), skipped";
         }
-        return "WARNING #" + index + " " + type + ": no text inside bbox, skipped: " + e.path("text").asText("");
+        return "WARNING " + nr(index) + " " + type + ": no text inside bbox, skipped: " + e.path("text").asText("");
     }
 
     /** Unclaimed, non-blank chunks whose centre is inside the box; marks them claimed. */

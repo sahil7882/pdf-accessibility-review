@@ -131,7 +131,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
             lists_nested: ["#2 L: 2 of 5 items in a nested list"],
             headers_linked: ["table 1 (page 1): 11 cells linked to their 7 header cells"],
             blocks_in_items: ["#2 P (page 1): put into item 1 of the list before it (#1)"],
-            bookmarks: ["3 bookmark(s) built from the headings (1 level(s))"],
+            bookmarks: ["3 bookmarks built from the headings (1 level)"],
             review: { elements: 3, checked: 1, figures_without_alt: 1, tables_without_headers: 0 },
             attestation_embedded: true,
             xmp_schemas_described: ["pdfuaid", "pdfreview"],
@@ -670,7 +670,7 @@ test("export reports machine checks without claiming accessibility", async ({ pa
   await expect(page.getByText(/1 complex table: each cell is linked to all of its header cells/)).toBeVisible();
   await expect(page.getByText(/1 paragraph or table read\s+inside the list item before it/)).toBeVisible();
   await expect(page.getByText("1 figure went out without alt text.")).toBeVisible();
-  await expect(page.getByText("Bookmarks: 3 bookmark(s) built from the headings (1 level(s)).")).toBeVisible();
+  await expect(page.getByText("Bookmarks: 3 bookmarks built from the headings (1 level).")).toBeVisible();
   await expect(page.getByText("This record is also written into the PDF's metadata (XMP).")).toBeVisible();
   await expect(page.getByText(/The file claims PDF\/A, so the new metadata is described/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Download tagged PDF" })).toBeVisible();
