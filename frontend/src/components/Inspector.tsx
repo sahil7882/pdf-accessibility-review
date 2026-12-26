@@ -15,7 +15,7 @@ import {
   itemLevel,
   isDecorative,
   listBefore,
-  missingAlt, notesFor, pagesText, summary, tableJoin, tableOfCaption, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
+  missingAlt, nameOf, notesFor, pagesText, summary, tableJoin, tableOfCaption, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText, pageRuns, textIn } from "../pageText";
 import { gridOf, type Axis, type TextFor } from "../tableGrid";
@@ -490,7 +490,7 @@ function ListItems({ index }: { index: number }) {
                     mergeListItems(index, i);
                     toast(`Items ${i + 1} and ${i + 2} joined`);
                   }}
-                  aria-label={`Join item ${i + 1} with item ${i + 2}`}
+                  aria-label={`Join with next: item ${i + 1} with item ${i + 2}`}
                   title="Join with the next item (one item split in two)"
                 >
                   <Merge aria-hidden="true" /> Join with next
@@ -757,11 +757,36 @@ const BOX_TAGS: { tag: Exclude<BoxTag, "H">; label: string; about: string }[] = 
   { tag: "Figure", label: "Figure", about: "described by alt text" },
 ];
 
+/** Whether a list is a table of contents. */
+function ContentsChoice({ index }: { index: number }) {
+  const contents = useReview((s) => s.reviewed!.elements[index].role === "TOC");
+  const setContents = useReview((s) => s.setContents);
+  return (
+    <div className="stack-sm">
+      <p className="hint small">
+        {contents
+          ? "Tag: Table of contents. Each item is one entry; an entry indented under another belongs to it."
+          : "Tag: List. If it is not really a list, turn it into paragraphs below."}
+      </p>
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        onClick={() => {
+          setContents(index, !contents);
+          toast(contents ? "Read as a plain list" : "Read as a table of contents");
+        }}
+      >
+        {contents ? "Make it a plain list" : "This is a table of contents"}
+      </button>
+    </div>
+  );
+}
+
 /** What the export does with a caption, note, quote or piece of code. */
 function TagHint({ index }: { index: number }) {
   const elements = useReview((s) => s.reviewed!.elements);
   const { role } = elements[index];
-  if (!role || role === "Formula") return null;
+  if (!role || role === "Formula" || role === "TOC") return null;
   const table = tableOfCaption(elements, index);
   const hint = {
     Caption:
@@ -915,7 +940,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                 )}
               </div>
             ) : e.type === "L" ? (
-              <p className="hint small">Tag: List. If it is not really a list, turn it into paragraphs below.</p>
+              <ContentsChoice index={index} />
             ) : (
               <p className="hint small">
                 Tag: {TYPE_NAME[e.type]}. Changing a {TYPE_NAME[e.type].toLowerCase()} into another type is not
@@ -931,7 +956,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
             {e.type === "L" && (
               <div className="context-box">
                 <p className="context-title">
-                  <ListChecks aria-hidden="true" /> List: {e.items?.length ?? 0} items
+                  <ListChecks aria-hidden="true" /> {nameOf(e)}: {e.items?.length ?? 0} {e.role ? "entries" : "items"}
                   {e.continues && " · continues the list before it"}
                 </p>
                 <ListContinue index={index} />

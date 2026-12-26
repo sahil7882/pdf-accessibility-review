@@ -197,6 +197,15 @@ Rules:
   certainty stays a P or Figure, and the export says why. Proposals take the roles from
   Docling's `caption`, `footnote` and `code` blocks (code is flagged `code-guessed`, "confirm");
   existing tags keep theirs.
+- **Tables of contents:** an L with the role `TOC`; its items are the entries, with levels, and it
+  goes on over pages (`continues`) like any list. Detection stores the page's text lines with a
+  `document_index` block (`lines`), read from the PDF's text layer because the model's grid mixes
+  lines up on a full page. `contents.entries` makes entries of them: levels come from the section
+  numbers when most entries have one, else from the indents. A block whose page numbers don't grow
+  is an index and stays a P. Proposals are flagged `contents-guessed` ("confirm"). After nesting,
+  finalize makes `L` a `TOC`, `LI` a `TOCI` and the item's body a `Reference` (with the entry's
+  link); nested contents sit in the `TOCI`. If an entry holds something a TOCI cannot, such as a
+  table, it stays a list and the export says so.
 - **Multi-page tables and lists:** a later part has `continues: true` (joins the nearest
   earlier element of the same type) and a table part may have `repeat_header_rows: n` (its first n
   rows repeat the header: left as pagination Artifact). `propose_continuations` sets these with

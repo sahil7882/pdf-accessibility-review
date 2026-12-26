@@ -28,6 +28,7 @@ work.
   headers (and say what an empty header cell stands for), join small tables that share one header
   row, nest list items in the item before them, keep an item's second paragraph or table inside
   that item, mark images that say nothing as decorative and headers and footers as decoration.
+- Tag a table of contents entry by entry, each at its level, found and split up for you to check.
 - Tag captions, footnotes, quotations, program code and formulas as what they are. A table's caption
   goes inside the table; a figure's stays beside it, where its alt text can't hide it.
 - Read the whole document as text, the way a screen reader reads it, before you export: heading

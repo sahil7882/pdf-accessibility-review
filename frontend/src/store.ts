@@ -12,6 +12,7 @@ import {
   headerFor,
   IN_ITEM_TYPES,
   listBefore,
+  listParts,
   itemLevel,
   MODEL_READ,
   pageRanges,
@@ -109,6 +110,8 @@ export interface ReviewState {
   continueList: (index: number) => void;
   /** Replace a list with one paragraph per item (text that only looked like a list). */
   listToParagraphs: (index: number) => void;
+  /** The list, with all its page parts, is a table of contents; or a plain list again. */
+  setContents: (index: number, on: boolean) => void;
   /** Merge table row/column `k` with the next one (a wrapped cell read as a second line). */
   mergeTableLines: (index: number, axis: Axis, k: number, textFor?: TextFor) => void;
   /** Split table row/column `k` in two at its middle (two lines read as one). */
@@ -673,6 +676,22 @@ export const useReview = create<ReviewState>()((set, get) => {
         const l = d.elements[index];
         l.continues = true;
         if (l.items) fixLevels(l.items, true);
+      });
+    },
+
+    setContents: (index, on) => {
+      const els = get().reviewed?.elements;
+      const e = els?.[index];
+      if (!els || e?.type !== "L" || (e.role === "TOC") === on) return;
+      const parts = listParts(els, index);
+      command(`${describe(els[parts[0]], parts[0])} ${on ? "is a table of contents" : "is a plain list again"}`, (d) => {
+        for (const i of parts) {
+          const part = d.elements[i];
+          if (on) part.role = "TOC";
+          else delete part.role;
+          part.review = part.review?.filter((f) => f.code !== "contents-guessed");
+          if (!part.review?.length) delete part.review;
+        }
       });
     },
 

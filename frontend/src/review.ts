@@ -29,6 +29,7 @@ export const ROLE_NAME: Record<Role, string> = {
   BlockQuote: "Quote",
   Code: "Code block",
   Formula: "Formula",
+  TOC: "Table of contents",
 };
 
 export const TYPE_NAME: Record<Element["type"], string> = {
@@ -186,6 +187,16 @@ const refs = (indexes: number[]) =>
   indexes.length > 4
     ? `${indexes.slice(0, 3).map((i) => `#${i + 1}`).join(", ")} and ${indexes.length - 3} more`
     : indexes.map((i) => `#${i + 1}`).join(", ");
+
+/** Every part of the list that part `index` belongs to, over the pages it continues on. */
+export function listParts(elements: Element[], index: number): number[] {
+  const lists = elements.flatMap((e, i) => (e.type === "L" ? [i] : []));
+  let from = lists.indexOf(index);
+  let to = from + 1;
+  while (from > 0 && elements[lists[from]].continues) from--;
+  while (to < lists.length && elements[lists[to]].continues) to++;
+  return lists.slice(from, to);
+}
 
 /** What can be read inside a list item besides its text. */
 export const IN_ITEM_TYPES = new Set(["P", "Table"]);

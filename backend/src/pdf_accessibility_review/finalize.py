@@ -9,7 +9,7 @@ that Accessure's free tier leaves out.
 - list items the reviewer put at a deeper level move into a list inside the item before them;
   see `lists`
 - paragraphs and figures with a role get its tag: Caption (inside its Table), Note, BlockQuote,
-  Code, Formula; see `semantic_tags`
+  Code, Formula; and lists that are tables of contents become TOC; see `semantic_tags`
 - the cells of complex tables are linked to their header cells (Headers and IDs); see
   `table_headers`
 - /Lang on the catalog

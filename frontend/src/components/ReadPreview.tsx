@@ -16,7 +16,7 @@ const Warn = ({ children }: { children: ReactNode }) => (
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** What is said before a text that is more than a paragraph. */
-const SAID = { Caption: "caption", Note: "note", BlockQuote: "block quote", Code: "code", Formula: "formula" } as const;
+const SAID = { Caption: "caption", Note: "note", BlockQuote: "block quote", Code: "code", Formula: "formula", TOC: "table of contents" } as const;
 
 function Content({ block: b }: { block: ReadBlock }) {
   switch (b.kind) {
@@ -50,7 +50,10 @@ function Content({ block: b }: { block: ReadBlock }) {
             <div key={i} style={{ paddingLeft: `${it.level * 1.4}rem` }}>
               {it.opens !== undefined && (
                 <p>
-                  <Say>list with {count(it.opens, "item")}</Say>
+                  <Say>
+                    {b.role && i === 0 ? SAID[b.role] : "list"} with{" "}
+                    {b.role ? `${it.opens} entr${it.opens === 1 ? "y" : "ies"}` : count(it.opens, "item")}
+                  </Say>
                 </p>
               )}
               <div className="read-item">
@@ -62,7 +65,7 @@ function Content({ block: b }: { block: ReadBlock }) {
             </div>
           ))}
           <p>
-            <Say>out of list</Say>
+            <Say>out of {b.role ? SAID[b.role] : "list"}</Say>
           </p>
         </>
       );

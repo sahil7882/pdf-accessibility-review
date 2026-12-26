@@ -17,6 +17,7 @@ row). The functions below address exactly those.
 
 from __future__ import annotations
 
+from pdf_accessibility_review.contents import continue_levels
 from pdf_accessibility_review.lists import (
     infer_levels,
     ladder_of,
@@ -307,7 +308,10 @@ def propose_continuations(elements: list[dict]) -> None:
     """
     for i in range(1, len(elements)):
         cur, prev = elements[i], elements[i - 1]
-        if cur.get("type") != prev.get("type") or cur["page"] != prev["page"] + 1:
+        if (cur.get("type"), cur.get("role")) != (
+            prev.get("type"),
+            prev.get("role"),
+        ) or cur["page"] != prev["page"] + 1:
             continue
         if cur["type"] == "Table" and cur.get("cols") == prev.get("cols"):
             a, b = _col_bands(prev), _col_bands(cur)
@@ -342,6 +346,16 @@ def propose_continuations(elements: list[dict]) -> None:
                     f"This table may continue {where}, but its columns are laid out differently. "
                     "Join them, or confirm that they are separate tables.",
                 )
+        elif cur.get("role") == "TOC":
+            cur["continues"] = True
+            continue_levels(prev["items"], cur["items"])
+            _flag(
+                cur,
+                "list-continues",
+                "confirm",
+                f"Joined to the table of contents on page {prev['page']}. Undo if this is another "
+                "one.",
+            )
         elif (
             cur["type"] == "L"
             and cur.get("items")
