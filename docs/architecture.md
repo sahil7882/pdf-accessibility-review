@@ -84,6 +84,7 @@ own.
   "elements": [
     {"type": "H", "level": 1, "page": 1, "bbox": [x0, y0, x1, y1], "text": "…"},
     {"type": "P", "page": 1, "bbox": […]},
+    {"type": "P", "role": "Caption", "page": 1, "bbox": […], "text": "Table 1. …"},
     {"type": "L", "page": 1, "bbox": […],
      "items": [{"bbox": […], "text": "• first item"},
                {"bbox": […], "text": "◦ nested item", "level": 1}]},
@@ -181,6 +182,21 @@ Rules:
   at one of the list's indents is joined to the list; both are flagged
   "confirm" (`list-item-block`, `list-continues`). Existing tags that put a P or Table inside a
   list item are read as part of the item's text for now.
+- **Captions, notes, quotes, code and formulas:** a P may carry a `role` (`Caption`, `Note`,
+  `BlockQuote`, `Code`) and a Figure the role `Formula`. The engine has no objects for these, so
+  the writer builds the P or Figure and records it in its map (`role`, `nth` of `of` on its page);
+  finalize (`semantic_tags.py`) finds the element before the page parts are merged and gives it
+  its tag after the other moves. `Note` gets an ID, which PDF/UA-1 requires; `BlockQuote` holds the
+  P, and quoted paragraphs that follow each other share one; `Code` is an inline tag, so it goes
+  inside a P; `Formula` needs `alt`, like a figure. A `Caption` right before or after a table on
+  its page becomes the first or last child of that `Table` (one per table; not when a figure on
+  the other side is nearer, its text starts like a figure's caption, or it stands between two
+  page parts of the table). Any other caption stays beside what it describes: a figure's alt
+  text replaces all that is inside the `Figure`, so a caption in there would not be read. The
+  UI works out the same table (`review.tableOfCaption`). An element that can't be identified with
+  certainty stays a P or Figure, and the export says why. Proposals take the roles from
+  Docling's `caption`, `footnote` and `code` blocks (code is flagged `code-guessed`, "confirm");
+  existing tags keep theirs.
 - **Multi-page tables and lists:** a later part has `continues: true` (joins the nearest
   earlier element of the same type) and a table part may have `repeat_header_rows: n` (its first n
   rows repeat the header: left as pagination Artifact). `propose_continuations` sets these with
@@ -203,7 +219,7 @@ Rules:
   `table-grid-repaired` (confirm), `table-continues` (confirm when joined, decide when only
   suspected), `list-continues` (confirm), `list-item-block` (confirm), `formula-as-text` (confirm: math tagged as a P of
   readable characters) and `formula-unreadable` (decide: more than 10 % of its characters are
-  U+FFFD; make it a Figure with alt text, or remove it), `formula-model-read` (confirm: a bulk
+  U+FFFD; make it a Formula with alt text, or remove it), `formula-model-read` (confirm: a bulk
   model pass wrote this formula's LaTeX and alt text; see below). The writer ignores it; the UI shows it,
   lets the reviewer clear it, and asks before exporting while "decide" items remain.
 - **`latex`** (optional, H/P/Figure; the writer ignores it): the formula in this box as LaTeX,
@@ -217,7 +233,7 @@ Rules:
   above. `model`: the UI sends every box to `POST …/formulas` (`server/formula_reads.py`: one
   background pass per document, sharing the recognizer's lock with single suggestions, results
   saved to `formula_reads.json` as they come) and applies the results as one undoable command,
-  matched by page and box: each becomes a Figure with `latex` and `alt` set to the model's LaTeX,
+  matched by page and box: each becomes a Figure with the role `Formula`, and `latex` and `alt` set to the model's LaTeX,
   `formula-unreadable` replaced by `formula-model-read`. That is the reviewer accepting the model's
   readings without checking each, so it is reported as such: the attestation counts
   `formulas_model_unchecked` (until the reviewer checks the element) and the XMP has

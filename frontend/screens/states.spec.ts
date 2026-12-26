@@ -199,6 +199,14 @@ test("08 review, paragraph selected", async ({ page }) => {
   await shot(page, "08-review-paragraph-selected");
 });
 
+test("51 review, a paragraph tagged as a caption", async ({ page }) => {
+  await mockApi(page);
+  await openReview(page);
+  await box(page, 5).click();
+  await page.getByRole("group", { name: "Tag" }).getByRole("button", { name: /^Caption/ }).click();
+  await shot(page, "51-review-caption");
+});
+
 test("09 review, list selected", async ({ page }) => {
   await mockApi(page);
   await openReview(page);
@@ -525,7 +533,7 @@ test("40 review, formula suggestion next to the page", async ({ page }) => {
   await mockApi(page, {
     edit: (r) => {
       r.elements[2].review = [
-        { code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text. Make it a figure and describe the formula." },
+        { code: "formula-unreadable", level: "decide", message: "Math whose characters don't read as text. Change its tag to Formula and describe it." },
       ];
       return r;
     },

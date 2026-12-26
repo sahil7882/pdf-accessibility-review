@@ -146,7 +146,7 @@ def test_formulas_are_flagged_by_how_their_text_reads():
     assert [(f["code"], f["level"]) for f in broken["review"]] == [
         ("formula-unreadable", "decide")
     ]
-    assert "make it a figure" in broken["review"][0]["message"].lower()
+    assert "change its tag to formula" in broken["review"][0]["message"].lower()
 
 
 def test_a_formula_with_no_text_at_all_is_a_decision():

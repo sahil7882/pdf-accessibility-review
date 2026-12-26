@@ -1,5 +1,5 @@
-import { tagOf, TYPE_NAME } from "./review";
-import type { Element } from "./types";
+import { ROLE_NAME, tagOf, TYPE_NAME } from "./review";
+import type { Element, Role } from "./types";
 
 // Finding elements by their text, the way people type it: case, accents, ligatures ("ﬁ") and the
 // line breaks of the PDF make no difference, and soft hyphens don't count.
@@ -76,7 +76,7 @@ export interface Kind {
   count: number;
 }
 
-export const isKind = (e: Element, kind: string) => !kind || e.type === kind || tagOf(e) === kind;
+export const isKind = (e: Element, kind: string) => !kind || (kind === "H" ? e.type === "H" : tagOf(e) === kind);
 
 /** The types to filter by: those the document has, headings also by level. */
 export function kindsOf(elements: Element[]): Kind[] {
@@ -88,5 +88,7 @@ export function kindsOf(elements: Element[]): Kind[] {
     kinds.unshift({ value: "H", label: "All headings", count: kinds.reduce((n, k) => n + k.count, 0) });
   for (const type of ["P", "L", "Table", "Figure"] as const)
     if (counts.has(type)) kinds.push({ value: type, label: `${TYPE_NAME[type]}s`, count: counts.get(type)! });
+  for (const [role, name] of Object.entries(ROLE_NAME) as [Role, string][])
+    if (counts.has(role)) kinds.push({ value: role, label: `${name}s`, count: counts.get(role)! });
   return kinds;
 }

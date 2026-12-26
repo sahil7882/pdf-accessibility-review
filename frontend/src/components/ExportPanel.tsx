@@ -242,6 +242,10 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
               all of its header cells, so a screen reader can name them.
             </p>
           )}
+          {!!r.semantic_tags?.length && <p className="small">{r.semantic_tags.join("; ")}.</p>}
+          {!!r.semantic_tags_skipped?.length && (
+            <p className="small">Exported as plain paragraphs or figures: {r.semantic_tags_skipped.join("; ")}.</p>
+          )}
           {!!r.links?.length && <p className="small">Links: {r.links.join("; ")}.</p>}
           {!!r.links_skipped?.length && (
             <p className="small">Link descriptions not written: {r.links_skipped.join("; ")}.</p>

@@ -84,6 +84,8 @@ def propose_in_item(elements: list[dict]) -> None:
         if j is None or prev is None or prev["page"] != e["page"]:
             continue
         lst = elements[j]
+        if e.get("role") in ("Caption", "Note"):
+            continue  # of a table, a figure or the page, not of the item
         if e["type"] in IN_ITEM_TYPES and "in_item" not in e and lst.get("items"):
             last = lst["items"][-1]["bbox"]
             x = e["bbox"][0]
@@ -176,6 +178,16 @@ def _top_level(pdf: pikepdf.Pdf) -> list:
     return kids
 
 
+def built_on_pages(pdf: pikepdf.Pdf, tag: str) -> dict[int | None, list]:
+    """The elements the writer built with `tag` ("/P", "/Figure"), in order, by page number."""
+    numbers = {page.obj.objgen: i + 1 for i, page in enumerate(pdf.pages)}
+    out: dict[int | None, list] = {}
+    for e in _top_level(pdf):
+        if _is(e, tag) and "/Pg" in e:
+            out.setdefault(numbers.get(e.Pg.objgen), []).append(e)
+    return out
+
+
 def _item_numbers(parts: list[dict]) -> dict[int, int]:
     """For each L part: the number, in its whole list, of the last item it built."""
     out: dict[int, int] = {}
@@ -203,11 +215,7 @@ def find_targets(pdf: pikepdf.Pdf, parts: list[dict]) -> BlockTargets:
         if any(b["type"] == "Table" for b in blocks)
         else ({}, [])
     )
-    page_numbers = {page.obj.objgen: i + 1 for i, page in enumerate(pdf.pages)}
-    paragraphs: dict[int, list] = {}
-    for e in _top_level(pdf):
-        if _is(e, "/P") and "/Pg" in e:
-            paragraphs.setdefault(page_numbers.get(e.Pg.objgen), []).append(e)
+    paragraphs = built_on_pages(pdf, "/P")
     numbers = _item_numbers(parts)
 
     for b in blocks:

@@ -20,7 +20,7 @@ function loadKatex(): Promise<Katex> {
 
 /** Whether the inspector offers formula help for this element. */
 export function isFormulaCandidate(e: Element): boolean {
-  return Boolean(e.latex) || e.type === "Figure" || Boolean(e.review?.some((f) => FORMULA_FLAGS.has(f.code)));
+  return Boolean(e.latex) || e.role === "Formula" || Boolean(e.review?.some((f) => FORMULA_FLAGS.has(f.code)));
 }
 
 /** Rendered LaTeX. KaTeX writes MathML next to the visual layout, so screen readers here read it too. */
@@ -233,8 +233,8 @@ export function FormulaPanel({ index, docId }: { index: number; docId: string })
       )}
       {e.type !== "Figure" && (e.latex || editing) && (
         <p className="hint small">
-          LaTeX is kept as a record. For a screen reader to read the formula, make this a Figure and write its alt
-          text.
+          LaTeX is kept as a record. For a screen reader to read the formula, change the tag to Formula and
+          write its alt text.
         </p>
       )}
     </div>

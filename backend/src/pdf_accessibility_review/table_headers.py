@@ -163,7 +163,7 @@ def link_headers(pdf: pikepdf.Pdf) -> LinkResult:
     tables = [e for e in elems if e.get("/S") == pikepdf.Name.Table]
     if not tables:
         return result
-    ids = _Ids(pdf, root)
+    ids = Ids(pdf, root)
     for n, table in enumerate(tables, start=1):
         heads, complex_ = headers_of(table)
         if not complex_ or not heads:
@@ -189,11 +189,11 @@ def link_headers(pdf: pikepdf.Pdf) -> LinkResult:
     return result
 
 
-class _Ids:
-    """IDs for header cells, kept in the structure tree's IDTree (made on first use)."""
+class Ids:
+    """IDs for elements, kept in the structure tree's IDTree (made on first use)."""
 
-    def __init__(self, pdf: pikepdf.Pdf, root: pikepdf.Dictionary):
-        self.pdf, self.root = pdf, root
+    def __init__(self, pdf: pikepdf.Pdf, root: pikepdf.Dictionary, prefix: str = "th"):
+        self.pdf, self.root, self.prefix = pdf, root, prefix
         self.tree: pikepdf.NameTree | None = None
         self.taken: set[str] = set()
         self.next = 1
@@ -218,9 +218,9 @@ class _Ids:
                 tree[name] = elem
                 self.taken.add(name)
             return pikepdf.String(bytes(existing))
-        while f"th{self.next}" in self.taken:
+        while f"{self.prefix}{self.next}" in self.taken:
             self.next += 1
-        name = f"th{self.next}"
+        name = f"{self.prefix}{self.next}"
         self.taken.add(name)
         elem.ID = pikepdf.String(name)
         tree[name] = elem

@@ -8,6 +8,8 @@ that Accessure's free tier leaves out.
 - paragraphs and tables the reviewer put in a list item move into that item; see `list_blocks`
 - list items the reviewer put at a deeper level move into a list inside the item before them;
   see `lists`
+- paragraphs and figures with a role get its tag: Caption (inside its Table), Note, BlockQuote,
+  Code, Formula; see `semantic_tags`
 - the cells of complex tables are linked to their header cells (Headers and IDs); see
   `table_headers`
 - /Lang on the catalog
@@ -46,6 +48,7 @@ from pdf_accessibility_review.links import read_links, write_links
 from pdf_accessibility_review.list_blocks import attach_blocks, find_targets
 from pdf_accessibility_review.lists import nest_lists
 from pdf_accessibility_review.outlines import write_outlines
+from pdf_accessibility_review.semantic_tags import apply_roles, find_roles
 from pdf_accessibility_review.table_headers import link_headers
 from pdf_accessibility_review.unicode_map import add_unicode
 from pdf_accessibility_review.wording import count
@@ -163,6 +166,9 @@ class FinalizeResult:
     # Lists given sub-lists (one line each), and lists left flat with the reason.
     lists_nested: list[str] = field(default_factory=list)
     lists_nested_skipped: list[str] = field(default_factory=list)
+    # Captions, notes, quotes, code and formulas given their tag (one line per kind), and those not.
+    semantic_tags: list[str] = field(default_factory=list)
+    semantic_tags_skipped: list[str] = field(default_factory=list)
     # Complex tables whose cells were linked to their header cells (one line each).
     headers_linked: list[str] = field(default_factory=list)
     # Bookmarks (the outline): built from the headings, or the original's kept; report lines.
@@ -206,6 +212,7 @@ def finalize(
         result.header_texts_skipped = headers.skipped
         # Also before the merge: each built list part is still its own L.
         blocks = find_targets(pdf, continuation_map or [])
+        roles = find_roles(pdf, continuation_map or [], elements or [])
         # The Table and L parts (the map also names the paragraphs put in list items).
         parts = [p for p in continuation_map or [] if p["type"] in ("Table", "L")]
         list_parts = [p for p in parts if p["type"] == "L"]
@@ -231,6 +238,12 @@ def finalize(
             nested = nest_lists(pdf, lists_of, list_parts)
             result.lists_nested = nested.nested
             result.lists_nested_skipped = nested.skipped
+        # Last of the moves: until here a caption or quote is found as the /P it was built as.
+        tagged = apply_roles(pdf, roles)
+        result.semantic_tags, result.semantic_tags_skipped = (
+            tagged.lines,
+            tagged.skipped,
+        )
         # After the merge: a table joined across pages is linked as one grid.
         result.headers_linked = link_headers(pdf).linked
 

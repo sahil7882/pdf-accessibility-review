@@ -93,7 +93,7 @@ export function FormulaBulkPanel({ docId }: { docId: string }) {
       value: "manual",
       label: "One by one",
       detail:
-        "Select each formula: make it a figure, ask the model for LaTeX, compare it with the page and write the alt text.",
+        "Select each formula: change its tag to Formula, ask the model for LaTeX, compare it with the page and write the alt text.",
     },
     {
       value: "model",

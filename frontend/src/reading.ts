@@ -4,7 +4,7 @@
 
 import { IN_ITEM_TYPES, itemLevel } from "./review";
 import { gridOf } from "./tableGrid";
-import type { Element, TableCell } from "./types";
+import type { Element, Role, TableCell } from "./types";
 
 export interface ReadCell {
   text: string;
@@ -30,8 +30,8 @@ interface Base {
 export type ReadBlock = Base &
   (
     | { kind: "heading"; text: string; level: number; set: number }
-    | { kind: "text"; text: string }
-    | { kind: "figure"; alt: string }
+    | { kind: "text"; text: string; role?: Role }
+    | { kind: "figure"; alt: string; role?: Role }
     | { kind: "list"; items: ReadItem[] }
     | { kind: "table"; rows: ReadCell[][]; cols: number; headers: boolean }
   );
@@ -125,7 +125,7 @@ export function readingOf(elements: Element[]): ReadBlock[] {
     if (e.type === "H") {
       block = { ...base, kind: "heading", text: clean(e.text), level: written.get(index)!, set: e.level ?? 1 };
     } else if (e.type === "Figure") {
-      block = { ...base, kind: "figure", alt: clean(e.alt) };
+      block = { ...base, kind: "figure", alt: clean(e.alt), role: e.role };
     } else if (e.type === "L") {
       const items = (e.items ?? []).map((it) => ({ text: clean(it.text), level: itemLevel(it), blocks: [] }));
       if (e.continues && list) {
@@ -151,7 +151,7 @@ export function readingOf(elements: Element[]): ReadBlock[] {
         block = made;
       }
     } else {
-      block = { ...base, kind: "text", text: clean(e.text) };
+      block = { ...base, kind: "text", text: clean(e.text), role: e.role };
     }
 
     const last: ReadItem | undefined = list?.items.at(-1);

@@ -15,13 +15,13 @@ import {
   itemLevel,
   isDecorative,
   listBefore,
-  missingAlt, notesFor, pagesText, summary, tableJoin, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
+  missingAlt, notesFor, pagesText, summary, tableJoin, tableOfCaption, tableOverlaps, tagOf, TYPE_NAME, type Note } from "../review";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText, pageRuns, textIn } from "../pageText";
 import { gridOf, type Axis, type TextFor } from "../tableGrid";
 import { BOXED, describe, useReview } from "../store";
 import { useOpen, usePanels } from "../panels";
-import type { BBox, ListItem, TableCell } from "../types";
+import type { BBox, BoxTag, ListItem, TableCell } from "../types";
 import { toast } from "../toasts";
 
 function Notes({ notes }: { notes: Note[] }) {
@@ -747,14 +747,42 @@ function BoxFields({ index, pdf }: { index: number; pdf?: PDFDocumentProxy }) {
   );
 }
 
+const BOX_TAGS: { tag: Exclude<BoxTag, "H">; label: string; about: string }[] = [
+  { tag: "P", label: "P", about: "paragraph" },
+  { tag: "Caption", label: "Caption", about: "of a table or figure" },
+  { tag: "Note", label: "Note", about: "footnote or endnote" },
+  { tag: "BlockQuote", label: "Quote", about: "quoted paragraph (BlockQuote)" },
+  { tag: "Code", label: "Code", about: "program code" },
+  { tag: "Formula", label: "Formula", about: "math described by alt text" },
+  { tag: "Figure", label: "Figure", about: "described by alt text" },
+];
+
+/** What the export does with a caption, note, quote or piece of code. */
+function TagHint({ index }: { index: number }) {
+  const elements = useReview((s) => s.reviewed!.elements);
+  const { role } = elements[index];
+  if (!role || role === "Formula") return null;
+  const table = tableOfCaption(elements, index);
+  const hint = {
+    Caption:
+      table !== null
+        ? `Read as part of table #${table + 1}.`
+        : "Read on its own, where it is in the reading order. For a table, put it right before or after the table.",
+    Note: "A footnote or endnote. It is read where it is in the reading order.",
+    BlockQuote: "Quoted paragraphs that follow each other are exported as one quotation.",
+    Code: "Program code or computer output, not ordinary text.",
+  }[role];
+  return <p className="hint small">{hint}</p>;
+}
+
 export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: string } = {}) {
   const reviewed = useReview((s) => s.reviewed);
   const index = useReview((s) => s.selected);
   const retag = useReview((s) => s.retag);
   // A figure turned into text takes the text its box covers on the page.
-  const retagTo = async (type: "H" | "P" | "Figure", level?: number) => {
+  const retagTo = async (type: BoxTag, level?: number) => {
     if (index === null || !e) return;
-    const text = e.type === "Figure" && type !== "Figure" && pdf ? await boxText(pdf, e.page, e.bbox) : undefined;
+    const text = e.type === "Figure" && type !== "Figure" && type !== "Formula" && pdf ? await boxText(pdf, e.page, e.bbox) : undefined;
     retag(index, type, level, text);
   };
   const setAlt = useReview((s) => s.setAlt);
@@ -851,23 +879,20 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                       H{n}
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    aria-pressed={e.type === "P"}
-                    aria-label="P, paragraph"
-                    onClick={() => void retagTo("P")}
-                  >
-                    P
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={e.type === "Figure"}
-                    aria-label="Figure, described by alt text"
-                    onClick={() => void retagTo("Figure")}
-                  >
-                    Figure
-                  </button>
+                  {BOX_TAGS.map(({ tag, label, about }) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      className={tag === "Code" || tag === "Formula" || tag === "Figure" ? "wide" : "mid"}
+                      aria-pressed={tagOf(e) === tag}
+                      aria-label={`${label}, ${about}`}
+                      onClick={() => void retagTo(tag)}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
+                <TagHint index={index} />
                 {e.type === "H" && reviewed!.elements.filter((x) => x.type === "H").length > 1 && (
                   <button
                     type="button"
@@ -882,10 +907,10 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                     <ListTree aria-hidden="true" /> Change several headings
                   </button>
                 )}
-                {e.type !== "Figure" && (
+                {e.type !== "Figure" && !e.role && (
                   <p className="hint small">
-                    Figure: for math or a picture made of text that does not read well. You then describe it in alt
-                    text.
+                    Formula and Figure: for math, or a picture made of text, that does not read well. You then describe
+                    it in alt text.
                   </p>
                 )}
               </div>
@@ -898,7 +923,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
               </p>
             )}
 
-            {e.type === "P" && !e.in_item && <JoinList index={index} />}
+            {e.type === "P" && !e.role && !e.in_item && <JoinList index={index} />}
             {(e.type === "P" || e.type === "Table") && <InItem index={index} />}
 
             {BOXED.has(e.type) && <BoxFields key={index} index={index} pdf={pdf} />}
@@ -966,8 +991,13 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
 
             {e.text && (
               <div>
-                <p className="field-label">Text on the page</p>
-                <blockquote className="page-text">{e.text}</blockquote>
+                <p className="field-label" id="page-text-label">
+                  Text on the page
+                </p>
+                {/* Focusable: long text scrolls, and the keyboard must reach it. */}
+                <blockquote className="page-text" tabIndex={0} aria-labelledby="page-text-label">
+                  {e.text}
+                </blockquote>
               </div>
             )}
 

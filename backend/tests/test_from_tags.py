@@ -269,6 +269,7 @@ def test_text_tagged_inside_a_figure_becomes_elements_after_it(tmp_path):
         ("Figure", "Students reading"),
         ("P", "The new reading room"),
     ]
+    assert r.elements[-1]["role"] == "Caption"
     assert r.elements[1]["level"] == 1
     assert _codes(r.elements[0]) == ["figure-text-follows"]
     assert r.elements[0]["bbox"] == pytest.approx([50, 300, 550, 750], abs=0.5)
@@ -379,7 +380,7 @@ def test_text_from_inside_a_figure_is_read_in_the_export(tmp_path):
     for tag, text in [
         ("H1", "Campus news"),
         ("P", "The library opens on Sunday."),
-        ("P", "The new reading room"),
+        ("Caption", "The new reading room"),
     ]:
         assert any(ln.split("|")[0].strip() == tag and text in ln for ln in tree), tree
     assert any("Bring your card" in ln for ln in tree)

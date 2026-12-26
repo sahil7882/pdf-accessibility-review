@@ -130,7 +130,7 @@ def _list(lines: list[str], kind: str = "") -> str:
 
 
 def _structure(elements: list[dict]) -> list[str]:
-    kinds = Counter(e.get("type") for e in elements)
+    kinds = Counter(e.get("role") or e.get("type") for e in elements)
     lines = []
     if kinds["H"]:
         levels = Counter(int(e.get("level") or 1) for e in elements if e["type"] == "H")
@@ -138,20 +138,30 @@ def _structure(elements: list[dict]) -> list[str]:
         lines.append(f"{count(kinds['H'], 'heading')} ({each})")
     if kinds["P"]:
         lines.append(count(kinds["P"], "paragraph"))
+    for role, one in (
+        ("BlockQuote", "quoted paragraph"),
+        ("Code", "block of code"),
+        ("Caption", "caption"),
+        ("Note", "note"),
+    ):
+        if kinds[role]:
+            many = "blocks of code" if role == "Code" else None
+            lines.append(count(kinds[role], one, many))
     if kinds["L"]:
         items = sum(len(e.get("items") or []) for e in elements if e["type"] == "L")
         lines.append(f"{count(kinds['L'], 'list')} with {count(items, 'item')}")
     if kinds["Table"]:
         lines.append(count(kinds["Table"], "table"))
-    if kinds["Figure"]:
-        described = sum(
-            bool((e.get("alt") or "").strip())
-            for e in elements
-            if e["type"] == "Figure"
-        )
-        lines.append(
-            f"{count(kinds['Figure'], 'picture')}, {described} with alternative text"
-        )
+    for kind, one in (("Figure", "picture"), ("Formula", "formula")):
+        if kinds[kind]:
+            described = sum(
+                bool((e.get("alt") or "").strip())
+                for e in elements
+                if (e.get("role") or e["type"]) == kind
+            )
+            lines.append(
+                f"{count(kinds[kind], one)}, {described} with alternative text"
+            )
     return lines
 
 

@@ -32,6 +32,7 @@ from pdf_accessibility_review.existing_tags import (
     _text,
 )
 from pdf_accessibility_review.lists import MAX_LEVEL, level_of, normalized
+from pdf_accessibility_review.semantic_tags import TEXT_ROLES
 
 BBox = list[float]
 
@@ -292,7 +293,24 @@ class _Builder:
         else:
             if kind not in _PARAGRAPHS:
                 self.unknown[kind] += 1
-            self._block(n, "P")
+            self._paragraph(n)
+
+    def _paragraph(self, n: Node) -> None:
+        """A paragraph, or the caption, note, quote or code the tag says it is."""
+        role = n.kind if n.kind in TEXT_ROLES else None
+        own = any(page >= 0 for page, _ in n.content)
+        if (
+            role == "BlockQuote" and not own
+        ):  # it only groups the paragraphs of the quote
+            for c in n.children:
+                if c.kind == "P":
+                    self._block(c, "P", role=role)
+                else:
+                    self.walk(c)
+            return
+        if n.kind == "P" and not own and [c.kind for c in n.children] == ["Code"]:
+            role = "Code"
+        self._block(n, "P", role=role)
 
     def _group(self, n: Node) -> None:
         # Content directly in a grouping element (rare) reads as a paragraph before its children.
@@ -356,10 +374,14 @@ class _Builder:
             return
         review = [_labels(text)] if text and alt and not _says(alt, text) else None
         for page in sorted(pages):
-            self._add_figure(page, (h.bbox for h in pages[page]), alt, review)
+            self._add_figure(page, (h.bbox for h in pages[page]), alt, review, n.kind)
 
-    def _add_figure(self, page: int, boxes, alt: str, review: list | None) -> None:
+    def _add_figure(
+        self, page: int, boxes, alt: str, review: list | None, kind: str = "Figure"
+    ) -> None:
         e = {"type": "Figure", "page": page + 1, "bbox": _union(boxes), "alt": alt}
+        if kind == "Formula":
+            e["role"] = kind
         if review:
             e["review"] = review
         self.elements.append(e)
@@ -501,6 +523,19 @@ class _Builder:
 
     def _table(self, n: Node) -> None:
         rows = [r for r in _descendants(n, {"TR"})]
+        if not rows:
+            self._block(n, "P")  # a "table" without rows: keep its text readable
+            return
+        # Its caption comes first or last in the table: an element before or after it.
+        first = next(i for i, c in enumerate(n.children) if c.kind != "Caption")
+        for c in n.children[:first]:
+            self._paragraph(c)
+        self._grid(n, rows)
+        for c in n.children[first:]:
+            if c.kind == "Caption":
+                self._paragraph(c)
+
+    def _grid(self, n: Node, rows: list[Node]) -> None:
         grid: list[
             list[tuple[Node, int, int, int]]
         ] = []  # per row: (cell, col, rowspan, colspan)
@@ -519,9 +554,6 @@ class _Builder:
                 placed.append((cell, col, rs, cs))
                 col += cs
             grid.append(placed)
-        if not grid:
-            self._block(n, "P")  # a "table" without rows: keep its text readable
-            return
         cols = max((c + cs for row in grid for _, c, _, cs in row), default=1)
         # One part per page: the rows that have content there.
         parts: dict[int, list[tuple[int, list[dict]]]] = defaultdict(list)
