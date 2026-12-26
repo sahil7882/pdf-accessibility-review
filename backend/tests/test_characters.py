@@ -254,9 +254,7 @@ def test_finalize_writes_the_characters_and_attests_them(tmp_path):
     assert text_of(dst) == SQUARE + TRIANGLE
     att = read_attestation(dst)
     assert att["CharactersGivenText"] == "2"
-    assert (
-        "2 character(s) with no Unicode meaning were given a text" in att["Statement"]
-    )
+    assert "2 characters with no Unicode meaning were given a text" in att["Statement"]
 
 
 # --- the original's replacement texts --------------------------------------------------------

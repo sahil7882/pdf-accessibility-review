@@ -27,6 +27,7 @@ from pdf_accessibility_review.continuations import (
     _kids,
     pair_parts,
 )
+from pdf_accessibility_review.wording import count, nr
 
 MAX_HEADER_TEXT = 200
 _CELLS = {"/TH", "/TD"}
@@ -112,13 +113,13 @@ def apply_header_texts(
     total = sum(len(t) for t in wanted.values())
     if not parts:
         result.skipped.append(
-            f"{total} header text(s) not written: the writer left no table map"
+            f"{count(total, 'header text')} not written: the writer left no table map"
         )
         return result
     struct_of, problems = pair_parts(pdf, [p for p in parts if p["type"] == "Table"])
     if problems:
         result.skipped.append(
-            f"{total} header text(s) not written: the tables could not be identified "
+            f"{count(total, 'header text')} not written: the tables could not be identified "
             f"({'; '.join(problems)})"
         )
         return result
@@ -126,7 +127,7 @@ def apply_header_texts(
         table = struct_of.get(index)
         if table is None:
             result.skipped.append(
-                f"#{index} Table: not built, so its header texts are not written"
+                f"{nr(index)} Table: not built, so its header texts are not written"
             )
             continue
         element = elements[index]
@@ -135,7 +136,7 @@ def apply_header_texts(
         )
         cells = grid_cells(table)
         for (row, col), text in sorted(texts.items()):
-            where = f"#{index} Table row {row + 1}, column {col + 1}"
+            where = f"{nr(index)} Table row {row + 1}, column {col + 1}"
             cell = cells.get((row - offset, col)) if row >= offset else None
             if cell is None:
                 result.skipped.append(f"{where}: cell not found in the tagged table")

@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pikepdf
 
+from pdf_accessibility_review.wording import nr
+
 ROWS = {"/TR"}
 ROW_GROUPS = {"/THead", "/TBody", "/TFoot"}
 
@@ -103,7 +105,7 @@ def pair_parts(
         for p, e in zip(ps, es, strict=True):
             if _size(e, p["type"]) != p["size"]:
                 problems.append(
-                    f"#{p['index']} {p['type']}: writer built {p['size']} rows/items, "
+                    f"{nr(p['index'])} {p['type']}: writer built {p['size']} rows/items, "
                     f"structure element has {_size(e, p['type'])}"
                 )
             struct_of[p["index"]] = e
@@ -152,8 +154,8 @@ def merge_continuations(pdf: pikepdf.Pdf, parts: list[dict]) -> MergeResult:
             )
             parent_tree_fixes[part.objgen] = target
             result.merged.append(
-                f"#{i} {p['type']} (page {p['page']}): {moved} "
-                f"{'rows' if p['type'] == 'Table' else 'items'} merged into #{first}"
+                f"{nr(i)} {p['type']} (page {p['page']}): {moved} "
+                f"{'rows' if p['type'] == 'Table' else 'items'} merged into {nr(first)}"
             )
         last_of_type[p["type"]] = i
 

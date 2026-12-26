@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pikepdf
 
+from pdf_accessibility_review.wording import count
+
 # What the reviewer chose for an already-tagged original: tag it again from the reviewed
 # elements (proposed by the layout model, "retag", or taken from its own tags, "repair"), or keep
 # its own structure and only finalize ("keep"). None (in the contract) = not decided.
@@ -113,7 +115,7 @@ class ExistingTags:
                 + (
                     "machine checks passed"
                     if not self.ua1_failed
-                    else f"{len(self.ua1_failed)} rule(s) failed"
+                    else f"{count(len(self.ua1_failed), 'rule')} failed"
                 )
             )
         return "\n".join(lines)

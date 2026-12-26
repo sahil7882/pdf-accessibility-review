@@ -25,6 +25,7 @@ from pathlib import Path
 import pikepdf
 
 from pdf_accessibility_review.verapdf import RuleResult, validate
+from pdf_accessibility_review.wording import count
 
 STANDARD_14 = {
     "Times-Roman",
@@ -238,7 +239,7 @@ class FontReport:
             return "Fonts: no problems found (veraPDF PDF/UA-1 font rules)."
         n = len(self.blocking)
         head = (
-            f"Fonts: {n} problem(s) that tagging cannot fix. The exported file will not "
+            f"Fonts: {count(n, 'problem')} that tagging cannot fix. The exported file will not "
             "pass PDF/UA-1 until the source is re-exported."
             if n
             else "Fonts: only problems that the export fixes automatically."
@@ -246,10 +247,10 @@ class FontReport:
         lines = [head]
         for p in self.problems:
             pages = ", ".join(map(str, p.pages)) if p.pages else "unknown"
-            count = (
-                f"{p.glyphs} character(s)"
+            affected = (
+                count(p.glyphs, "character")
                 if p.kind == UNICODE
-                else f"{p.occurrences} use(s)"
+                else count(p.occurrences, "use")
             )
             lines += ["", f"[{p.severity}] {p.title}"]
             faces: dict[str, list[str]] = defaultdict(
@@ -261,7 +262,7 @@ class FontReport:
                 subsets = f" ({len(names)} subsets)" if len(names) > 1 else ""
                 lines.append(f"  - {face}{subsets}: {p.font_info[names[0]]}")
             lines += [
-                f"  Where: pages {pages}, {p.where}; {count}.",
+                f"  Where: pages {pages}, {p.where}; {affected}.",
                 f"  {p.explanation}",
                 f"  What to do: {p.action}",
                 "  Detail: "

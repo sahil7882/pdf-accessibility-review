@@ -107,6 +107,7 @@ from pdf_accessibility_review.server.store import (
 from pdf_accessibility_review.server.worker import Worker
 from pdf_accessibility_review.tools import sha256
 from pdf_accessibility_review.unicode_map import text_problem
+from pdf_accessibility_review.wording import nr
 
 log = logs.get("server")
 
@@ -980,24 +981,26 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
             or code < 0
         ):
             problems.append(
-                f"character #{i} must be an object with a font name and a code (0 or more)"
+                f"character {nr(i)} must be an object with a font name and a code (0 or more)"
             )
             continue
         why = text_problem(c.get("text"))
         if why:
-            problems.append(f"character #{i}: {why}")
+            problems.append(f"character {nr(i)}: {why}")
         if (c["font"], code) in seen:
-            problems.append(f"character #{i}: {c['font']} code {code} is given twice")
+            problems.append(
+                f"character {nr(i)}: {c['font']} code {code} is given twice"
+            )
         seen.add((c["font"], code))
     for i, e in enumerate(body.get("elements") or []):
         if not isinstance(e, dict):
-            problems.append(f"element #{i} is not an object")
+            problems.append(f"element {nr(i)} is not an object")
             continue
         if e.get("type") not in ELEMENT_TYPES:
-            problems.append(f"element #{i}: unknown type {e.get('type')!r}")
+            problems.append(f"element {nr(i)}: unknown type {e.get('type')!r}")
         page = e.get("page")
         if not isinstance(page, int) or not 1 <= page <= pages:
-            problems.append(f"element #{i}: page {page!r} is not in 1..{pages}")
+            problems.append(f"element {nr(i)}: page {page!r} is not in 1..{pages}")
         bbox = e.get("bbox")
         if not (
             isinstance(bbox, list)
@@ -1007,15 +1010,15 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
             and bbox[1] <= bbox[3]
         ):
             problems.append(
-                f"element #{i}: bbox must be [x0, y0, x1, y1] with x0<=x1, y0<=y1"
+                f"element {nr(i)}: bbox must be [x0, y0, x1, y1] with x0<=x1, y0<=y1"
             )
         if "confirmed" in e and not isinstance(e["confirmed"], bool):
-            problems.append(f"element #{i}: confirmed must be true or false")
+            problems.append(f"element {nr(i)}: confirmed must be true or false")
         if "latex" in e and not (
             isinstance(e["latex"], str) and len(e["latex"]) <= MAX_LATEX
         ):
             problems.append(
-                f"element #{i}: latex must be text of at most {MAX_LATEX} characters"
+                f"element {nr(i)}: latex must be text of at most {MAX_LATEX} characters"
             )
         for cell in e.get("cells") or [] if isinstance(e.get("cells"), list) else []:
             text = cell.get("header_text") if isinstance(cell, dict) else None
@@ -1023,7 +1026,7 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
                 isinstance(text, str) and len(text) <= MAX_HEADER_TEXT
             ):
                 problems.append(
-                    f"element #{i}: a cell's header_text must be text of at most "
+                    f"element {nr(i)}: a cell's header_text must be text of at most "
                     f"{MAX_HEADER_TEXT} characters"
                 )
                 break
@@ -1035,9 +1038,9 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
                 else level_problem(items, e.get("continues") is True)
             )
             if why:
-                problems.append(f"element #{i}: list levels: {why}")
+                problems.append(f"element {nr(i)}: list levels: {why}")
         if why := in_item_problem(body["elements"], i):
-            problems.append(f"element #{i}: {why}")
+            problems.append(f"element {nr(i)}: {why}")
     return problems[:50]
 
 

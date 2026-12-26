@@ -202,7 +202,7 @@ def test_finalize_writes_the_attestation_to_xmp(tmp_path):
     assert att["Tool"].startswith("PDF Accessibility Review")
     statement = att["Statement"]
     assert "checked 25 of 27 elements" in statement
-    assert "1 figure(s) had no alt text" in statement
+    assert "1 figure had no alt text" in statement
     assert "not a conformance claim" in statement
     for word in ("compliant", "accessible"):  # automation never claims these
         assert word not in statement.lower()
@@ -426,8 +426,8 @@ def test_export_closes_heading_gaps_and_says_so(tmp_path):
     )
     changed = "set to level 3, written as level 2"
     assert [w.split(" (")[0] for w in result.writer.warnings] == [
-        f"WARNING #1 H: {changed}",
         f"WARNING #2 H: {changed}",
+        f"WARNING #3 H: {changed}",
     ]
 
 
@@ -767,8 +767,8 @@ def test_a_decorative_image_and_the_text_in_it_are_skipped_and_recorded(tmp_path
         ("text", "/P"),
     ]
     assert result.review["figures_decorative"] == 1
-    assert "review: 1 image(s) marked as decorative by the reviewer" in result.summary()
+    assert "review: 1 image marked as decorative by the reviewer" in result.summary()
     record = read_attestation(tmp_path / "out.pdf")
     assert record["FiguresDecorative"] == "1"
-    assert "1 image(s) were marked as decorative by the reviewer" in record["Statement"]
+    assert "1 image was marked as decorative by the reviewer" in record["Statement"]
     assert fidelity(src, tmp_path / "out.pdf").problems == []

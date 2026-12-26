@@ -48,6 +48,7 @@ from pdf_accessibility_review.lists import nest_lists
 from pdf_accessibility_review.outlines import write_outlines
 from pdf_accessibility_review.table_headers import link_headers
 from pdf_accessibility_review.unicode_map import add_unicode
+from pdf_accessibility_review.wording import count
 from pdf_accessibility_review.xmp_extension import PDFUAID, describe, review_schema
 
 PDFUAID_NS = "http://www.aiim.org/pdfua/ns/id/"
@@ -94,29 +95,34 @@ def attestation_statement(review: dict) -> str:
     checked = f"{review['checked']} of {review['elements']} elements"
     parts = [f"Tag structure reviewed in {tool_name()}: the reviewer checked {checked}"]
     if review.get("figures_without_alt"):
-        parts.append(f"{review['figures_without_alt']} figure(s) had no alt text")
+        parts.append(
+            f"{count(review['figures_without_alt'], 'figure')} had no alt text"
+        )
     if review.get("tables_without_headers"):
-        parts.append(f"{review['tables_without_headers']} table(s) had no header cells")
+        parts.append(
+            f"{count(review['tables_without_headers'], 'table')} had no header cells"
+        )
     if review.get("empty_header_cells"):
         parts.append(
-            f"{review['empty_header_cells']} header cell(s) were left empty, with no header text"
+            f"{count(review['empty_header_cells'], 'header cell was', 'header cells were')} left empty, with no header text"
         )
     if review.get("formulas_model_unchecked"):
         parts.append(
-            f"{review['formulas_model_unchecked']} formula(s) had alt text read by a model "
+            f"{count(review['formulas_model_unchecked'], 'formula')} had alt text read by a model "
             "that no person checked"
         )
     if review.get("formulas_left_out"):
         parts.append(
-            f"{review['formulas_left_out']} unreadable formula(s) were left out as decoration"
+            f"{count(review['formulas_left_out'], 'unreadable formula was', 'unreadable formulas were')} left out as decoration"
         )
     if review.get("figures_decorative"):
         parts.append(
-            f"{review['figures_decorative']} image(s) were marked as decorative by the reviewer"
+            f"{count(review['figures_decorative'], 'image was', 'images were')} marked as decorative by the reviewer"
         )
     if review.get("characters_given_text"):
+        n = review["characters_given_text"]
         parts.append(
-            f"{review['characters_given_text']} character(s) with no Unicode meaning were "
+            f"{count(n, 'character')} with no Unicode meaning {'was' if n == 1 else 'were'} "
             "given a text by the reviewer"
         )
     return (

@@ -99,7 +99,7 @@ def test_report_groups_by_kind_and_ignores_other_clauses():
     assert report.expected_rules == {"7.21.3.2-1", "7.21.4.1-1"}
     text = report.to_text()
     assert "RedHatText-Bold (2 subsets)" in text
-    assert "2 problem(s)" in text
+    assert "2 problems" in text
 
 
 def test_auto_fixed_rules_are_not_expected_after_export():

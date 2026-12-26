@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 
 import pikepdf
 
+from pdf_accessibility_review.wording import nr
+
 MAX_LEVEL = (
     7  # eight levels; deeper nesting in a document is almost always a detection error
 )
@@ -259,7 +261,7 @@ def nest_lists(
         if not any(levels):
             continue
         first = chain[0]
-        where = f"#{first['index']} L"
+        where = f"{nr(first['index'])} L"
         lst = struct_of.get(first["index"])
         if lst is None:
             result.skipped.append(

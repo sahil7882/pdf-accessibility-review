@@ -21,6 +21,7 @@ from pathlib import Path
 from pdf_accessibility_review.ai.providers import ProviderError
 from pdf_accessibility_review.formulas import Recognizer, clean, crop
 from pdf_accessibility_review.server.store import Store
+from pdf_accessibility_review.wording import nr
 
 log = logging.getLogger(__name__)
 
@@ -208,12 +209,12 @@ def valid_boxes(body: object, pages: int) -> tuple[list[dict], str | None]:
         page = b.get("page") if isinstance(b, dict) else None
         bbox = b.get("bbox") if isinstance(b, dict) else None
         if not isinstance(page, int) or not 1 <= page <= pages:
-            return [], f"box #{i}: page is not in the document"
+            return [], f"box {nr(i)}: page is not in the document"
         if not (
             isinstance(bbox, list)
             and len(bbox) == 4
             and all(isinstance(v, int | float) for v in bbox)
         ):
-            return [], f"box #{i}: bbox must be [x0, y0, x1, y1]"
+            return [], f"box {nr(i)}: bbox must be [x0, y0, x1, y1]"
         out.append({"page": page, "bbox": bbox})
     return out, None

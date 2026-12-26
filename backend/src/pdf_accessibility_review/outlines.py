@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 
 import pikepdf
 
+from pdf_accessibility_review.wording import count
+
 BOOKMARK_CHOICES = ("keep", "headings")
 SHOW_FROM_PAGES = 21  # Acrobat's accessibility check wants bookmarks from 21 pages
 MAX_TITLE = (
@@ -84,7 +86,7 @@ def write_outlines(
     existing = count_outline(pdf)
     if existing and choice != "headings":
         result.kept = existing
-        result.lines.append(f"kept the original's {existing} bookmark(s)")
+        result.lines.append(f"kept the original's {count(existing, 'bookmark')}")
         return result
     headings = [e for e in elements if e.get("type") == "H"]
     usable = [e for e in headings if " ".join((e.get("text") or "").split())]
@@ -92,7 +94,7 @@ def write_outlines(
     usable = [e for e in usable if 1 <= int(e.get("page", 0)) <= pages]
     if len(usable) < len(headings):
         result.lines.append(
-            f"{len(headings) - len(usable)} heading(s) without text left out of the bookmarks"
+            f"{count(len(headings) - len(usable), 'heading')} without text left out of the bookmarks"
         )
     tagged = _tagged_headings(pdf)
     # Link a bookmark to its heading only when the tree and the review agree one to one.
@@ -128,7 +130,8 @@ def write_outlines(
         depth = len({max(1, min(6, int(e.get("level") or 1))) for e in usable})
         replaced = f", replacing the original's {existing}" if existing else ""
         result.lines.append(
-            f"{len(usable)} bookmark(s) built from the headings ({depth} level(s)){replaced}"
+            f"{count(len(usable), 'bookmark')} built from the headings "
+            f"({count(depth, 'level')}){replaced}"
         )
         if pages >= SHOW_FROM_PAGES and pdf.Root.get("/PageMode") in (
             None,

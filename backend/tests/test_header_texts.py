@@ -154,7 +154,7 @@ def test_finalize_attests_empty_header_cells(tmp_path):
 
     att = read_attestation(dst)
     assert att["EmptyHeaderCells"] == "2"
-    assert "2 header cell(s) were left empty" in att["Statement"]
+    assert "2 header cells were left empty" in att["Statement"]
 
 
 def _writer_available() -> bool:

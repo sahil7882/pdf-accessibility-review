@@ -320,7 +320,7 @@ Errors answer with a status code and `{"detail": "..."}`:
 | `409` | Not possible in this state: the document isn't `ready` yet, an export is running, nothing exported yet, or deleting while busy |
 | `412` | The review was saved by someone else since the version in `If-Match`: get it again before saving |
 | `413` / `415` | The upload is larger than 200 MB, or not a PDF |
-| `422` | The input is wrong. A refused save answers `{"detail": {"problems": ["element #3: page 9 is not in 1..2", ...]}}` |
+| `422` | The input is wrong. A refused save answers `{"detail": {"problems": ["element #3: page 9 is not in 1..2", ...]}}`. Numbers in messages count from 1, as on the review screen |
 | `503` | Formula recognition could not run (for example, the model download failed), or there is no keychain to keep an AI key in |
 
 ## Example: a full round trip in Python

@@ -27,6 +27,7 @@ import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_raw
 
 from pdf_accessibility_review.from_tags import _display_transform
+from pdf_accessibility_review.wording import count, nr
 
 MAX_LINK_TEXT = 500
 
@@ -396,16 +397,16 @@ def write_links(
             f'page {page}: no link for the description "{text}"; it was not written'
         )
     for key, line in (
-        ("reviewer", "{} link(s) described by the reviewer"),
-        ("words", "{} link(s) described by their own words on the page"),
-        ("own", "{} link(s) kept the original's description"),
+        ("reviewer", "{} described by the reviewer"),
+        ("words", "{} described by their own words on the page"),
+        ("own", "{} kept the original's description"),
         (
             "none",
-            "{} link(s) without readable words, described only by where they lead",
+            "{} without readable words, described only by where they lead",
         ),
     ):
         if counts[key]:
-            result.lines.append(line.format(counts[key]))
+            result.lines.append(line.format(count(counts[key], "link")))
     return result
 
 
@@ -420,15 +421,15 @@ def links_problem(links: object, pages: int) -> str | None:
     seen = set()
     for i, c in enumerate(links):
         if not isinstance(c, dict):
-            return f"link #{i} is not an object"
+            return f"link {nr(i)} is not an object"
         page, index, text = c.get("page"), c.get("index"), c.get("text")
         if type(page) is not int or not 1 <= page <= pages:
-            return f"link #{i}: page {page!r} is not in 1..{pages}"
+            return f"link {nr(i)}: page {page!r} is not in 1..{pages}"
         if type(index) is not int or index < 0:
-            return f"link #{i}: index must be 0 or more"
+            return f"link {nr(i)}: index must be 0 or more"
         if not isinstance(text, str) or not text.strip() or len(text) > MAX_LINK_TEXT:
-            return f"link #{i}: text must be 1 to {MAX_LINK_TEXT} characters"
+            return f"link {nr(i)}: text must be 1 to {MAX_LINK_TEXT} characters"
         if (page, index) in seen:
-            return f"link #{i}: page {page}, index {index} is given twice"
+            return f"link {nr(i)}: page {page}, index {index} is given twice"
         seen.add((page, index))
     return None

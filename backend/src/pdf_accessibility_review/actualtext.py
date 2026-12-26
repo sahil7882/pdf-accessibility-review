@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pikepdf
 
+from pdf_accessibility_review.wording import count
+
 _SHOW = {"Tj", "TJ", "'", '"'}
 _OPEN = {"BDC", "BMC"}
 
@@ -122,7 +124,7 @@ def restore_actual_text(original: Path, pdf: pikepdf.Pdf) -> ActualTextResult:
                 for i, j in zip(pos_a, pos_b)
             ):
                 result.skipped.append(
-                    f"page {n}: {len(spans)} replacement text(s) not put back: the tagged "
+                    f"page {n}: {count(len(spans), 'replacement text')} not put back: the tagged "
                     "page draws its text differently"
                 )
                 continue
@@ -149,7 +151,7 @@ def restore_actual_text(original: Path, pdf: pikepdf.Pdf) -> ActualTextResult:
                 result.restored += put
             if put < len(spans):
                 result.skipped.append(
-                    f"page {n}: {len(spans) - put} replacement text(s) not put back: they "
+                    f"page {n}: {count(len(spans) - put, 'replacement text')} not put back: they "
                     "would cross the new tags"
                 )
     return result

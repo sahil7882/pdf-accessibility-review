@@ -178,7 +178,7 @@ def test_deeper_items_move_into_a_list_in_the_item_before_them():
     part = {"index": 0, "type": "L", "page": 1, "size": 4, "continues": False,
             "levels": [0, 1, 1, 0], "labels": ["1.", "a.", "b.", "2."]}  # fmt: skip
     result = nest_lists(pdf, {0: lst}, [part])
-    assert result.nested == ["#0 L: 2 of 4 items in a nested list"]
+    assert result.nested == ["#1 L: 2 of 4 items in a nested list"]
     li = lambda i: ("LI", [("Lbl", [2 * i]), ("LBody", [2 * i + 1])])
     assert _shape(lst) == ("L", "Decimal", [
         ("LI", [("Lbl", [0]), ("LBody", [1, ("L", "LowerAlpha", [li(1), li(2)])])]),
@@ -271,7 +271,7 @@ def test_a_nested_list_across_two_pages_through_the_writer(tmp_path):
     result = export(reviewed, tmp_path / "out.pdf")
 
     assert result.finalize.lists_nested == [
-        "#0 L: 3 of 5 items in nested lists, 3 levels deep"
+        "#1 L: 3 of 5 items in nested lists, 3 levels deep"
     ]
     assert result.finalize.lists_nested_skipped == []
     tree = [line.strip() for line in structure_tree(tmp_path / "out.pdf")]
