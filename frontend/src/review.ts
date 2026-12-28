@@ -3,7 +3,7 @@
 // edit state, so they update as the reviewer works. None of them is a PDF/UA verdict: they
 // point at what a person should look at.
 
-import type { Artifact, BBox, Element, ListItem, ReviewFlag, Role, TableCell, TagsChoice } from "./types";
+import type { Artifact, BBox, Element, ListItem, RecognisedLine, ReviewFlag, Role, TableCell, TagsChoice } from "./types";
 
 export type NoteLevel = ReviewFlag["level"];
 
@@ -390,6 +390,7 @@ export interface OpenDecisions {
   first: number | null; // first element (reading order) with a decision, to jump to
   lines: string[]; // "2 figures without alt text", in a stable order
   language: boolean; // the document language is a default or a guess nobody has confirmed
+  scans: number | null; // the first page with recognised text nobody compared
   tags: boolean; // the original is tagged and nobody has said what to do with its tags
 }
 
@@ -397,6 +398,8 @@ export interface DecisionContext {
   langGuessed?: boolean;
   /** `Reviewed.tags_choice`: undefined for an untagged original, null while undecided. */
   tagsChoice?: TagsChoice | null;
+  /** Text a model read on scanned pages. */
+  recognised?: RecognisedLine[];
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -408,11 +411,18 @@ export function openDecisions(elements: Element[], artifacts: Artifact[], contex
     tagsOpen && "what to do with the existing tags",
     langGuessed && "the document language: a guess to confirm",
   ].filter((l): l is string => Boolean(l));
+  const keep = context.tagsChoice === "keep";
+  const unread = keep ? [] : (context.recognised ?? []).filter((l) => !l.left_out && !l.checked);
+  const scans = unread.length ? Math.min(...unread.map((l) => l.page)) : null;
+  if (scans !== null) {
+    const n = new Set(unread.map((l) => l.page)).size;
+    documentLines.push(`the text of ${plural(n, "scanned page", "scanned pages")}: read by a model, compare it with the page`);
+  }
   const documentTotal = documentLines.length;
   // Keeping the original's tags: the elements are not written, so only document-level
   // decisions (language) still count.
-  if (context.tagsChoice === "keep")
-    return { total: documentTotal, first: null, lines: documentLines, language: langGuessed, tags: false };
+  if (keep)
+    return { total: documentTotal, first: null, lines: documentLines, language: langGuessed, scans, tags: false };
   const notes = notesFor(elements);
   let figures = 0;
   let tables = 0;
@@ -446,7 +456,7 @@ export function openDecisions(elements: Element[], artifacts: Artifact[], contex
       plural(furniture, "header or footer that may be real content", "headers or footers that may be real content"),
   ].filter((l): l is string => Boolean(l));
   const total = figures + tables + emptyHeaders + overlapping + flagged + furniture + documentTotal;
-  return { total, first, lines, language: langGuessed, tags: tagsOpen };
+  return { total, first, lines, language: langGuessed, scans, tags: tagsOpen };
 }
 
 /** Text elements that can sit between two parts of one table: they become full-width rows. */

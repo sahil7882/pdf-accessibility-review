@@ -21,6 +21,7 @@ STATEMENT = (
 
 STAGES = {
     "queued": "Waiting to be processed",
+    "recognising": "Being processed",
     "detecting": "Being processed",
     "proposing": "Being processed",
     "fonts": "Being processed",
@@ -74,6 +75,11 @@ def _open(row: Row) -> list[str]:
             (counts["tables_without_headers"], "table without header cells", "tables without header cells"),
             (counts["empty_header_cells"], "empty header cell", "empty header cells"),
             (flagged, "other decision", "other decisions"),
+            (
+                counts["recognised_unchecked"],
+                "line of recognised text nobody checked",
+                "lines of recognised text nobody checked",
+            ),
         ):  # fmt: skip
             if n:
                 lines.append(count(n, one, many))

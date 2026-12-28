@@ -13,6 +13,7 @@ import { TopNav } from "./Shell";
 
 const STAGE: Record<string, string> = {
   queued: "Waiting",
+  recognising: "Reading scanned pages",
   detecting: "Detecting layout",
   proposing: "Proposing structure",
   fonts: "Checking fonts",

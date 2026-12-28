@@ -79,7 +79,7 @@ def refresh(store: Store, doc_id: str, default_lang: str | None = None) -> dict:
     if blocks is None:
         raise FileNotFoundError("no stored layout result")
     old = store.read_json(doc_id, "reviewed.json") or {}
-    filled = fill_missing_text(store.original(doc_id), blocks["blocks"])
+    filled = fill_missing_text(store.pages(doc_id), blocks["blocks"])
     store.write_json(doc_id, "blocks.json", blocks)
     reviewed, _ = make_proposals(store, doc_id, blocks, default_lang, keep=old)
     log.info(

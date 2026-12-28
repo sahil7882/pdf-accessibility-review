@@ -106,10 +106,11 @@ class DetectionResult:
 
 
 @functools.lru_cache(maxsize=4)
-def _converter(ocr: bool, heading_levels: bool) -> DocumentConverter:
+def _converter(heading_levels: bool) -> DocumentConverter:
     """Cached: a long-lived process (the server's model worker) loads the models once."""
     opts = PdfPipelineOptions()
-    opts.do_ocr = ocr  # born-digital: never replace the real text layer with OCR text
+    # Never replace real text. Scanned pages get theirs before detection (`recognise`).
+    opts.do_ocr = False
     opts.do_table_structure = True
     # Docling would pick a graphics chip when there is one, and on a Mac that can propose a
     # different, wrong structure. Every computer must get what the quality gate checked.
@@ -309,12 +310,10 @@ def _texts_under(pdf: Path, boxes: list[tuple[int, list[float]]]) -> list[str]:
         doc.close()
 
 
-def detect(
-    pdf: str | Path, *, ocr: bool = False, heading_levels: bool = True
-) -> DetectionResult:
+def detect(pdf: str | Path, *, heading_levels: bool = True) -> DetectionResult:
     pdf = Path(pdf)
     t0 = time.perf_counter()
-    doc = _converter(ocr, heading_levels).convert(pdf).document
+    doc = _converter(heading_levels).convert(pdf).document
     seconds = time.perf_counter() - t0
 
     pages = [

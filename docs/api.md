@@ -54,7 +54,7 @@ DNS rebinding. Keep the token private while the server runs, because it grants f
 ## The workflow
 
 ```text
-upload ──► queued ─► detecting ─► proposing ─► fonts ─► ready ──► (review) ──► export
+upload ──► queued ─►(recognising ─►) detecting ─► proposing ─► fonts ─► ready ──► (review) ──► export
                                                     └─► failed      PUT reviewed   export_status:
                                                                                    exporting ─► exported
                                                                                             └─► export_failed
@@ -90,6 +90,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `GET /api/documents/{id}` | One document's status | the document |
 | `GET /api/documents/{id}/events` | Status changes as server-sent events; ends when processing and export are finished | `text/event-stream` |
 | `GET /api/documents/{id}/original.pdf` | The uploaded PDF, untouched | PDF |
+| `GET /api/documents/{id}/pages.pdf` | The same, or for scanned pages a copy with the recognised text on them, invisible | PDF |
 | `GET /api/documents/{id}/reviewed` | The reviewed document | reviewed JSON; its `ETag` header names this version |
 | `PUT /api/documents/{id}/reviewed` | Save a reviewed document (the whole thing). Send the version you changed as `If-Match` (its `ETag`) so that a review saved by someone else in between is not overwritten; without the header the save replaces what is there | `{"saved": true}` and the new `ETag`; `412` when the review was changed since |
 | `GET /api/documents/{id}/fonts` | Font problems in the original that tagging can't fix | font report |
@@ -138,7 +139,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 
 | Field | Values |
 |---|---|
-| `status` | `queued`, `detecting`, `proposing`, `fonts`, `ready`, `failed` |
+| `status` | `queued`, `recognising` (only when pages have no text), `detecting`, `proposing`, `fonts`, `ready`, `failed` |
 | `error` | Why processing failed (`status: failed`), else `null` |
 | `export_status` | `none`, `exporting`, `exported`, `export_failed` |
 | `review` | How many elements the review has and how many the reviewer checked; `null` until `ready` |

@@ -61,7 +61,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
     const method = route.request().method();
     if (path === "documents") return route.fulfill({ json: [info()] });
     if (path === `documents/${ID}`) return route.fulfill({ json: info() });
-    if (path === `documents/${ID}/original.pdf`)
+    if (path === `documents/${ID}/original.pdf` || path === `documents/${ID}/pages.pdf`)
       return route.fulfill({ body: PDF, contentType: "application/pdf" });
     if (path === `documents/${ID}/reviewed` && method === "GET")
       return route.fulfill({ json: reviewed, headers: { etag: `"v${version}"` } });

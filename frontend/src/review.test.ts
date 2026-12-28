@@ -149,7 +149,17 @@ describe("openDecisions", () => {
     ]);
   });
   it("is empty when nothing is open", () => {
-    expect(openDecisions([fig("ok")], [])).toEqual({ total: 0, first: null, lines: [], language: false, tags: false });
+    expect(openDecisions([fig("ok")], [])).toEqual({ total: 0, first: null, lines: [], language: false, scans: null, tags: false });
+  });
+
+  it("asks about recognised text nobody compared, once for all scanned pages", () => {
+    const line = (page: number, over = {}) => ({ page, bbox: [0, 0, 9, 9] as [number, number, number, number], text: "x", ...over });
+    const recognised = [line(1, { checked: true }), line(4), line(3), line(2, { left_out: true })];
+    const open = openDecisions([fig("ok")], [], { recognised });
+    expect(open.lines).toEqual(["the text of 2 scanned pages: read by a model, compare it with the page"]);
+    expect(open).toMatchObject({ total: 1, scans: 3 });
+    expect(openDecisions([fig("ok")], [], { recognised, tagsChoice: "keep" }).total).toBe(0);
+    expect(openDecisions([fig("ok")], [], { recognised: [recognised[0], recognised[3]] }).total).toBe(0);
   });
 
   it("counts a default language nobody confirmed as one decision", () => {
@@ -158,6 +168,7 @@ describe("openDecisions", () => {
       first: null,
       lines: ["the document language: a guess to confirm"],
       language: true,
+      scans: null,
       tags: false,
     });
   });
@@ -177,6 +188,7 @@ describe("openDecisions", () => {
       first: null,
       lines: ["the document language: a guess to confirm"],
       language: true,
+      scans: null,
       tags: false,
     });
   });

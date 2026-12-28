@@ -138,6 +138,8 @@ export const api = {
   /** The models the stored key can use: checks the key and address, sends no document. */
   aiModels: (provider: AiProviderId) => call<AiModels>(`settings/ai/${provider}/models`, { method: "POST" }),
   originalUrl: (id: string) => `api/documents/${id}/original.pdf`,
+  /** The original, or for scanned pages the same pages with the recognised text on them. */
+  pagesUrl: (id: string) => `api/documents/${id}/pages.pdf`,
   checks: (id: string) => call<DocumentChecks>(`documents/${id}/checks`),
   recordCheck: (id: string, key: string, result: CheckResult | null, note: string) =>
     call<DocumentChecks>(`documents/${id}/checks/${key}`, {

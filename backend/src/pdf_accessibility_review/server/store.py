@@ -3,7 +3,8 @@
     DATA/
       jobs.sqlite
       documents/<id>/original.pdf     the upload, never modified
-                     blocks.json      Docling proposals (detect)
+                     with-text.pdf    the same pages with recognised text, if any were scanned
+                     blocks.json      Docling proposals (detect), and the recognised lines
                      fonts.json       font report on the original, if veraPDF is available
                      reviewed.json    the contract; the reviewer's edits are saved here
                      export/          writer work files and final.pdf
@@ -30,7 +31,7 @@ from pdf_accessibility_review.overview import Row
 
 MAX_UPLOAD = 200 * 1024 * 1024  # bytes
 
-# Processing: queued -> detecting -> proposing -> fonts -> ready | failed
+# Processing: queued (-> recognising, for scanned pages) -> detecting -> proposing -> fonts -> ready | failed
 PROCESSING_DONE = {"ready", "failed"}
 # Export: none -> exporting -> exported | export_failed
 EXPORT_DONE = {"none", "exported", "export_failed"}
@@ -87,6 +88,12 @@ class Store:
 
     def original(self, doc_id: str) -> Path:
         return self.folder(doc_id) / "original.pdf"
+
+    def pages(self, doc_id: str) -> Path:
+        """The PDF to read the pages' text from: the original, or for scanned pages a copy with
+        the recognised text on them."""
+        with_text = self.folder(doc_id) / "with-text.pdf"
+        return with_text if with_text.exists() else self.original(doc_id)
 
     def create(self, name: str, pdf_bytes: bytes) -> Document:
         doc_id = uuid.uuid4().hex

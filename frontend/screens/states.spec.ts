@@ -74,7 +74,7 @@ async function mockApi(page: Page, mock: Mock = {}) {
     if (mock.getFails && rest === "")
       return route.fulfill({ status: 500, json: { detail: "the document store could not be read" } });
     if (rest === "") return route.fulfill({ json: info(sample) });
-    if (rest === "/original.pdf") return route.fulfill({ body: pdf(sample), contentType: "application/pdf" });
+    if (rest === "/original.pdf" || rest === "/pages.pdf") return route.fulfill({ body: pdf(sample), contentType: "application/pdf" });
     if (rest === "/reviewed" && method === "GET") return route.fulfill({ json: (mock.edit ?? ((r) => r))(reviewed(sample)) });
     if (rest === "/reviewed" && method === "PUT")
       return mock.saveFails

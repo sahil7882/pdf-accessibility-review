@@ -157,8 +157,13 @@ def main():
     args = ap.parse_args()
 
     with open(args.blocks, encoding="utf-8") as f:
-        blocks = json.load(f)["blocks"]
-    reviewed = propose(blocks, str(Path(args.source_pdf).resolve()))
+        found = json.load(f)
+    blocks = found["blocks"]
+    reviewed = propose(
+        blocks,
+        str(Path(args.source_pdf).resolve()),
+        recognised=found.get("recognised"),
+    )
     elements, artifacts = reviewed["elements"], reviewed["artifacts"]
     for b in reviewed["dropped"]:
         print(

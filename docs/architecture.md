@@ -44,6 +44,15 @@ the same characters.
   ]
 }
 ```
+**Scanned pages.** A page without a single character of text is read first (`recognise.py`), so real
+text, and hidden text a scanner program added, is never replaced. The page is drawn at 200 dpi and
+read by RapidOCR with the PP-OCRv6 models in its package, on OpenCV. The lines go into blocks.json
+as `recognised` and onto a copy of the PDF as invisible text (`text_layer.py`: rendering mode 3, an
+embedded font of plain boxes with a Unicode map, the page's own content untouched). Detection works
+on that copy, and so does the review screen. The score of a line does not show whether it is right:
+wrong words come with a high one. Marks with a score under 0.5 are listed as `left_out` and not used.
+Not handled: handwriting, pages lying on their side, formulas, and alphabets the models don't cover.
+
 Docling gives some blocks no text although the page has text under them: formulas (its formula
 model is off) and tables of contents (`document_index`). For text-like blocks with empty text,
 `detect` reads the PDF text layer under the bbox (pdfium, the writer's view of the box) and sets
@@ -78,6 +87,8 @@ own.
   "links": [{"page": 1, "index": 3, "text": "the reviewer's description"}],
   "formulas_choice": "manual | model | leave_out | null",
   "formulas_left_out": 0,
+  "recognised": [{"page": 1, "bbox": [x0, y0, x1, y1], "text": "a line of a scanned page",
+                  "score": 0.98, "checked": true}],
   "characters": [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}],
   "edits": ["human-readable log of reviewer edits (audit trail)"],
   "dropped": [{"type": "…", "page": 1, "text": "…"}],
@@ -133,6 +144,13 @@ Rules:
   `/Lang` of a whole element, from the tag or from its marked content (where Word writes it; there
   only another language counts, not another region); a language on some words inside an element
   can't be kept yet and is reported. One that the text contradicts is flagged `lang-differs`.
+- **Recognised text:** `recognised` holds the lines read from scanned pages. At export they are put on
+  a copy of the original, which the writer then tags; the page picture stays an Artifact. Each
+  Figure on such a page without words in it gets one invisible character, since a tag has to hold
+  something and a part of the page's picture can't be tagged by itself. Pixels are compared with the
+  original, text with the copy. A line counts as compared by a person when it has `checked: true`;
+  the export, the report and the XMP record (`RecognisedLinesUnchecked`) say how many are not. With
+  `tags_choice: "keep"` no text is added, and the export says so.
 - **Already-tagged originals:** `tags_choice` is present only when the original already has a
   structure tree. `null` means nobody has decided (one open decision in the UI); `retag` tags the
   original again from `elements`, replacing its structure tree; `repair` exports the same way, but

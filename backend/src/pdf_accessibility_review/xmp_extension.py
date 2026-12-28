@@ -66,6 +66,14 @@ def review_schema(uri: str, properties: list[str]) -> Schema:
         ),
         "FormulasLeftOut": ("Integer", "Unreadable formulas left out as decoration"),
         "FiguresDecorative": ("Integer", "Images the reviewer marked as decorative"),
+        "RecognisedLines": (
+            "Integer",
+            "Lines of text a model read on scanned pages",
+        ),
+        "RecognisedLinesUnchecked": (
+            "Integer",
+            "Lines read on scanned pages that no person compared with the page",
+        ),
         "CharactersGivenText": (
             "Integer",
             "Characters with no Unicode meaning given a text by the reviewer",

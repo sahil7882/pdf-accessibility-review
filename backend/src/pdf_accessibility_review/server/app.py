@@ -87,6 +87,7 @@ from pdf_accessibility_review.lists import level_problem
 from pdf_accessibility_review.outlines import BOOKMARK_CHOICES, count_outline
 from pdf_accessibility_review.overview import build_overview, progress
 from pdf_accessibility_review.proposals import FORMULA_CHOICES, LANG_SOURCES
+from pdf_accessibility_review.recognise import lines_problem
 from pdf_accessibility_review.report import (
     CHECK_KEYS,
     MAX_REVIEWER,
@@ -409,6 +410,17 @@ def create_app(
         doc = doc_or_404(doc_id)
         return FileResponse(
             store.original(doc_id), media_type="application/pdf", filename=doc.name
+        )
+
+    @app.get(
+        "/api/documents/{doc_id}/pages.pdf", summary="The pages, with recognised text"
+    )
+    def pages_pdf(doc_id: str = DocId) -> FileResponse:
+        """The original, unless pages of it were scanned: then the same pages with the recognised
+        text on them, invisible. The review screen shows this one and reads text from it."""
+        doc = doc_or_404(doc_id)
+        return FileResponse(
+            store.pages(doc_id), media_type="application/pdf", filename=doc.name
         )
 
     def ready(doc_id: str) -> Document:
@@ -988,6 +1000,8 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
         problems.append(
             f"'lang' must be a language tag such as en-US or de-DE, not {body['lang']!r}"
         )
+    if "recognised" in body and (why := lines_problem(body["recognised"], pages)):
+        problems.append(why)
     if body.get("tags_choice") not in (None, *TAGS_CHOICES):
         problems.append(
             f"'tags_choice' must be one of {', '.join(TAGS_CHOICES)}, or null"

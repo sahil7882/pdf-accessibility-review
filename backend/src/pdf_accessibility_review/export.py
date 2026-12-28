@@ -17,7 +17,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pdf_accessibility_review.finalize import FinalizeResult, finalize
+from pdf_accessibility_review.recognise import used
 from pdf_accessibility_review.review import attestation
+from pdf_accessibility_review.text_layer import add_text_layer
 from pdf_accessibility_review.wording import count
 from pdf_accessibility_review.writer import WriterReport, run_writer
 
@@ -59,6 +61,11 @@ class ExportResult:
                 lines.append(
                     f"review: {count(r['formulas_model_unchecked'], 'formula')} with alt text read "
                     "by a model, not checked by a person"
+                )
+            if n := r.get("recognised_lines"):
+                lines.append(
+                    f"review: {count(n, 'line')} of recognised text added to scanned pages, "
+                    f"{r['recognised_unchecked']} not checked by a person"
                 )
             if r.get("formulas_left_out"):
                 lines.append(
@@ -141,6 +148,18 @@ def export(
     with tempfile.TemporaryDirectory(prefix="pdf-review-export-") as tmp:
         work = Path(workdir) if workdir else Path(tmp)
         work.mkdir(parents=True, exist_ok=True)
+        original = Path(doc["source"])
+        lines = used(doc.get("recognised"))
+        if lines and doc.get("tags_choice") != "keep":
+            # From here on the recognised text is the scan's text.
+            source = work / "with-recognised-text.pdf"
+            figures = [
+                (e["page"], e["bbox"])
+                for e in doc.get("elements") or []
+                if e["type"] == "Figure"
+            ]
+            add_text_layer(original, source, lines, figures)
+            doc = {**doc, "source": str(source.resolve())}
         reviewed_path = work / "reviewed.json"
         reviewed_path.write_text(
             json.dumps(doc, indent=1, ensure_ascii=False), encoding="utf-8"
@@ -152,6 +171,11 @@ def export(
             report = WriterReport(
                 lines=["existing tags kept: the original's structure tree is unchanged"]
             )
+            if lines:
+                report.lines.append(
+                    "WARNING scanned pages: their recognised text is not added when the existing "
+                    "tags are kept, so screen readers find no text there"
+                )
             review = {}
         else:
             tagged = work / "tagged.pdf"
@@ -178,7 +202,7 @@ def export(
                 Path(doc["source"]), text_reference, doc["characters"]
             )
         else:
-            text_reference = None
+            text_reference = Path(doc["source"])
         result = ExportResult(
             output=Path(output), writer=report, finalize=fin, review=review
         )
@@ -187,9 +211,7 @@ def export(
             from pdf_accessibility_review.verapdf import failed_rules
 
             result.ua1_failed = failed_rules(result.output)
-            fid = fidelity(
-                Path(doc["source"]), result.output, text_reference=text_reference
-            )
+            fid = fidelity(original, result.output, text_reference=text_reference)
             result.fidelity_problems, result.fidelity_notes = fid.problems, fid.notes
     return result
 

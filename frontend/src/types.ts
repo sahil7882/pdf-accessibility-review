@@ -115,6 +115,8 @@ export interface Reviewed {
   /** The reviewer's descriptions of links, by page and position in the page's annotations. The
    * others are described by their own words at export. */
   links?: LinkText[];
+  /** Lines of text a model read on scanned pages. They go into the export as invisible text. */
+  recognised?: RecognisedLine[];
   /** For formulas whose characters don't read as text, decided for all at once. */
   formulas_choice?: FormulasChoice | null;
   /** How many such formulas the reviewer left out as decoration. */
@@ -126,6 +128,17 @@ export interface Reviewed {
   dropped: { type: string; page: number; text: string }[];
   elements: Element[];
   artifacts: Artifact[];
+}
+
+export interface RecognisedLine {
+  page: number;
+  bbox: BBox;
+  text: string;
+  score?: number;
+  /** Marks that are hardly text: not in the export. */
+  left_out?: boolean;
+  /** A person compared it with the page. */
+  checked?: boolean;
 }
 
 export type TagsChoice = "retag" | "repair" | "keep";
@@ -254,7 +267,7 @@ export interface ExistingTags {
   ua1_failed: Record<string, string> | null;
 }
 
-export type Status = "queued" | "detecting" | "proposing" | "fonts" | "ready" | "failed";
+export type Status = "queued" | "recognising" | "detecting" | "proposing" | "fonts" | "ready" | "failed";
 export type ExportStatus = "none" | "exporting" | "exported" | "export_failed";
 
 /** One kind of font problem in the original PDF (backend fonts.py). Tagging cannot fix these. */
@@ -318,6 +331,9 @@ export interface ExportResult {
     /** Images the reviewer marked as decorative. */
     figures_decorative?: number;
     characters_given_text?: number;
+    /** Lines read from scanned pages, and those nobody compared with the page. */
+    recognised_lines?: number;
+    recognised_unchecked?: number;
     empty_header_cells?: number;
   };
   /** Header texts written for empty header cells, and those that could not be. */
