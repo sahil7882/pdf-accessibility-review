@@ -1,12 +1,12 @@
 """Docling blocks -> contract elements: mapping, list grouping, nothing dropped silently."""
 
+from pdf_accessibility_review.languages import valid_lang
 from pdf_accessibility_review.proposals import (
     TYPE_MAP,
     choose_language,
     pdf_language,
     proposals_to_elements,
     propose,
-    valid_lang,
 )
 
 

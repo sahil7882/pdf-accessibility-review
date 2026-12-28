@@ -156,7 +156,7 @@ describe("openDecisions", () => {
     expect(openDecisions([fig("ok")], [], { langGuessed: true })).toEqual({
       total: 1,
       first: null,
-      lines: ["the document language: a default to confirm"],
+      lines: ["the document language: a guess to confirm"],
       language: true,
       tags: false,
     });
@@ -175,7 +175,7 @@ describe("openDecisions", () => {
     expect(openDecisions([fig()], [], { tagsChoice: "keep", langGuessed: true })).toEqual({
       total: 1,
       first: null,
-      lines: ["the document language: a default to confirm"],
+      lines: ["the document language: a guess to confirm"],
       language: true,
       tags: false,
     });

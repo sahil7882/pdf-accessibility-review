@@ -9,11 +9,16 @@ Schema: docs/architecture.md.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from pdf_accessibility_review.contents import entries
 from pdf_accessibility_review.furniture import propose_artifacts
+from pdf_accessibility_review.languages import (
+    main_language,
+    primary,
+    propose_languages,
+    valid_lang,
+)
 from pdf_accessibility_review.list_blocks import propose_in_item
 from pdf_accessibility_review.lists import infer_levels, join_bare_markers
 from pdf_accessibility_review.tables import improve_table, propose_continuations
@@ -212,16 +217,10 @@ def proposals_to_elements(
 
 
 DEFAULT_LANG = "en-US"
-# Where a document's language came from: declared by the PDF, a default nobody checked yet, or
-# set by a person (the reviewer, or `propose --lang`).
-LANG_SOURCES = ("pdf", "default", "set")
-# A BCP 47 language tag in its common shape: language, then optional script, region or variant
-# subtags ("en", "en-US", "zh-Hant-TW", "sr-Latn"). Enough to refuse junk, not a full parser.
-_LANG_TAG = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
-
-
-def valid_lang(tag: object) -> bool:
-    return isinstance(tag, str) and _LANG_TAG.fullmatch(tag) is not None
+# Where a document's language came from: declared by the PDF, a default nobody checked yet, read
+# from its text (nobody checked that either), or set by a person (the reviewer, or
+# `propose --lang`).
+LANG_SOURCES = ("pdf", "default", "text", "set")
 
 
 def pdf_language(pdf: Path) -> str | None:
@@ -257,9 +256,16 @@ def propose(
     lang: str = DEFAULT_LANG,
     lang_from: str = "default",
 ) -> dict:
-    """The full reviewed document for unreviewed proposals (no edits yet)."""
+    """The full reviewed document for unreviewed proposals (no edits yet).
+
+    Unless a person set the language, one that most of the text is clearly not in gives way to the
+    text's own: programs often write the language they were installed in."""
     dropped: list[dict] = []
     elements = proposals_to_elements(blocks, dropped)
+    main = main_language(elements)
+    if lang_from != "set" and main is not None and main != primary(lang):
+        lang, lang_from = main, "text"
+    propose_languages(elements, lang)
     return {
         "source": source,
         "title": next((e["text"] for e in elements if e["type"] == "H"), "Untitled"),

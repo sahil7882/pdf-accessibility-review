@@ -157,6 +157,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `characters_mapped`, `characters_skipped` | Characters given the reviewer's text in their font's Unicode map, and one line for each that could not be |
 | `header_texts_written`, `header_texts_skipped` | Empty header cells given the reviewer's header text (as alt text on the header cell), and one line for each that could not be |
 | `headers_linked` | Complex tables whose cells were linked to all of their header cells (Headers and IDs), one line each |
+| `languages`, `languages_skipped` | Elements marked as in another language than the document (one line per language, with counts), and one line for each that could not be, with the reason |
 | `semantic_tags`, `semantic_tags_skipped` | Captions, notes, quotes, code, formulas and tables of contents given their tag (one line per kind, with counts), and one line for each that stayed a plain paragraph, figure or list, with the reason |
 | `blocks_in_items`, `blocks_in_items_skipped` | Paragraphs and tables put into the list item before them (one line each), and those left after the list with the reason |
 | `lists_nested`, `lists_nested_skipped` | Lists given nested lists from their items' levels (one line each), and lists left flat with the reason |

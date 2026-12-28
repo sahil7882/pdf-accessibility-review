@@ -183,6 +183,33 @@ describe("commands", () => {
     expect(state().reviewed!.edits).toEqual(["#5 L is a table of contents", "#5 TOC is a plain list again"]);
   });
 
+  it("a passage gets a language, a list or table with all its page parts", () => {
+    const d = doc();
+    const flag = { code: "lang-guessed", level: "confirm" as const, message: "?" };
+    const table = (page: number, over = {}) => ({ type: "Table" as const, page, bbox: [72, 100, 500, 200] as [number, number, number, number], cells: [], ...over });
+    d.elements[1] = { ...d.elements[1], lang: "it", review: [flag] };
+    d.elements.push(table(2), table(3, { continues: true }));
+    state().load(d);
+    const langs = () => state().reviewed!.elements.map((e) => e.lang);
+    expect(state().setLanguage([5], "fr")).toBe("2 elements (#5–6) marked as French");
+    expect(langs()).toEqual([undefined, "it", undefined, undefined, "fr", "fr"]);
+    expect(state().setLanguage([1], "la")).toBe("#2 P marked as Latin");
+    expect(state().reviewed!.elements[1].review).toBeUndefined();
+    expect(state().setLanguage([1], "not a tag")).toBeNull();
+    expect(state().setLanguage([0], "en-US")).toBeNull(); // the document is in en
+    expect(state().setLanguage([1], "en")).toBe("#2 P in the document's language again");
+    state().undo();
+    expect(langs()[1]).toBe("la");
+    state().setLang("fr-FR"); // now the table is in the document's language
+    expect(langs()).toEqual([undefined, "la", undefined, undefined, undefined, undefined]);
+  });
+
+  it("a language read from the text is confirmed like a default", () => {
+    state().load({ ...doc(), lang: "de", lang_from: "text" });
+    state().setLang("de");
+    expect(state().reviewed).toMatchObject({ lang_from: "set", edits: ["language de confirmed"] });
+  });
+
   it("choosing a tag answers the question whether text is code", () => {
     const d = doc();
     d.elements[1] = { ...d.elements[1], role: "Code", review: [{ code: "code-guessed", level: "confirm", message: "?" }] };

@@ -41,6 +41,8 @@ export interface Element {
   /** Only on a P (Caption, Note, BlockQuote, Code), a Figure (Formula) or an L (TOC, a table of
    * contents): the tag it gets. */
   role?: Role;
+  /** Its language, only when that is not the document's (a language tag: "fr", "de-DE"). */
+  lang?: string;
   page: number;
   bbox: BBox;
   text?: string;
@@ -99,8 +101,9 @@ export interface Reviewed {
   source: string;
   title: string;
   lang: string;
-  /** Where `lang` came from: the PDF itself, a default nobody has checked yet, or a person. */
-  lang_from?: "pdf" | "default" | "set";
+  /** Where `lang` came from: the PDF itself, a default or the document's own words (nobody has
+   * checked either yet), or a person. */
+  lang_from?: "pdf" | "default" | "text" | "set";
   /** Only for an original that is already tagged: tag it again from the elements, keep its own
    * tags, or null while nobody has decided. Absent for an untagged original. */
   tags_choice?: TagsChoice | null;
@@ -331,6 +334,9 @@ export interface ExportResult {
   /** Captions, notes, quotes, code and formulas given their tag, a line per kind; and those not. */
   semantic_tags?: string[];
   semantic_tags_skipped?: string[];
+  /** Elements marked as in another language than the document, a line per language; and those not. */
+  languages?: string[];
+  languages_skipped?: string[];
   /** What was done with the bookmarks: built from the headings or the original's kept. */
   bookmarks?: string[];
   /** How the links are described, and descriptions that could not be written. */

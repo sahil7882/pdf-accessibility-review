@@ -283,22 +283,19 @@ public final class ReviewedTagWriter {
      * ({@code item_of}); a P also its place among the paragraphs built on its page ({@code nth}, of
      * {@code of}), since the structure tree has no other way to tell which /P it became.
      * A P or Figure with a {@code role} (Caption, Note, Formula ...) is recorded the same way: the engine
-     * has no such objects, so its element gets that tag afterwards.
+     * has no such objects, so its element gets that tag afterwards. So is a P, H or Figure with a language
+     * of its own ({@code lang}), which is written afterwards too.
      */
     private void writeContinuationMap(JsonNode elements, IObject[] built, String path) throws java.io.IOException {
         ObjectMapper mapper = new ObjectMapper();
         com.fasterxml.jackson.databind.node.ArrayNode out = mapper.createArrayNode();
         Map<String, Integer> lastCols = new HashMap<>();
-        Map<Integer, Integer> paragraphsOn = new HashMap<>();  // page -> P built so far
-        Map<Integer, Integer> paragraphsTotal = new HashMap<>();
-        Map<Integer, Integer> figuresOn = new HashMap<>();
-        Map<Integer, Integer> figuresTotal = new HashMap<>();
+        Map<String, Integer> builtOn = new HashMap<>();  // "P 3": paragraphs built so far on page 3
+        Map<String, Integer> total = new HashMap<>();
         for (int i = 0; i < built.length; i++) {
-            int page = elements.get(i).get("page").asInt();
-            if (isParagraph(elements.get(i), built[i])) {
-                paragraphsTotal.merge(page, 1, Integer::sum);
-            } else if (built[i] instanceof ImageChunk) {
-                figuresTotal.merge(page, 1, Integer::sum);
+            String kind = kindOf(elements.get(i), built[i]);
+            if (kind != null) {
+                total.merge(kind + " " + elements.get(i).get("page").asInt(), 1, Integer::sum);
             }
         }
         int listBefore = -1;  // the L the next in-item block belongs to, while only such blocks follow it
@@ -325,17 +322,17 @@ public final class ReviewedTagWriter {
             } else if (!inItem) {
                 listBefore = -1;
             }
-            boolean paragraph = isParagraph(e, o);
-            if (paragraph || o instanceof ImageChunk) {
+            String kind = kindOf(e, o);
+            if (kind != null) {
                 int page = e.get("page").asInt();
-                int nth = (paragraph ? paragraphsOn : figuresOn).merge(page, 1, Integer::sum) - 1;
-                if (itemOf != null || e.hasNonNull("role")) {
+                int nth = builtOn.merge(kind + " " + page, 1, Integer::sum) - 1;
+                if (itemOf != null || e.hasNonNull("role") || e.hasNonNull("lang")) {
                     com.fasterxml.jackson.databind.node.ObjectNode n = out.addObject();
                     n.put("index", i);
                     n.put("type", elementType);
                     n.put("page", page);
                     n.put("nth", nth);
-                    n.put("of", (paragraph ? paragraphsTotal : figuresTotal).get(page));
+                    n.put("of", total.get(kind + " " + page));
                     if (itemOf != null) {
                         n.put("item_of", itemOf);
                     }
@@ -423,8 +420,15 @@ public final class ReviewedTagWriter {
     }
 
     /** A built paragraph (tagged /P), not a heading. */
-    private static boolean isParagraph(JsonNode e, IObject o) {
-        return o instanceof SemanticParagraph && !(o instanceof SemanticHeading) && e.path("type").asText().equals("P");
+    /** What the engine makes of a single element that is not a table or list: H, P or Figure; else null. */
+    private static String kindOf(JsonNode e, IObject o) {
+        if (o instanceof SemanticHeading) {
+            return "H";
+        }
+        if (o instanceof SemanticParagraph && e.path("type").asText().equals("P")) {
+            return "P";
+        }
+        return o instanceof ImageChunk ? "Figure" : null;
     }
 
     /** Collects the text chunks reachable from a built element, the way the engine walks it. */

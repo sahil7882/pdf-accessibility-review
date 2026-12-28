@@ -530,7 +530,7 @@ test("a default language asks to be confirmed, and the confirmation is saved", a
   await openReview(page);
   const field = page.getByRole("combobox", { name: "Language" });
   await expect(field).toHaveAccessibleDescription("Default: the PDF doesn’t state its language.");
-  const line = page.getByRole("listitem").filter({ hasText: "the document language: a default to confirm" });
+  const line = page.getByRole("listitem").filter({ hasText: "the document language: a guess to confirm" });
   await expect(line).toBeVisible(); // export asks about it like any other open decision
   await expectNoAxeViolations(page);
   await page.getByRole("button", { name: "Confirm language en-US" }).click();
@@ -1572,6 +1572,53 @@ test("a list is made a table of contents, and is read as one", async ({ page }) 
   await page.keyboard.press("Control+s");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   expect(saved.at(-1)!.elements[1]).toMatchObject({ type: "L", role: "TOC" });
+});
+
+test("a passage in another language is found, corrected and read with its voice", async ({ page }) => {
+  const flag = { code: "lang-guessed", level: "confirm" as const, message: "Reads as French. A screen reader is told to pronounce it that way, not in the document's language. Check that it is right." };
+  const elements = REVIEWED.elements.map((e, i) => (i === 1 ? { ...e, text: "Le comité s'est réuni mardi.", lang: "fr", review: [flag] } : e));
+  const saved = await mockApi(page, { ...REVIEWED, elements });
+  await openReview(page);
+  await page.getByRole("combobox", { name: /type/i }).first().selectOption({ label: "In French (1)" });
+  await page.getByRole("button", { name: /^#2 P, reading order 2/ }).click();
+  const inspector = page.getByRole("region", { name: "Element inspector" });
+  await expect(inspector.getByText("Reads as French")).toBeVisible();
+  const language = inspector.getByRole("combobox", { name: "Language" });
+  await expect(language).toHaveValue("fr");
+  await expectNoAxeViolations(page);
+  await language.selectOption({ label: "Another, by its tag…" });
+  const tag = inspector.getByRole("textbox", { name: "Language tag" });
+  await expect(tag).toBeFocused();
+  await tag.fill("fr CA");
+  await expect(inspector.getByRole("button", { name: "Set", exact: true })).toBeDisabled();
+  await tag.fill("fr-CA");
+  await expectNoAxeViolations(page);
+  await tag.press("Enter");
+  await expect(language).toHaveValue("fr-CA");
+  await expect(inspector.getByText("Reads as French")).toHaveCount(0);
+  await page.getByRole("button", { name: "Read as text" }).click();
+  const text = page.getByRole("list", { name: "What a screen reader says" });
+  await expect(text.locator('[lang="fr-CA"]')).toContainText("Le comité s'est réuni mardi.");
+  await expectNoAxeViolations(page);
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements[1]).toMatchObject({ lang: "fr-CA" });
+  expect(saved.at(-1)!.edits).toEqual(["#2 P marked as French (Canada)"]);
+});
+
+test("several elements get a language at once", async ({ page }) => {
+  const saved = await mockApi(page);
+  await openReview(page);
+  await page.getByRole("button", { name: "Select several" }).click();
+  await page.getByRole("button", { name: /^Select all/ }).click();
+  const bar = page.getByRole("group", { name: "Selected elements" });
+  await bar.getByRole("combobox", { name: "New language" }).selectOption("de");
+  await expectNoAxeViolations(page);
+  await bar.getByRole("button", { name: "Set language" }).click();
+  await expect(page.getByText(/marked as German\. Undo takes it back/)).toBeVisible();
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.elements.every((e) => e.lang === "de")).toBe(true);
 });
 
 test("a formula suggestion is checked against the page, corrected, accepted and used as alt text", async ({ page }) => {

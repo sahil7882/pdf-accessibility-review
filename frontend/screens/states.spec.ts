@@ -743,3 +743,36 @@ test("50 review, a nested list", async ({ page }) => {
   await page.getByRole("list", { name: "List items" }).scrollIntoViewIfNeeded();
   await shot(page, "50-review-nested-list");
 });
+
+test("53 a passage in another language, in the inspector and read as text", async ({ page }) => {
+  await mockApi(page, {
+    edit: (r) => ({
+      ...r,
+      elements: r.elements.map((e, i) =>
+        i === 1
+          ? {
+              ...e,
+              lang: "fr",
+              text: "Le comité s'est réuni mardi pour discuter du nouveau plan.",
+              review: [
+                {
+                  code: "lang-guessed",
+                  level: "confirm" as const,
+                  message:
+                    "Reads as French. A screen reader is told to pronounce it that way, not in the document's language. Check that it is right.",
+                },
+              ],
+            }
+          : e,
+      ),
+    }),
+  });
+  await page.goto(`/#/doc/${"b".repeat(32)}`);
+  await page.getByRole("heading", { name: /Page 1 of/ }).waitFor();
+  await page.getByRole("button", { name: /^#2 /  }).first().click();
+  await shot(page, "53-review-language");
+  await page.getByRole("button", { name: "Select several" }).click();
+  await shot(page, "53b-review-language-several");
+  await page.getByRole("button", { name: "Read as text" }).click();
+  await shot(page, "53c-review-language-read");
+});

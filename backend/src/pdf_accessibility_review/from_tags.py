@@ -31,6 +31,7 @@ from pdf_accessibility_review.existing_tags import (
     _standard,
     _text,
 )
+from pdf_accessibility_review.languages import primary, same_language, valid_lang
 from pdf_accessibility_review.lists import MAX_LEVEL, level_of, normalized
 from pdf_accessibility_review.semantic_tags import TEXT_ROLES
 
@@ -59,6 +60,7 @@ RULES = 2
 class Node:
     kind: str  # standard type (RoleMap resolved)
     obj: pikepdf.Dictionary
+    lang: str | None = None  # its own /Lang
     children: list[Node] = field(default_factory=list)
     content: list[tuple[int, int]] = field(
         default_factory=list
@@ -73,6 +75,9 @@ class Located:
     text: str
     art: BBox | None = None  # its images and drawings only
     words: BBox | None = None  # its text only
+    lang: str | None = (
+        None  # the language its marked content states (Word writes it there)
+    )
 
 
 @dataclass
@@ -92,15 +97,19 @@ def elements_from_tags(pdf_path: Path) -> TagsProposal:
             return TagsProposal([], {}, ["The PDF has no structure tree."])
         pages = {p.obj.objgen: i for i, p in enumerate(pdf.pages)}
         roots = _build(tree, pages)
+        doc_lang = _lang(pdf.Root.get("/Lang"))
     # The tree's own references, not the ParentTree (often missing or wrong in such files).
     referenced: dict[int, set[int]] = defaultdict(set)
     for root in roots:
         for page, mcid in _mcids(root):
             referenced[page].add(mcid)
     located, untagged = _locate(pdf_path, referenced)
-    builder = _Builder(located)
+    builder = _Builder(located, doc_lang)
     for node in roots:
         builder.walk(node)
+    for e in builder.elements:
+        if e["lang"] is None:
+            del e["lang"]
     notes = builder.notes()
     if not builder.elements:
         notes.insert(0, "None of the tags point at content on the pages.")
@@ -139,7 +148,7 @@ def _build(tree: pikepdf.Dictionary, pages: dict) -> list[Node]:
         count += 1
         if count > MAX_ELEMENTS:
             return None
-        n = Node(_standard(str(d.S)[1:], roles), d)
+        n = Node(_standard(str(d.S)[1:], roles), d, _lang(d.get("/Lang")))
         page = page_of(d, page)
         kids = d.get("/K")
         for k in list(kids) if isinstance(kids, pikepdf.Array) else [kids]:
@@ -220,8 +229,13 @@ def _descendants(n: Node, kinds: set[str]) -> list[Node]:
 
 
 class _Builder:
-    def __init__(self, located: dict[tuple[int, int], Located]):
+    def __init__(
+        self, located: dict[tuple[int, int], Located], doc_lang: str | None = None
+    ):
         self.located = located
+        self.doc_lang = doc_lang
+        self.lang: str | None = None  # stated by the tags around the current one
+        self.phrases = 0  # passages in another language than the rest of their element
         self.elements: list[dict] = []
         self.empty = 0  # tags with no content found on the pages
         self.blank = 0  # paragraph or heading tags whose content has no text
@@ -270,6 +284,14 @@ class _Builder:
                 f"{self.figures_with_text} figure{'s' if many else ''} had text inside, which "
                 "became elements of its own: check them."
             )
+        if self.phrases:
+            many = self.phrases != 1
+            out.append(
+                f"{self.phrases} passage{'s' if many else ''} inside a paragraph, list or table "
+                f"{'are' if many else 'is'} marked as another language than the rest of it. A "
+                "language can only be kept for a whole element, so "
+                f"{'these marks are' if many else 'this mark is'} left out."
+            )
         if self.unknown:
             names = ", ".join(sorted(self.unknown))
             out.append(f"Tags of other types became paragraphs: {names}.")
@@ -285,6 +307,59 @@ class _Builder:
         return pages
 
     def walk(self, n: Node) -> None:
+        """Add what `n` holds, in the language it is marked with."""
+        outer, start = self.lang, len(self.elements)
+        self.lang = self._other(n.lang) if n.lang else outer
+        self._add(n)
+        # A figure's language is that of its alternative text, which only its tag can state.
+        if n.kind in FIGURES or (
+            n.kind in GROUPING and not (n.kind == "TOC" and _is_contents(n))
+        ):
+            lang = self.lang
+        else:
+            lang = self._language(n)
+        for e in self.elements[start:]:  # what is inside may have had its own already
+            e.setdefault("lang", lang)
+        self.lang = outer
+
+    def _other(self, lang: str) -> str | None:
+        """`lang`, or None when it is the document's."""
+        return None if self.doc_lang and same_language(lang, self.doc_lang) else lang
+
+    def _language(self, n: Node) -> str | None:
+        """The language of everything in `n`, or where that differs, the one stated for `n`."""
+        runs: list[
+            str | None
+        ] = []  # of the text in it, in order; equal neighbours once
+        # Text that is not part of this element.
+        apart = {"Caption", "Artifact"}
+        if n.kind not in {"Table", *LISTS}:
+            apart |= OWN_ELEMENTS
+
+        def visit(node: Node, stated: str | None) -> None:
+            for page, ref in node.content:
+                if page < 0:
+                    child = node.children[ref]
+                    if child.kind not in apart:
+                        visit(child, self._other(child.lang) if child.lang else stated)
+                    continue
+                hit = self.located.get((page, ref))
+                if hit is None or not any(c.isalpha() for c in hit.text):
+                    continue
+                lang = stated
+                usual = stated or self.doc_lang
+                if hit.lang and not (usual and primary(hit.lang) == primary(usual)):
+                    lang = hit.lang
+                if not runs or runs[-1] != lang:
+                    runs.append(lang)
+
+        visit(n, self.lang)
+        if len(set(runs)) == 1:
+            return runs[0]
+        self.phrases += sum(1 for lang in runs if lang != self.lang)
+        return self.lang
+
+    def _add(self, n: Node) -> None:
         kind = n.kind
         if kind == "TOC" and _is_contents(n):
             self._list(n)
@@ -544,11 +619,11 @@ class _Builder:
         # Its caption comes first or last in the table: an element before or after it.
         first = next(i for i, c in enumerate(n.children) if c.kind != "Caption")
         for c in n.children[:first]:
-            self._paragraph(c)
+            self.walk(c)
         self._grid(n, rows)
         for c in n.children[first:]:
             if c.kind == "Caption":
-                self._paragraph(c)
+                self.walk(c)
 
     def _grid(self, n: Node, rows: list[Node]) -> None:
         grid: list[
@@ -670,6 +745,11 @@ def _short(text: str) -> str:
     return text if len(text) <= 200 else text[:200].rstrip() + "…"
 
 
+def _lang(value: object) -> str | None:
+    tag = str(value).strip() if isinstance(value, pikepdf.String) else ""
+    return tag if valid_lang(tag) else None
+
+
 def _alt(n: Node) -> str:
     return _text(n.obj.get("/Alt")) or _text(n.obj.get("/ActualText")) or ""
 
@@ -754,10 +834,11 @@ def _locate(
             found: dict[int, list] = defaultdict(list)
             loose: list[BBox] = []
             owners: dict[int, int] = {}  # text object address -> MCID
+            langs: dict[int, str] = {}  # MCID -> the language its marked content states
             for i in range(raw.FPDFPage_CountObjects(page.raw)):
                 _visit(
                     raw.FPDFPage_GetObject(page.raw, i), _IDENTITY, None, textpage,
-                    referenced, found, loose, to_display, raw, owners,
+                    referenced, found, loose, to_display, raw, owners, langs,
                 )  # fmt: skip
             texts = _texts(textpage, owners, raw)
             for mcid, parts in found.items():
@@ -769,6 +850,7 @@ def _locate(
                     text,
                     _union(art) if art else None,
                     _union(words) if words else None,
+                    langs.get(mcid),
                 )
             if loose:
                 untagged[index + 1] = loose
@@ -813,8 +895,9 @@ def _texts(textpage, owners: dict[int, int], raw) -> dict[int, str]:
 
 
 def _visit(
-    obj, ctm, inherited, textpage, referenced, found, loose, to_display, raw, owners
-):
+    obj, ctm, inherited, textpage, referenced, found, loose, to_display, raw, owners,
+    langs,
+):  # fmt: skip
     """`inherited` is the MCID (int), "artifact", "orphan" (marked content no tag uses) or None."""
     own = _mark(obj, raw)
     state = inherited if own is None else own  # MCID 0 is a real MCID
@@ -827,7 +910,7 @@ def _visit(
         for i in range(raw.FPDFFormObj_CountObjects(obj)):
             _visit(
                 raw.FPDFFormObj_GetObject(obj, i), inner, state, textpage, referenced,
-                found, loose, to_display, raw, owners,
+                found, loose, to_display, raw, owners, langs,
             )  # fmt: skip
         return
     if state == "artifact":
@@ -844,6 +927,8 @@ def _visit(
         found[state].append((box, text, is_text))
         if is_text:
             owners[ctypes.cast(obj, ctypes.c_void_p).value or 0] = state
+            if state not in langs and (lang := _mark_lang(obj, raw)):
+                langs[state] = lang
     elif is_text and text.strip():
         loose.append(box)
 
@@ -858,6 +943,27 @@ def _mark(obj, raw):
         if raw.FPDFPageObjMark_GetParamIntValue(mark, b"MCID", ctypes.byref(value)):
             state = value.value  # the innermost MCID wins
     return state
+
+
+_WCHARS = ctypes.POINTER(ctypes.c_ushort)
+
+
+def _mark_lang(obj, raw) -> str | None:
+    """The innermost /Lang in the marked content around an object."""
+    found = None
+    for i in range(raw.FPDFPageObj_CountMarks(obj)):
+        mark = raw.FPDFPageObj_GetMark(obj, i)
+        size = ctypes.c_ulong()
+        text = ctypes.create_string_buffer(128)  # UTF-16
+        if (
+            raw.FPDFPageObjMark_GetParamStringValue(
+                mark, b"Lang", ctypes.cast(text, _WCHARS), 128, ctypes.byref(size)
+            )
+            and size.value <= 128
+        ):
+            tag = text.raw[: size.value].decode("utf-16-le", "ignore").rstrip("\0")
+            found = tag if valid_lang(tag) else found
+    return found
 
 
 def _bounds(obj, ctm, to_display, raw) -> BBox | None:

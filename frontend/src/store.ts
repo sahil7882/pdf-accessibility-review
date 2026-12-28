@@ -12,7 +12,7 @@ import {
   headerFor,
   IN_ITEM_TYPES,
   listBefore,
-  listParts,
+  partsOf,
   itemLevel,
   MODEL_READ,
   pageRanges,
@@ -25,6 +25,7 @@ import {
   unreadableFormulas,
 } from "./review";
 import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, type TextFor } from "./tableGrid";
+import { LANG_FLAGS, languageName, langUnchecked, sameLanguage, validLang } from "./languages";
 import type {
   Artifact,
   BBox,
@@ -112,6 +113,9 @@ export interface ReviewState {
   listToParagraphs: (index: number) => void;
   /** The list, with all its page parts, is a table of contents; or a plain list again. */
   setContents: (index: number, on: boolean) => void;
+  /** Elements in another language than the document (with all their page parts); null: in the
+   * document's. Returns what was done, or null. */
+  setLanguage: (indexes: number[], lang: string | null) => string | null;
   /** Merge table row/column `k` with the next one (a wrapped cell read as a second line). */
   mergeTableLines: (index: number, axis: Axis, k: number, textFor?: TextFor) => void;
   /** Split table row/column `k` in two at its middle (two lines read as one). */
@@ -218,6 +222,16 @@ function applyTag(el: Element, tag: BoxTag, level?: number, text?: string) {
   // Math or text turned into a figure (or back) is the reviewer's answer to the formula note.
   if (el.review && (type === "Figure" || wasFigure)) {
     el.review = el.review.filter((f) => !FORMULA_FLAGS.has(f.code));
+    if (!el.review.length) delete el.review;
+  }
+}
+
+/** Give an element its language, or (undefined) the document's; either answers the question. */
+function speak(el: Element, lang: string | undefined) {
+  if (lang) el.lang = lang;
+  else delete el.lang;
+  if (el.review) {
+    el.review = el.review.filter((f) => !LANG_FLAGS.has(f.code));
     if (!el.review.length) delete el.review;
   }
 }
@@ -683,7 +697,7 @@ export const useReview = create<ReviewState>()((set, get) => {
       const els = get().reviewed?.elements;
       const e = els?.[index];
       if (!els || e?.type !== "L" || (e.role === "TOC") === on) return;
-      const parts = listParts(els, index);
+      const parts = partsOf(els, index);
       command(`${describe(els[parts[0]], parts[0])} ${on ? "is a table of contents" : "is a plain list again"}`, (d) => {
         for (const i of parts) {
           const part = d.elements[i];
@@ -693,6 +707,23 @@ export const useReview = create<ReviewState>()((set, get) => {
           if (!part.review?.length) delete part.review;
         }
       });
+    },
+
+    setLanguage: (indexes, lang) => {
+      const current = get().reviewed;
+      if (!current || (lang !== null && !validLang(lang))) return null;
+      const { elements } = current;
+      const to = lang === null || sameLanguage(lang, current.lang) ? undefined : lang;
+      const change = inOrder(indexes.flatMap((i) => (elements[i] ? partsOf(elements, i) : []))).filter(
+        (i) => elements[i].lang !== to,
+      );
+      if (!change.length) return null;
+      const what = change.length === 1 ? describe(elements[change[0]], change[0]) : several(change);
+      const label = `${what} ${to ? `marked as ${languageName(to)}` : "in the document's language again"}`;
+      command(label, (d) => {
+        for (const i of change) speak(d.elements[i], to);
+      });
+      return label;
     },
 
     listToParagraphs: (index) => {
@@ -705,7 +736,7 @@ export const useReview = create<ReviewState>()((set, get) => {
           d.elements.splice(
             index,
             1,
-            ...items.map((it) => ({ type: "P" as const, page: e.page, bbox: [...it.bbox] as Element["bbox"], text: it.text })),
+            ...items.map((it) => ({ type: "P" as const, page: e.page, bbox: [...it.bbox] as Element["bbox"], text: it.text, ...(e.lang ? { lang: e.lang } : {}) })),
           );
         },
         index,
@@ -777,10 +808,12 @@ export const useReview = create<ReviewState>()((set, get) => {
       if (!current || !lang) return;
       const same = current.lang === lang;
       // Committing the same language again confirms a guessed default; otherwise nothing to do.
-      if (same && current.lang_from !== "default") return;
+      if (same && !langUnchecked(current)) return;
       command(same ? `language ${lang} confirmed` : `language set to ${lang}`, (d) => {
         d.lang = lang;
         d.lang_from = "set";
+        // Parts marked as in this language are now in the document's.
+        for (const e of d.elements) if (e.lang && sameLanguage(e.lang, lang)) speak(e, undefined);
       });
     },
     setTagsChoice: (choice) => {

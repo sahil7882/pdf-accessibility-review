@@ -18,6 +18,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DOCUMENT_LANGS, languageName, langUnchecked } from "../languages";
 import { Switch } from "./Switch";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "../api";
@@ -45,7 +46,6 @@ import { rememberDoc, TopNav } from "./Shell";
 
 const ZOOMS: Zoom[] = ["fit", 0.75, 1, 1.25, 1.5];
 const zoomLabel = (z: Zoom) => (z === "fit" ? "Fit" : `${Math.round(z * 100)}%`);
-const LANGS = ["en", "en-US", "en-GB", "fr-FR", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-BR"];
 type Pane = "order" | "page" | "details";
 
 /** Commits on blur or Enter, so one edit is one undo step rather than one per keystroke. */
@@ -281,8 +281,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
     [notes],
   );
 
-  // A language nobody has checked yet: the PDF didn't declare one, so the server's default was used.
-  const langGuessed = s.reviewed?.lang_from === "default";
+  const langGuessed = langUnchecked(s.reviewed);
   const fontReport = useFontReport(docId);
   const tagsChoice = s.reviewed?.tags_choice;
   const openCount = useMemo(
@@ -390,7 +389,11 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
             />
             {langGuessed && (
               <p className="lang-hint">
-                <span id="doc-lang-hint">Default: the PDF doesn&rsquo;t state its language.</span>
+                <span id="doc-lang-hint">
+                  {s.reviewed.lang_from === "text"
+                    ? `Most of the text reads as ${languageName(s.reviewed.lang)}.`
+                    : "Default: the PDF doesn’t state its language."}
+                </span>
                 <button
                   type="button"
                   className="btn btn-light btn-sm"
@@ -402,7 +405,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
               </p>
             )}
             <datalist id="lang-list">
-              {LANGS.map((l) => (
+              {DOCUMENT_LANGS.map((l) => (
                 <option key={l} value={l} />
               ))}
             </datalist>
