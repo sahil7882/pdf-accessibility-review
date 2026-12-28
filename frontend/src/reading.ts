@@ -26,6 +26,8 @@ interface Base {
   index: number;
   parts: number[];
   page: number;
+  /** Its language, when that is not the document's. */
+  lang?: string;
 }
 export type ReadBlock = Base &
   (
@@ -120,7 +122,7 @@ export function readingOf(elements: Element[]): ReadBlock[] {
   let inItem = false; // nothing but blocks of the item since the list
 
   for (const [index, e] of elements.entries()) {
-    const base: Base = { index, parts: [index], page: e.page };
+    const base: Base = { index, parts: [index], page: e.page, ...(e.lang ? { lang: e.lang } : {}) };
     let block: ReadBlock | null = null;
     if (e.type === "H") {
       block = { ...base, kind: "heading", text: clean(e.text), level: written.get(index)!, set: e.level ?? 1 };

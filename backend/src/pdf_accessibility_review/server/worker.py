@@ -167,6 +167,7 @@ def _propose_from_tags(
         elements_from_tags,
         fill_untagged,
     )
+    from pdf_accessibility_review.languages import propose_languages, settle_declared
 
     try:
         found = elements_from_tags(original)
@@ -176,6 +177,8 @@ def _propose_from_tags(
     elements, added = fill_untagged(
         found.elements, reviewed["elements"], found.untagged
     )
+    settle_declared(elements, reviewed["lang"])
+    propose_languages(elements, reviewed["lang"])
     notes = list(found.notes)
     if added:
         notes.append(

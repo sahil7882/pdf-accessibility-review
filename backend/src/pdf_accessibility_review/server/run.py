@@ -26,7 +26,8 @@ def serve(
     import uvicorn
 
     from pdf_accessibility_review import logs
-    from pdf_accessibility_review.proposals import DEFAULT_LANG, valid_lang
+    from pdf_accessibility_review.languages import valid_lang
+    from pdf_accessibility_review.proposals import DEFAULT_LANG
     from pdf_accessibility_review.server.app import _version, create_app
     from pdf_accessibility_review.server.store import Store
     from pdf_accessibility_review.server.worker import Worker

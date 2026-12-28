@@ -188,9 +188,12 @@ const refs = (indexes: number[]) =>
     ? `${indexes.slice(0, 3).map((i) => `#${i + 1}`).join(", ")} and ${indexes.length - 3} more`
     : indexes.map((i) => `#${i + 1}`).join(", ");
 
-/** Every part of the list that part `index` belongs to, over the pages it continues on. */
-export function listParts(elements: Element[], index: number): number[] {
-  const lists = elements.flatMap((e, i) => (e.type === "L" ? [i] : []));
+/** Every part of the list or table that part `index` belongs to, over the pages it continues on.
+ * Any other element is its only part. */
+export function partsOf(elements: Element[], index: number): number[] {
+  const { type } = elements[index];
+  if (type !== "L" && type !== "Table") return [index];
+  const lists = elements.flatMap((e, i) => (e.type === type ? [i] : []));
   let from = lists.indexOf(index);
   let to = from + 1;
   while (from > 0 && elements[lists[from]].continues) from--;
@@ -386,7 +389,7 @@ export interface OpenDecisions {
   total: number;
   first: number | null; // first element (reading order) with a decision, to jump to
   lines: string[]; // "2 figures without alt text", in a stable order
-  language: boolean; // the document language is a default nobody has confirmed
+  language: boolean; // the document language is a default or a guess nobody has confirmed
   tags: boolean; // the original is tagged and nobody has said what to do with its tags
 }
 
@@ -403,7 +406,7 @@ export function openDecisions(elements: Element[], artifacts: Artifact[], contex
   const tagsOpen = context.tagsChoice === null;
   const documentLines = [
     tagsOpen && "what to do with the existing tags",
-    langGuessed && "the document language: a default to confirm",
+    langGuessed && "the document language: a guess to confirm",
   ].filter((l): l is string => Boolean(l));
   const documentTotal = documentLines.length;
   // Keeping the original's tags: the elements are not written, so only document-level

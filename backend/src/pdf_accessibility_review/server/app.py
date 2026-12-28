@@ -79,11 +79,13 @@ from pdf_accessibility_review.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
 from pdf_accessibility_review.finalize import tool_name
 from pdf_accessibility_review.formulas import Recognizer, TexTeller, crop, suggest
 from pdf_accessibility_review.header_texts import MAX_HEADER_TEXT
+from pdf_accessibility_review.language_tags import lang_problem
+from pdf_accessibility_review.languages import valid_lang
 from pdf_accessibility_review.links import links_problem, read_links
 from pdf_accessibility_review.list_blocks import in_item_problem
 from pdf_accessibility_review.lists import level_problem
 from pdf_accessibility_review.outlines import BOOKMARK_CHOICES, count_outline
-from pdf_accessibility_review.proposals import FORMULA_CHOICES, LANG_SOURCES, valid_lang
+from pdf_accessibility_review.proposals import FORMULA_CHOICES, LANG_SOURCES
 from pdf_accessibility_review.report import (
     CHECK_KEYS,
     MAX_REVIEWER,
@@ -1040,7 +1042,9 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
             )
             if why:
                 problems.append(f"element {nr(i)}: list levels: {why}")
-        if why := in_item_problem(body["elements"], i) or role_problem(e):
+        if why := (
+            in_item_problem(body["elements"], i) or role_problem(e) or lang_problem(e)
+        ):
             problems.append(f"element {nr(i)}: {why}")
     return problems[:50]
 
@@ -1092,6 +1096,8 @@ def run_export(store: Store, doc_id: str) -> None:
                 "headers_linked": result.finalize.headers_linked,
                 "semantic_tags": result.finalize.semantic_tags,
                 "semantic_tags_skipped": result.finalize.semantic_tags_skipped,
+                "languages": result.finalize.languages,
+                "languages_skipped": result.finalize.languages_skipped,
                 "bookmarks": result.finalize.bookmarks,
                 "links": result.finalize.links,
                 "links_skipped": result.finalize.links_skipped,

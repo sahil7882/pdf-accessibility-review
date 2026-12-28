@@ -1,10 +1,12 @@
-import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, IndentDecrease, IndentIncrease, Layers, ListChecks, ListTree, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpFromLine, Check, ChevronDown, Image as ImageIcon, IndentDecrease, IndentIncrease, Languages, Layers, ListChecks, ListTree, Merge, Pilcrow, Table2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Switch } from "./Switch";
 import { calm, EASE, scrollHow } from "../motion";
 import { AltSuggestPanel } from "./AltSuggestPanel";
 import { MarkDecorative } from "./Decorative";
 import { FormulaPanel, isFormulaCandidate } from "./FormulaPanel";
+import { LanguageSelect, OTHER } from "./LanguageSelect";
+import { languageName, validLang } from "../languages";
 import { Pager, pageSlice } from "./Pager";
 import {
   canIndent,
@@ -782,6 +784,69 @@ function ContentsChoice({ index }: { index: number }) {
   );
 }
 
+/** The language of a part that is not in the document's, so that a screen reader pronounces it right. */
+function LanguageChoice({ index }: { index: number }) {
+  const lang = useReview((s) => s.reviewed!.elements[index].lang);
+  const docLang = useReview((s) => s.reviewed!.lang);
+  const setLanguage = useReview((s) => s.setLanguage);
+  const [asking, setAsking] = useState(false);
+  const [draft, setDraft] = useState("");
+  const apply = (to: string | null) => {
+    const done = setLanguage([index], to);
+    if (done) toast(`${done}. Undo takes it back.`);
+    setAsking(false);
+  };
+  const bad = draft.trim() !== "" && !validLang(draft.trim());
+  return (
+    <div className="lang-choice">
+      <label htmlFor="element-lang" className="field-label">
+        <Languages aria-hidden="true" /> Language
+      </label>
+      <LanguageSelect
+        id="element-lang"
+        value={asking ? OTHER : (lang ?? "")}
+        empty={`The document’s (${languageName(docLang)})`}
+        describedBy="element-lang-hint"
+        onChange={(v) => {
+          if (v !== OTHER) return apply(v || null);
+          setDraft(lang ?? "");
+          setAsking(true);
+        }}
+      />
+      {asking && (
+        <form
+          className="lang-other"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            if (draft.trim() && !bad) apply(draft.trim());
+          }}
+        >
+          <input
+            aria-label="Language tag"
+            aria-describedby="lang-tag-hint"
+            aria-invalid={bad}
+            className="input-pill"
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            value={draft}
+            onChange={(ev) => setDraft(ev.target.value)}
+          />
+          <button type="submit" className="btn btn-light btn-sm" disabled={!draft.trim() || bad}>
+            Set
+          </button>
+          <span className="hint small" id="lang-tag-hint">
+            A language tag: cy for Welsh, fr-CA for French in Canada.
+          </span>
+        </form>
+      )}
+      <p className="hint small" id="element-lang-hint">
+        For a quotation or passage in another language. A screen reader then switches to the voice for it.
+      </p>
+    </div>
+  );
+}
+
 /** What the export does with a caption, note, quote or piece of code. */
 function TagHint({ index }: { index: number }) {
   const elements = useReview((s) => s.reviewed!.elements);
@@ -948,6 +1013,8 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
               </p>
             )}
 
+            <LanguageChoice key={`lang-${index}`} index={index} />
+
             {e.type === "P" && !e.role && !e.in_item && <JoinList index={index} />}
             {(e.type === "P" || e.type === "Table") && <InItem index={index} />}
 
@@ -993,6 +1060,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                 </div>
                 <textarea
                   id="alt-text"
+                  lang={e.lang ?? reviewed!.lang}
                   rows={4}
                   value={alt}
                   aria-describedby="alt-hint"
@@ -1020,7 +1088,7 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                   Text on the page
                 </p>
                 {/* Focusable: long text scrolls, and the keyboard must reach it. */}
-                <blockquote className="page-text" tabIndex={0} aria-labelledby="page-text-label">
+                <blockquote className="page-text" lang={e.lang ?? reviewed!.lang} tabIndex={0} aria-labelledby="page-text-label">
                   {e.text}
                 </blockquote>
               </div>

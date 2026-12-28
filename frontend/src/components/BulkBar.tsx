@@ -2,8 +2,10 @@ import { ArrowDown, ArrowUp, Check, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText } from "../pageText";
+import { validLang } from "../languages";
 import { BOXED, useReview } from "../store";
 import type { BoxTag } from "../types";
+import { LanguageSelect, OTHER } from "./LanguageSelect";
 import { toast } from "../toasts";
 
 const TYPES = ["H1", "H2", "H3", "H4", "H5", "H6", "P", "Caption", "Note", "BlockQuote", "Code", "Formula", "Figure"] as const;
@@ -19,8 +21,10 @@ export function BulkBar({ shown, pdf, onDone }: { shown: number[]; pdf?: PDFDocu
   const elements = useReview((s) => s.reviewed!.elements);
   const picked = useReview((s) => s.picked);
   const setPicked = useReview((s) => s.setPicked);
-  const { retagMany, moveMany, removeMany, setChecked } = useReview.getState();
+  const { setLanguage, retagMany, moveMany, removeMany, setChecked } = useReview.getState();
   const [type, setType] = useState("");
+  const [lang, setLang] = useState("");
+  const [tag, setTag] = useState("");
   const [busy, setBusy] = useState(false);
   const [place, setPlace] = useState("");
 
@@ -113,6 +117,35 @@ export function BulkBar({ shown, pdf, onDone }: { shown: number[]; pdf?: PDFDocu
         </select>
         <button type="submit" className="btn btn-light btn-sm" disabled={none || !type || busy}>
           Change type
+        </button>
+      </form>
+      <form
+        className="bulk-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const done = setLanguage(all, lang === "document" ? null : lang === OTHER ? tag.trim() : lang);
+          if (done) say(done);
+          else toast("Nothing to change.", "info");
+        }}
+      >
+        <LanguageSelect label="New language" value={lang} empty="Language…" offerDocument onChange={setLang} />
+        {lang === OTHER && (
+          <input
+            aria-label="Language tag, such as cy or fr-CA"
+            className="input-pill lang-tag"
+            placeholder="fr-CA"
+            autoComplete="off"
+            spellCheck={false}
+            value={tag}
+            onChange={(e) => setTag(e.target.value)}
+          />
+        )}
+        <button
+          type="submit"
+          className="btn btn-light btn-sm"
+          disabled={none || !lang || (lang === OTHER && !validLang(tag.trim()))}
+        >
+          Set language
         </button>
       </form>
       <form

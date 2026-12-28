@@ -44,6 +44,7 @@ import pikepdf
 from pdf_accessibility_review.actualtext import restore_actual_text
 from pdf_accessibility_review.continuations import merge_continuations, pair_parts
 from pdf_accessibility_review.header_texts import apply_header_texts
+from pdf_accessibility_review.language_tags import apply_languages, find_languages
 from pdf_accessibility_review.links import read_links, write_links
 from pdf_accessibility_review.list_blocks import attach_blocks, find_targets
 from pdf_accessibility_review.lists import nest_lists
@@ -173,6 +174,9 @@ class FinalizeResult:
     headers_linked: list[str] = field(default_factory=list)
     # Bookmarks (the outline): built from the headings, or the original's kept; report lines.
     bookmarks: list[str] = field(default_factory=list)
+    # Elements marked as in another language than the document, a line per language; and those not.
+    languages: list[str] = field(default_factory=list)
+    languages_skipped: list[str] = field(default_factory=list)
     # How the links are described (report lines), and descriptions that could not be written.
     links: list[str] = field(default_factory=list)
     links_skipped: list[str] = field(default_factory=list)
@@ -213,6 +217,7 @@ def finalize(
         # Also before the merge: each built list part is still its own L.
         blocks = find_targets(pdf, continuation_map or [])
         roles = find_roles(pdf, continuation_map or [], elements or [])
+        languages = find_languages(pdf, continuation_map or [], elements or [], lang)
         # The Table and L parts (the map also names the paragraphs put in list items).
         parts = [p for p in continuation_map or [] if p["type"] in ("Table", "L")]
         list_parts = [p for p in parts if p["type"] == "L"]
@@ -244,6 +249,10 @@ def finalize(
             tagged.lines,
             tagged.skipped,
         )
+        moved = [block for _, block, _, _ in blocks.moves]
+        moved += [t.elem for t in roles.found if t.table is not None]
+        spoken = apply_languages(languages, moved, lang)
+        result.languages, result.languages_skipped = spoken.lines, spoken.skipped
         # After the merge: a table joined across pages is linked as one grid.
         result.headers_linked = link_headers(pdf).linked
 

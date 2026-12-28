@@ -118,7 +118,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _lang_tag(value: str) -> str:
-    from pdf_accessibility_review.proposals import valid_lang
+    from pdf_accessibility_review.languages import valid_lang
 
     if not valid_lang(value):
         raise argparse.ArgumentTypeError(
@@ -317,7 +317,7 @@ def _inspect(args: argparse.Namespace) -> int:
 
 
 def _serve(args: argparse.Namespace) -> int:
-    from pdf_accessibility_review.proposals import valid_lang
+    from pdf_accessibility_review.languages import valid_lang
     from pdf_accessibility_review.server.run import serve
 
     lang = args.lang or os.environ.get("PDF_REVIEW_LANG")

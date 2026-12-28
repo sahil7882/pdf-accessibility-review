@@ -97,6 +97,8 @@ class ExportResult:
         lines += [f"tables: {x}" for x in fin.headers_linked]
         lines += [f"tags: {x}" for x in fin.semantic_tags]
         lines += [f"tags: {x}" for x in fin.semantic_tags_skipped]
+        lines += [f"languages: {x}" for x in fin.languages]
+        lines += [f"languages: {x}" for x in fin.languages_skipped]
         lines += [f"lists: {x}" for x in fin.lists_nested_skipped]
         lines += [f"bookmarks: {x}" for x in fin.bookmarks]
         lines += [f"links: {x}" for x in fin.links]

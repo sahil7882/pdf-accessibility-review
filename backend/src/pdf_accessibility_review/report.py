@@ -224,6 +224,7 @@ def _done(d: ReportData, keep: bool) -> list[str]:
         )
     if n := r.get("characters_mapped"):
         lines.append(f"{count(n, 'character')} without a readable meaning given one.")
+    lines += [f"Language: {escape(_plural(x))}." for x in r.get("languages") or []]
     lines.append(
         f"Title set to “{escape(d.reviewed.get('title') or '')}”, language to "
         f"{escape(d.reviewed.get('lang') or '')}."
@@ -272,6 +273,8 @@ def _open(d: ReportData, keep: bool) -> list[str]:
             lines.append(f"{count(n, one, many)}.")
     if d.reviewed.get("lang_from") == "default":
         lines.append("The language is a default that nobody confirmed.")
+    if d.reviewed.get("lang_from") == "text":
+        lines.append("The language was read from the text and nobody confirmed it.")
     for warning in (d.result.get("writer_warnings") or [])[:50]:
         lines.append(f"The tag writer reported: {escape(warning)}")
     checks = d.checks["checks"]

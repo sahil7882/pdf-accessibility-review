@@ -572,8 +572,13 @@ def test_validate_reviewed_shape():
     assert validate_reviewed(dict(ok, lang="English"), 1) == [
         "'lang' must be a language tag such as en-US or de-DE, not 'English'"
     ]
+    french = {"type": "P", "page": 1, "bbox": [0, 0, 9, 9], "lang": "fr"}
+    assert validate_reviewed(dict(ok, elements=[french]), 1) == []
+    assert validate_reviewed(dict(ok, elements=[{**french, "lang": "x y"}]), 1) == [
+        "element #1: lang must be a language tag such as fr or de-DE, not 'x y'"
+    ]
     assert validate_reviewed(dict(ok, lang_from="guess"), 1) == [
-        "'lang_from' must be one of pdf, default, set"
+        "'lang_from' must be one of pdf, default, text, set"
     ]
     checked = dict(ok, elements=[dict(ok["elements"][0], confirmed=True)])
     assert validate_reviewed(checked, 1) == []

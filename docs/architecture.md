@@ -71,7 +71,7 @@ own.
   "source": "C:/abs/path/original.pdf",
   "title": "Document title (becomes Info/XMP title, DisplayDocTitle)",
   "lang": "en-US",
-  "lang_from": "pdf | default | set",
+  "lang_from": "pdf | default | text | set",
   "tags_choice": "retag | repair | keep | null (only for an original that is already tagged)",
   "elements_from": "detected | tags",
   "bookmarks": "keep | headings | null",
@@ -84,6 +84,7 @@ own.
   "elements": [
     {"type": "H", "level": 1, "page": 1, "bbox": [x0, y0, x1, y1], "text": "…"},
     {"type": "P", "page": 1, "bbox": […]},
+    {"type": "P", "page": 1, "bbox": […], "text": "Bonjour …", "lang": "fr"},
     {"type": "P", "role": "Caption", "page": 1, "bbox": […], "text": "Table 1. …"},
     {"type": "L", "page": 1, "bbox": […],
      "items": [{"bbox": […], "text": "• first item"},
@@ -115,9 +116,23 @@ Rules:
 - `text` is informational (debugging and diffs); the writer uses bboxes, not text.
 - **Language:** `lang` is a BCP 47 tag; it becomes the catalog's `/Lang`. `lang_from` says where it
   came from: `pdf` (the original declares it; untagged PDFs often still do), `default` (the
-  server's `--lang` / `PDF_REVIEW_LANG`, else `en-US`; nobody has checked it) or `set` (a person chose
-  or confirmed it). The UI counts a `default` as an open decision until the reviewer confirms or
-  changes it. Saving refuses a malformed tag.
+  server's `--lang` / `PDF_REVIEW_LANG`, else `en-US`; nobody has checked it), `text` (most of the
+  document's text is clearly in another language than the one declared or the default, so the
+  proposal takes that one) or `set` (a person chose or confirmed it). The UI counts a `default` or
+  `text` as an open decision until the reviewer confirms or changes it. Saving refuses a malformed tag.
+- **Language of parts:** any element may carry its own `lang` when it is not in the document's
+  language. The writer records such a P, H or Figure in its map (`nth` of `of` on its page);
+  finalize (`language_tags.py`) finds the structure element before the page parts are merged and
+  gives it `/Lang` after all moves. A table or list whose page parts differ gets it on its rows or
+  items; a block put inside an element in another language (a paragraph in a list item, a caption
+  in its table) states the document's. One that can't be identified with certainty gets none, and
+  the export says why. Proposals (`languages.py`) come from the text alone: the share of a
+  language's common small words, or the alphabet. Short texts, names, references and formulas give
+  no answer, by design. Each proposal is flagged `lang-guessed` ("confirm"). Nothing is proposed
+  when a person set a document language that most of the text is not in. Existing tags keep the
+  `/Lang` of a whole element, from the tag or from its marked content (where Word writes it; there
+  only another language counts, not another region); a language on some words inside an element
+  can't be kept yet and is reported. One that the text contradicts is flagged `lang-differs`.
 - **Already-tagged originals:** `tags_choice` is present only when the original already has a
   structure tree. `null` means nobody has decided (one open decision in the UI); `retag` tags the
   original again from `elements`, replacing its structure tree; `repair` exports the same way, but

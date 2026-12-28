@@ -1,5 +1,6 @@
 import { AlertCircle, AlertTriangle, ArrowRight, CheckCircle2, Download, FileOutput, ListChecks, Loader2, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
+import { langUnchecked } from "../languages";
 import { scrollHow } from "../motion";
 import { api } from "../api";
 import { usePanels } from "../panels";
@@ -28,7 +29,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
   const exporting = doc.export_status === "exporting";
   const elements = useReview((s) => s.reviewed?.elements);
   const artifacts = useReview((s) => s.reviewed?.artifacts);
-  const langGuessed = useReview((s) => s.reviewed?.lang_from === "default");
+  const langGuessed = useReview((s) => langUnchecked(s.reviewed));
   const tagsChoice = useReview((s) => s.reviewed?.tags_choice);
   const keep = tagsChoice === "keep";
   const open = useMemo(

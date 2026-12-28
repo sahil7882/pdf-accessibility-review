@@ -1,5 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { languageName } from "../languages";
 import { elementsIn, readingOf, type ReadBlock } from "../reading";
 import { describe, useReview } from "../store";
 import { Pager, pageSlice } from "./Pager";
@@ -7,9 +8,9 @@ import { Pager, pageSlice } from "./Pager";
 const PAGE_SIZE = 60;
 
 /** Words a screen reader adds to the text. */
-const Say = ({ children }: { children: ReactNode }) => <span className="say">{children}</span>;
+const Say = ({ children }: { children: ReactNode }) => <span className="say" lang="en">{children}</span>;
 const Warn = ({ children }: { children: ReactNode }) => (
-  <span className="read-warn">
+  <span className="read-warn" lang="en">
     <AlertTriangle aria-hidden="true" /> {children}
   </span>
 );
@@ -18,7 +19,22 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** What is said before a text that is more than a paragraph. */
 const SAID = { Caption: "caption", Note: "note", BlockQuote: "block quote", Code: "code", Formula: "formula", TOC: "table of contents" } as const;
 
-function Content({ block: b }: { block: ReadBlock }) {
+/** A block in its language, which says how a screen reader pronounces it. */
+function Spoken({ block, docLang, className }: { block: ReadBlock; docLang: string; className?: string }) {
+  return (
+    <div className={className} lang={block.lang ?? docLang}>
+      {block.lang && (
+        <span className="lang-badge" lang="en">
+          <span className="visually-hidden">Read with the voice for </span>
+          {languageName(block.lang)}
+        </span>
+      )}
+      <Content block={block} docLang={docLang} />
+    </div>
+  );
+}
+
+function Content({ block: b, docLang }: { block: ReadBlock; docLang: string }) {
   switch (b.kind) {
     case "heading":
       return (
@@ -59,7 +75,7 @@ function Content({ block: b }: { block: ReadBlock }) {
               <div className="read-item">
                 <p>{it.text || <Warn>empty item</Warn>}</p>
                 {it.blocks.map((inner) => (
-                  <Content key={inner.index} block={inner} />
+                  <Spoken key={inner.index} block={inner} docLang={docLang} />
                 ))}
               </div>
             </div>
@@ -179,9 +195,7 @@ export function ReadPreview({ page, onSelect }: { page: number; onSelect: (index
                   >
                     {b.index + 1}
                   </button>
-                  <div className="read-text">
-                    <Content block={b} />
-                  </div>
+                  <Spoken className="read-text" block={b} docLang={reviewed.lang} />
                 </div>
               </li>
             );

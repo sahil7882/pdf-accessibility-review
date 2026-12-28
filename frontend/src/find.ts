@@ -1,3 +1,4 @@
+import { languageName, partLanguages } from "./languages";
 import { ROLE_NAME, tagOf, TYPE_NAME } from "./review";
 import type { Element, Role } from "./types";
 
@@ -70,13 +71,14 @@ export function snippet(text: string, query: string, length = 110): Snippet | nu
 }
 
 export interface Kind {
-  /** "H" is every heading; "H2" one level. */
+  /** "H" is every heading; "H2" one level; "lang:fr" what is in French. */
   value: string;
   label: string;
   count: number;
 }
 
-export const isKind = (e: Element, kind: string) => !kind || (kind === "H" ? e.type === "H" : tagOf(e) === kind);
+export const isKind = (e: Element, kind: string) =>
+  !kind || (kind === "H" ? e.type === "H" : kind.startsWith("lang:") ? e.lang === kind.slice(5) : tagOf(e) === kind);
 
 /** The types to filter by: those the document has, headings also by level. */
 export function kindsOf(elements: Element[]): Kind[] {
@@ -90,5 +92,7 @@ export function kindsOf(elements: Element[]): Kind[] {
     if (counts.has(type)) kinds.push({ value: type, label: `${TYPE_NAME[type]}s`, count: counts.get(type)! });
   for (const [role, name] of Object.entries(ROLE_NAME) as [Role, string][])
     if (counts.has(role)) kinds.push({ value: role, label: role === "TOC" ? "Tables of contents" : `${name}s`, count: counts.get(role)! });
+  for (const lang of partLanguages(elements))
+    kinds.push({ value: `lang:${lang}`, label: `In ${languageName(lang)}`, count: elements.filter((e) => e.lang === lang).length });
   return kinds;
 }

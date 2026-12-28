@@ -178,12 +178,12 @@ def _top_level(pdf: pikepdf.Pdf) -> list:
     return kids
 
 
-def built_on_pages(pdf: pikepdf.Pdf, tag: str) -> dict[int | None, list]:
-    """The elements the writer built with `tag` ("/P", "/Figure"), in order, by page number."""
+def built_on_pages(pdf: pikepdf.Pdf, *tags: str) -> dict[int | None, list]:
+    """The elements the writer built with one of `tags` ("/P", "/Figure"), in order, by page number."""
     numbers = {page.obj.objgen: i + 1 for i, page in enumerate(pdf.pages)}
     out: dict[int | None, list] = {}
     for e in _top_level(pdf):
-        if _is(e, tag) and "/Pg" in e:
+        if str(e.get("/S")) in tags and "/Pg" in e:
             out.setdefault(numbers.get(e.Pg.objgen), []).append(e)
     return out
 

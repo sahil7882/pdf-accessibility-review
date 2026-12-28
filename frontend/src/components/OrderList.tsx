@@ -21,6 +21,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Switch } from "./Switch";
 import { scrollHow } from "../motion";
+import { languageName } from "../languages";
 import { fold, isKind, kindsOf, matches, snippet, textOf } from "../find";
 import { notesFor, summary, tagOf, type Note } from "../review";
 import { describe, useReview } from "../store";
@@ -111,6 +112,14 @@ const Row = memo(function Row({
         {picked === undefined && <GripVertical className="grip" aria-hidden="true" />}
         <span className="order-num">{index + 1}</span>{" "}
         <span className="tag-badge">{tagOf(e)}</span>{" "}
+        {e.lang && (
+          <>
+            <span className="lang-badge" title={languageName(e.lang)}>
+              <span aria-hidden="true">{e.lang}</span>
+              <span className="visually-hidden">in {languageName(e.lang)}</span>
+            </span>{" "}
+          </>
+        )}
         <span className="order-main">
           {found ? (
             <span className="order-text found">
