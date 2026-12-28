@@ -56,10 +56,21 @@ def _page_count(pdf: Path) -> int:
 def process(
     store: Store, doc_id: str, detect: DetectFn, default_lang: str | None = None
 ) -> None:
-    """Run every stage for one document. Failures are recorded, never raised.
+    """Run every stage for one queued document. Failures are recorded, never raised. A document
+    that was deleted while it waited, or that another process is working on, is left alone.
 
     The document language is the one the PDF declares, else `default_lang`, else en-US.
     """
+    if store.get(doc_id) is None:
+        return
+    with store.processing(doc_id) as ours:
+        if ours and store.claim(doc_id):
+            _process(store, doc_id, detect, default_lang)
+
+
+def _process(
+    store: Store, doc_id: str, detect: DetectFn, default_lang: str | None
+) -> None:
     original = store.original(doc_id)
     stage = "detecting"
     began = t = time.perf_counter()
@@ -221,8 +232,15 @@ def _original_checks(original: Path) -> tuple[dict, dict[str, str] | None]:
 
 
 def interrupted(store: Store) -> list[str]:
-    """Documents a previous run left half-processed: they are queued again."""
-    ids = [d.id for d in store.list() if d.status not in PROCESSING_DONE]
+    """Documents a previous run left half-processed, oldest first: they are queued again. Not one
+    that another process, such as a running `batch`, is working on now."""
+    ids = []
+    for d in reversed(store.list()):
+        if d.status in PROCESSING_DONE:
+            continue
+        with store.processing(d.id) as free:
+            if free:
+                ids.append(d.id)
     for doc_id in ids:
         store.update(doc_id, status="queued")
     return ids

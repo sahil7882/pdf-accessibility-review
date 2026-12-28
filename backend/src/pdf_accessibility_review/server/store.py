@@ -7,6 +7,7 @@
                      fonts.json       font report on the original, if veraPDF is available
                      reviewed.json    the contract; the reviewer's edits are saved here
                      export/          writer work files and final.pdf
+                     processing.lock  held by the process that is processing it
 
 Every process (API threads, the model worker) opens its own connection; SQLite serialises writes.
 """
@@ -17,11 +18,17 @@ import hashlib
 import json
 import shutil
 import sqlite3
+import sys
 import time
 import uuid
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from pdf_accessibility_review.overview import Row
+
+MAX_UPLOAD = 200 * 1024 * 1024  # bytes
 
 # Processing: queued -> detecting -> proposing -> fonts -> ready | failed
 PROCESSING_DONE = {"ready", "failed"}
@@ -120,6 +127,65 @@ class Store:
                 f"UPDATE documents SET {cols} WHERE id = ?", (*fields.values(), doc_id)
             )
 
+    def find_same(self, pdf_bytes: bytes) -> Document | None:
+        """The newest document made from exactly this file, if there is one."""
+        for doc in self.list():
+            path = self.original(doc.id)
+            if (
+                path.exists()
+                and path.stat().st_size == len(pdf_bytes)
+                and path.read_bytes() == pdf_bytes
+            ):
+                return doc
+        return None
+
+    def claim(self, doc_id: str) -> bool:
+        """Take a queued document for processing. False when it is gone or already taken."""
+        with closing(self._connect()) as db, db:
+            changed = db.execute(
+                "UPDATE documents SET status = 'detecting', updated = ? "
+                "WHERE id = ? AND status = 'queued'",
+                (time.time(), doc_id),
+            )
+        return changed.rowcount == 1
+
+    def drop_queued(self, doc_id: str) -> bool:
+        """Delete a document nobody has started to process. False when someone has."""
+        with closing(self._connect()) as db, db:
+            gone = db.execute(
+                "DELETE FROM documents WHERE id = ? AND status = 'queued'", (doc_id,)
+            )
+        if gone.rowcount == 1:
+            shutil.rmtree(self.folder(doc_id), ignore_errors=True)
+        return gone.rowcount == 1
+
+    @contextmanager
+    def processing(self, doc_id: str) -> Iterator[bool]:
+        """Hold the document while it is processed. Yields False when another process holds it.
+        The operating system lets go when the holder ends, however it ends."""
+        with (self.folder(doc_id) / "processing.lock").open("a+b") as f:
+            if not _lock(f):
+                yield False
+                return
+            try:
+                yield True
+            finally:
+                _unlock(f)
+
+    def overview_row(self, doc: Document) -> Row:
+        return Row(
+            name=doc.name,
+            status=doc.status,
+            pages=doc.pages,
+            error=doc.error,
+            export_status=doc.export_status,
+            export_result=doc.export_result or {},
+            changed=doc.updated,
+            reviewed=self.read_json(doc.id, "reviewed.json")
+            if doc.status == "ready"
+            else None,
+        )
+
     def delete(self, doc_id: str) -> None:
         """Remove the document and every file it has (privacy: nothing is left behind)."""
         shutil.rmtree(self.folder(doc_id), ignore_errors=True)
@@ -143,6 +209,35 @@ class Store:
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
         tmp.replace(path)  # readers never see a half-written file
+
+
+if sys.platform == "win32":
+    import msvcrt
+
+    def _lock(f) -> bool:
+        f.seek(0)
+        try:
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+
+    def _unlock(f) -> None:
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _lock(f) -> bool:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        return True
+
+    def _unlock(f) -> None:
+        fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def _row(row: sqlite3.Row) -> Document:

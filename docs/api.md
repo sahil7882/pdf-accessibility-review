@@ -4,8 +4,9 @@ The review UI is a client of a small local HTTP API, and you can use the same AP
 scripts or tools: upload PDFs, read and change the proposed structure, export tagged PDFs and read
 the machine-check results.
 
-If you don't need a server at all (batch jobs, CI), the command line does the same steps:
-`detect`, `propose`, `export --check` (see `python -m pdf_accessibility_review --help`).
+If you don't need a server at all (scripts, CI), the command line does the same steps:
+`detect`, `propose`, `export --check` (see `python -m pdf_accessibility_review --help`). To add a
+whole folder of PDFs to the review app, use `batch`: see [many PDFs at once](configuration.md#many-pdfs-at-once).
 
 - [Start the server for scripting](#start-the-server-for-scripting)
 - [Authentication and the checks every request passes](#authentication-and-the-checks-every-request-passes)
@@ -109,7 +110,8 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `PUT /api/documents/{id}/checks` | Name the reviewer: `{"reviewer": "..."}` | the same |
 | `PUT /api/documents/{id}/checks/{key}` | Record a check: `{"result": "ok", "note": "..."}`; `result` is `ok`, `problem`, `na` (does not apply) or `null` to take it back | the same |
 | `GET /api/documents/{id}/report.html` | The accessibility report of the last export | HTML; `409` before the first export |
-| `DELETE /api/documents/{id}` | Delete the document and every file kept for it | `204` |
+| `GET /api/overview.html` | Where every document stands: status, how much is reviewed, what is open, machine checks | HTML |
+| `DELETE /api/documents/{id}` | Delete the document and every file kept for it; one that is still `queued` leaves the queue | `204`; `409` while it is processed or exported |
 | `GET /api/settings/ai` | AI provider settings: providers, chosen provider and model, on or off, and whether a key is stored (never the key) | settings |
 | `PUT /api/settings/ai` | Change them: `{"enabled", "provider", "providers": {id: {"model", "base_url", "parallel"}}}`, any subset (`parallel`, 1–16, for `openai_compatible` only) | settings; `422` lists what's missing |
 | `PUT /api/settings/ai/{provider}/key` | Store a key in the operating system's keychain: `{"key": "..."}` | settings; `503` without a keychain |
@@ -128,6 +130,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
   "error": null,
   "export_status": "exported",
   "export_result": { "machine_checks_passed": true, "ua1_failed": {}, "...": "see below" },
+  "review": { "elements": 28, "checked": 12 },
   "created": 1766070000.0,
   "updated": 1766070042.5
 }
@@ -138,6 +141,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `status` | `queued`, `detecting`, `proposing`, `fonts`, `ready`, `failed` |
 | `error` | Why processing failed (`status: failed`), else `null` |
 | `export_status` | `none`, `exporting`, `exported`, `export_failed` |
+| `review` | How many elements the review has and how many the reviewer checked; `null` until `ready` |
 | `created`, `updated` | Unix time in seconds |
 
 ### The export result

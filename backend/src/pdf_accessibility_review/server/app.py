@@ -85,6 +85,7 @@ from pdf_accessibility_review.links import links_problem, read_links
 from pdf_accessibility_review.list_blocks import in_item_problem
 from pdf_accessibility_review.lists import level_problem
 from pdf_accessibility_review.outlines import BOOKMARK_CHOICES, count_outline
+from pdf_accessibility_review.overview import build_overview, progress
 from pdf_accessibility_review.proposals import FORMULA_CHOICES, LANG_SOURCES
 from pdf_accessibility_review.report import (
     CHECK_KEYS,
@@ -103,6 +104,7 @@ from pdf_accessibility_review.server.formula_reads import (
 )
 from pdf_accessibility_review.server.store import (
     EXPORT_DONE,
+    MAX_UPLOAD,
     PROCESSING_DONE,
     Document,
     Store,
@@ -115,7 +117,6 @@ from pdf_accessibility_review.wording import nr
 log = logs.get("server")
 
 COOKIE = "pdf_review_token"
-MAX_UPLOAD = 200 * 1024 * 1024
 ELEMENT_TYPES = {"H", "P", "L", "Table", "Figure"}
 MAX_LATEX = 20_000
 DocId = PathParam(
@@ -210,6 +211,23 @@ def create_app(
             raise HTTPException(404, "no such document")
         return doc
 
+    counted: dict[str, tuple[tuple[int, int], dict]] = {}
+
+    def view(doc: Document) -> dict:
+        """A document as the API gives it: with how much of its review is done. Counted again
+        only when the review was saved: a long one takes a moment to read."""
+        review = None
+        path = store.folder(doc.id) / "reviewed.json"
+        if doc.status == "ready" and path.exists():
+            stat = path.stat()
+            stamp = (stat.st_mtime_ns, stat.st_size)
+            if (known := counted.get(doc.id)) and known[0] == stamp:
+                review = known[1]
+            else:
+                review = progress(store.read_json(doc.id, "reviewed.json") or {})
+                counted[doc.id] = (stamp, review)
+        return doc.to_dict() | {"review": review}
+
     @app.get("/api/health", summary="Is the server up")
     def health() -> dict:
         return {"ok": True}
@@ -294,7 +312,24 @@ def create_app(
     @app.get("/api/documents", summary="List documents")
     def list_documents() -> list[dict]:
         """Every document, newest first, with its processing and export status."""
-        return [d.to_dict() for d in store.list()]
+        return [view(d) for d in store.list()]
+
+    @app.get(
+        "/api/overview.html",
+        summary="Where all documents stand",
+        response_class=HTMLResponse,
+    )
+    def overview() -> HTMLResponse:
+        """One HTML file with a row per document, in the order they were added: its status, how
+        much of the review is done, what is open, and the machine checks of its export. A record,
+        not a statement of conformance."""
+        rows = [store.overview_row(d) for d in reversed(store.list())]
+        now = time.time()
+        name = f"accessibility-overview-{time.strftime('%Y-%m-%d', time.localtime(now))}.html"
+        return HTMLResponse(
+            build_overview(rows, now, tool_name()),
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
 
     @app.post("/api/documents", status_code=201, summary="Upload a PDF")
     async def upload(file: UploadFile) -> dict:
@@ -309,21 +344,26 @@ def create_app(
         doc = store.create(name, data)
         log.info("%s: uploaded, %d bytes", doc.id, len(data))  # never the file name
         worker.submit(doc.id)
-        return doc.to_dict()
+        return view(doc)
 
     @app.get("/api/documents/{doc_id}", summary="Document status")
     def get_document(doc_id: str = DocId) -> dict:
-        return doc_or_404(doc_id).to_dict()
+        return view(doc_or_404(doc_id))
 
     @app.delete("/api/documents/{doc_id}", status_code=204, summary="Delete a document")
     def delete_document(doc_id: str = DocId) -> Response:
-        """Removes the document and every file kept for it. 409 while it is being processed or
-        exported."""
+        """Removes the document and every file kept for it. One that still waits (`queued`) is
+        taken out of the queue. 409 while it is being processed or exported."""
+        doc = doc_or_404(doc_id)
+        if doc.status == "queued" and store.drop_queued(doc_id):
+            log.info("%s: deleted before it was processed", doc_id)
+            return Response(status_code=204)
         doc = doc_or_404(doc_id)
         if doc.status not in PROCESSING_DONE or doc.export_status not in EXPORT_DONE:
             raise HTTPException(409, "still being processed")
         reads.forget(doc_id)
         store.delete(doc_id)
+        counted.pop(doc_id, None)
         log.info("%s: deleted", doc_id)
         return Response(status_code=204)
 
@@ -344,7 +384,7 @@ def create_app(
                 state = (doc.status, doc.export_status, doc.error, doc.updated)
                 if state != last:
                     last, idle = state, 0.0
-                    yield f"data: {json.dumps(doc.to_dict())}\n\n"
+                    yield f"data: {json.dumps(view(doc))}\n\n"
                     if (
                         doc.status in PROCESSING_DONE
                         and doc.export_status in EXPORT_DONE
@@ -806,7 +846,7 @@ def create_app(
         store.update(doc_id, export_status="exporting", export_result=None)
         log.info("%s: export started", doc_id)
         exporter.submit(run_export, store, doc_id)
-        return store.get(doc_id).to_dict()
+        return view(store.get(doc_id))
 
     @app.get("/api/documents/{doc_id}/export.pdf", summary="The tagged PDF")
     def exported(doc_id: str = DocId) -> FileResponse:

@@ -331,7 +331,7 @@ test("document list: shows a page of each PDF, and takes a new one", async ({ pa
   await page.goto("/");
   await expect(page.locator(".proof canvas")).toHaveCount(1);
 
-  const choose = page.getByRole("button", { name: "Choose a PDF" });
+  const choose = page.getByRole("button", { name: "Choose PDFs" });
   const upload = page.getByRole("button", { name: "Upload and detect" });
   await choose.focus();
   await page.locator("#pdf-file").setInputFiles({ name: "new.pdf", mimeType: "application/pdf", buffer: PDF });
@@ -347,6 +347,43 @@ test("document list: shows a page of each PDF, and takes a new one", async ({ pa
   await expect(card.locator(".proof svg")).toBeVisible();
   await expect(page.locator(".proof canvas")).toHaveCount(1);
   await expect(choose).toBeFocused();
+});
+
+test("document list: many PDFs at once, followed with one request for all", async ({ page }) => {
+  await mockApi(page);
+  const docs: DocumentInfo[] = [info({ review: { elements: 8, checked: 2 }, updated: 1766470000 })];
+  const followed: string[] = [];
+  page.on("request", (r) => r.url().includes("/events") && followed.push(r.url()));
+  await page.route("**/api/documents", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: docs });
+    const name = /filename="([^"]+)"/.exec(route.request().postDataBuffer()!.toString("latin1"))![1];
+    if (name === "big.pdf") return route.fulfill({ status: 413, json: { detail: "larger than 200 MB" } });
+    const doc = info({ id: String(docs.length).repeat(32), name, pages: null, status: "queued" });
+    docs.unshift(doc);
+    return route.fulfill({ status: 201, json: doc });
+  });
+  await page.goto("/");
+  await expect(page.getByText("2 of 8 checked")).toBeVisible();
+  const pdf = (name: string, mimeType = "application/pdf") => ({ name, mimeType, buffer: PDF });
+  const names = Array.from({ length: 8 }, (_, i) => `file-${i + 1}.pdf`);
+  await page.locator("#pdf-file").setInputFiles([...names.map((n) => pdf(n)), pdf("big.pdf"), pdf("photo.png", "image/png")]);
+  await expect(page.getByText("9 PDFs chosen")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Left out, not a PDF: photo.png");
+  await expectNoAxeViolations(page);
+  await page.getByRole("button", { name: "Upload and detect" }).click();
+  // The one that failed stays chosen, with the reason.
+  await expect(page.getByRole("alert")).toContainText("big.pdf was not uploaded: larger than 200 MB");
+  await expect(page.locator(".chosen-file")).toHaveText("big.pdf");
+  await expect(page.getByRole("button", { name: /^Processing/ })).toContainText("8");
+
+  docs.forEach((d, i) => (docs[i] = { ...d, status: "ready", pages: 3 }));
+  await expect(page.getByRole("button", { name: /^Processing/ })).toContainText("0");
+  await expect(page.getByText("8 PDFs are ready to review.").first()).toBeAttached();
+  expect(followed).toEqual([]);
+  await expect(page.getByRole("link", { name: "Overview report" })).toHaveAttribute("href", "api/overview.html");
+  await page.getByRole("button", { name: "Table" }).click();
+  await expect(page.getByRole("row", { name: /layout\.pdf/ })).toContainText("2 of 8 checked");
+  await expectNoAxeViolations(page);
 });
 
 test("motion: screens, cards and switches move, and end up where they belong", async ({ page }) => {

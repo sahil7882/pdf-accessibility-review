@@ -535,7 +535,15 @@ interactive docs page, since that would load scripts from a CDN).
   worker uses (`worker.make_proposals`), keeping the review's title and language. It replaces the
   review, so the server refuses while saved edits exist unless `replace_review` is sent. The UI
   shows a "Proposals out of date" card and asks before replacing changes.
-- Progress: `GET …/events` streams status changes as server-sent events.
+- **Many documents:** the `batch` command (`batch.py`) adds the PDFs of a folder to the same store and
+  processes them in its own process, without the server. Whoever processes a document holds
+  `processing.lock` in its folder, an operating-system lock that ends with its process, and claims it
+  in the database, so the app and `batch` never work on the same one, and an app that starts
+  meanwhile doesn't queue it again. A document that still waits can be deleted. `overview.py` makes
+  one HTML page with where every document stands.
+- Progress: `GET …/events` streams status changes of one document as server-sent events. The list of
+  documents asks for the whole list every 1.5 seconds while any is processed: browsers open about six
+  connections to one server, so a stream for each would block everything else.
 - **Logs** (`logs.py`): `<data dir>/logs/server.log` for the API process and `worker.log` for the
   model worker. Each process has its own file, so two processes never rotate the same file.
   Files rotate at 2 MB, 3 kept. The log has stage timings and counts, export results (rule ids,

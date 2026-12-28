@@ -7,10 +7,12 @@ python -m pdf_accessibility_review propose BLOCKS.json INPUT.pdf -o reviewed.jso
 python -m pdf_accessibility_review export REVIEWED.json -o OUT.pdf [--check] [--workdir DIR]
 python -m pdf_accessibility_review validate FILE.pdf [--flavour ua1 ...]
 python -m pdf_accessibility_review inspect TAGGED.pdf [--original ORIGINAL.pdf]
+python -m pdf_accessibility_review batch FOLDER_OR_PDF ... [--recursive] [--report OVERVIEW.html]
 python -m pdf_accessibility_review serve [--port N] [--data-dir DIR] [--no-browser] [--verbose] [--lang de-DE]
 
 Exit codes: 0 done; 1 done but a check failed (export --check, validate, inspect --original),
-or the export was refused (a merge it could not do safely, a writer failure); 2 bad usage.
+or the export was refused (a merge it could not do safely, a writer failure), or a file of a
+batch could not be processed; 2 bad usage.
 """
 
 from __future__ import annotations
@@ -97,6 +99,26 @@ def _parser() -> argparse.ArgumentParser:
         "--original", type=Path, help="also check pixels and text against the original"
     )
     p = sub.add_parser(
+        "batch",
+        help="add many PDFs to the review app and detect their structure, ready to review",
+    )
+    p.add_argument("paths", type=Path, nargs="+", help="folders and PDF files")
+    p.add_argument(
+        "-r",
+        "--recursive",
+        action="store_true",
+        help="also the folders inside a folder",
+    )
+    p.add_argument(
+        "--report", type=Path, help="write where each document stands to this HTML file"
+    )
+    p.add_argument("--data-dir", type=Path, help="where documents are kept")
+    p.add_argument(
+        "--lang",
+        type=_lang_tag,
+        help="language for documents that don't declare one (default: PDF_REVIEW_LANG, else en-US)",
+    )
+    p = sub.add_parser(
         "serve",
         help="start the local review server (127.0.0.1 only) and open the browser",
     )
@@ -137,6 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         "export": _export,
         "validate": _validate,
         "inspect": _inspect,
+        "batch": _batch,
         "serve": _serve,
         "setup": _setup,
         "doctor": _doctor,
@@ -316,9 +339,9 @@ def _inspect(args: argparse.Namespace) -> int:
     return 1 if fid.problems else 0
 
 
-def _serve(args: argparse.Namespace) -> int:
+def _default_lang(args: argparse.Namespace) -> tuple[str | None, bool]:
+    """--lang, else PDF_REVIEW_LANG; and whether it can be used (said here if not)."""
     from pdf_accessibility_review.languages import valid_lang
-    from pdf_accessibility_review.server.run import serve
 
     lang = args.lang or os.environ.get("PDF_REVIEW_LANG")
     if lang and not valid_lang(lang):
@@ -326,6 +349,30 @@ def _serve(args: argparse.Namespace) -> int:
             f"error: PDF_REVIEW_LANG={lang!r} is not a language tag such as en-US, de-DE or fr",
             file=sys.stderr,
         )
+        return None, False
+    return lang, True
+
+
+def _batch(args: argparse.Namespace) -> int:
+    from pdf_accessibility_review.server.batch import main as batch
+
+    lang, usable = _default_lang(args)
+    if not usable:
+        return 2
+    return batch(
+        args.paths,
+        recursive=args.recursive,
+        data_dir=args.data_dir,
+        lang=lang,
+        report=args.report,
+    )
+
+
+def _serve(args: argparse.Namespace) -> int:
+    from pdf_accessibility_review.server.run import serve
+
+    lang, usable = _default_lang(args)
+    if not usable:
         return 2
     serve(
         port=args.port,
