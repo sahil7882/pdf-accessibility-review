@@ -34,3 +34,24 @@ refused rather than OCRed.
 with timings, export results and full tracebacks for failures. Documents appear by id only:
 file names, page text, alt text, LaTeX and the access token are never logged. When something
 fails, these files are what to look at, and what to attach to a bug report.
+
+## Many PDFs at once
+
+In the app, choose or drop several PDFs. They are processed one after the other.
+
+For a folder, use the command line. It adds each PDF to the app and detects its structure, which
+can take minutes for a long document, so it can run while you do something else:
+
+```bash
+pdf-accessibility-review batch path/to/folder --report overview.html
+pdf-accessibility-review serve       # then review them
+```
+
+- `--recursive` also takes the PDFs in the folders inside. You can name several folders and files.
+- `--report` writes one HTML page with where each document stands. The same page for all documents is
+  under "Overview report" in the app.
+- `--data-dir` and `--lang` work as for `serve`. Use the same data folder for both.
+- A file that is already in the app is left as it is, so you can run the command again after adding
+  files to the folder.
+- Nothing is exported. The structure is a proposal until someone has reviewed it.
+- The exit code is 1 when a file could not be processed, and 2 when nothing was started.

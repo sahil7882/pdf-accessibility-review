@@ -140,8 +140,10 @@ test("02 documents, every status", async ({ page }) => {
         status: "failed",
         error: "detecting: ValueError: page 1 has no text layer (scanned pages are not supported yet)",
       }),
-      info("schedule"),
+      info("schedule", { review: { elements: 40, checked: 12 }, updated: Date.now() / 1000 }),
       info("syllabus", {
+        review: { elements: 28, checked: 28 },
+        updated: 1766470000,
         export_status: "exported",
         export_result: { machine_checks_passed: true },
       }),
@@ -151,6 +153,8 @@ test("02 documents, every status", async ({ page }) => {
   await page.getByRole("list", { name: "Documents" }).waitFor();
   await page.locator(".proof canvas").nth(1).waitFor(); // drawn one after the other
   await shot(page, "02-documents-statuses");
+  await page.getByRole("button", { name: "Table" }).click();
+  await shot(page, "02b-documents-table");
 });
 
 test("03 documents, a file chosen", async ({ page }) => {
@@ -158,7 +162,18 @@ test("03 documents, a file chosen", async ({ page }) => {
   await page.goto("/");
   await page.locator("#pdf-file").setInputFiles(repo(`spikes/samples/${SAMPLES.syllabus.name}`));
   await page.getByRole("button", { name: "Upload and detect" }).waitFor();
+  await page.locator(".proof canvas").nth(1).waitFor(); // the page is drawn by now
   await shot(page, "03-documents-file-chosen");
+});
+
+test("03b documents, several files chosen", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  const names = Object.values(SAMPLES).map((x) => x.name);
+  await page.locator("#pdf-file").setInputFiles(names.map((n) => repo(`spikes/samples/${n}`)));
+  await page.getByRole("button", { name: "Upload and detect" }).waitFor();
+  await page.locator(".proof canvas").nth(1).waitFor(); // the page is drawn by now
+  await shot(page, "03b-documents-files-chosen");
 });
 
 // --- Review screen: loading and errors ----------------------------------------------------------

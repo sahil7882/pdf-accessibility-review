@@ -29,6 +29,8 @@ work.
   row, nest list items in the item before them, keep an item's second paragraph or table inside
   that item, mark images that say nothing as decorative and headers and footers as decoration.
 - Tag a table of contents entry by entry, each at its level, found and split up for you to check.
+- Add many PDFs at once, or a whole folder from the command line, and see where each one stands in one
+  overview report.
 - Mark passages in another language, such as a French quotation in an English report, so a screen
   reader pronounces them right. Clear ones are found for you to check.
 - Tag captions, footnotes, quotations, program code and formulas as what they are. A table's caption

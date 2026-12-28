@@ -152,6 +152,8 @@ export const api = {
       body: JSON.stringify({ reviewer }),
     }),
   reportUrl: (id: string) => `api/documents/${id}/report.html`,
+  /** One page with where every document stands. */
+  overviewUrl: "api/overview.html",
   exportUrl: (id: string) => `api/documents/${id}/export.pdf`,
 
   /** Status changes until processing and any export are finished. Returns a function that stops. */

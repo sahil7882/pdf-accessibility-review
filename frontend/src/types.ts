@@ -364,6 +364,8 @@ export interface DocumentInfo {
   error: string | null;
   export_status: ExportStatus;
   export_result: ExportResult | null;
+  /** How much of the review is done; null until the document is ready. */
+  review?: { elements: number; checked: number } | null;
   created: number;
   updated: number;
 }
