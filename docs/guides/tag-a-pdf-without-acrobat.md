@@ -19,8 +19,7 @@ are headers, what a picture shows, and the order to read it all in. Screen reade
 - **Do you still have the Word or PowerPoint file?** Then it is usually easier to use headings and alt
   text there, and to save it as a tagged PDF.
 - **Is the PDF a scan?** If you can't select words in a PDF viewer, it is one. The app then reads the
-  text from the pictures. Open "Scanned text" above each page and compare every line with its picture:
-  the app is just as sure of its mistakes.
+  text from the pictures, and you [compare it with the page](#if-the-pdf-is-a-scan) first.
 - **Is it tagged already?** The app tells you, and lets you repair its tags or tag it again.
 
 ## 1. Install the app
@@ -39,7 +38,7 @@ The last one opens the app in your browser. Next time, you need only that one.
 
 ## 2. Open your PDF
 
-Drop the PDF on the page, or press **Choose a PDF**, and then press **Upload and detect**. "Upload" only
+Drop the PDF on the page, or press **Choose PDFs**, and then press **Upload and detect**. "Upload" only
 goes as far as the app on your own computer. The first PDF takes longer, because the app downloads its
 layout models once.
 
@@ -55,11 +54,20 @@ In a long document, type a page number above the page to go there. **Search text
 finds words in the whole document, and the list next to it shows only headings, tables or another type.
 
 To change several elements at once, press **Select several** and tick them in the list. You can then change
-their type, move them, mark them as checked or remove them in one step.
+their type or language, move them, mark them as checked or remove them in one step.
+
+### If the PDF is a scan
+
+![The text of a scanned page, line by line. Each line has its picture, its text in a field, and a button Right. The line "2.Write a sustained argument" lacks a space; below it stands "Read a second time as: 2. Write", with a link Use this.](../screenshots/scanned-text.png)
+
+Skip this for a PDF with real text. Above each scanned page is a button **Scanned text**. It shows every line
+the app has read under its picture. Compare them all: the app is just as sure of its mistakes. Correct a
+line where needed and press Enter. That marks it as right and goes to the next one. **Look closely** lists the
+lines that were read differently the second time; mistakes are often there, but not only there.
 
 ### Heading levels
 
-![The heading "Course Overview" is selected. The details say: Another H1. Check whether this is a top-level heading or a section (H2). Buttons for H1 to H6, P and Figure are below.](../screenshots/guide-heading-levels.png)
+![The heading "Course Overview" is selected. The details say: Another H1. Check whether this is a top-level heading or a section (H2). Buttons for H1 to H6 and the other tags are below.](../screenshots/guide-heading-levels.png)
 
 Headings are how screen reader users find their way through a document. The title is the H1, its sections
 are H2, and the parts of a section are H3. Don't skip a level: PDF/UA doesn't allow it, so the export would
