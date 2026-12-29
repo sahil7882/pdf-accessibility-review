@@ -5,6 +5,7 @@ element's fields. The review UI calls these; spikes/make_reviewed.py uses them t
 from __future__ import annotations
 
 from pdf_accessibility_review.header_texts import empty_header_cells
+from pdf_accessibility_review.recognise import used
 
 
 def promote(reviewed: dict, artifact: dict) -> int:
@@ -44,6 +45,7 @@ def attestation(reviewed: dict) -> dict[str, int]:
     went out unresolved that a person should know about. Counts only; the UI shows the details.
     """
     elements = reviewed.get("elements") or []
+    lines = used(reviewed.get("recognised"))
     return {
         "elements": len(elements),
         "checked": sum(1 for e in elements if e.get("confirmed") is True),
@@ -73,6 +75,9 @@ def attestation(reviewed: dict) -> dict[str, int]:
             for a in reviewed.get("artifacts") or []
             if isinstance(a, dict) and a.get("kind") == DECORATIVE
         ),
+        # Text of scanned pages, read by a model, and how much of it nobody compared.
+        "recognised_lines": len(lines),
+        "recognised_unchecked": sum(1 for x in lines if x.get("checked") is not True),
         # Characters with no Unicode meaning the reviewer gave a text (written into the fonts'
         # Unicode maps at export): a person's reading, recorded as such.
         "characters_given_text": sum(

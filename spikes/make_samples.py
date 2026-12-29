@@ -315,11 +315,42 @@ def schedule_footer(canvas, doc):
     canvas.restoreState()
 
 
+def scanned(path: Path, of: str):
+    """A picture of every page of another sample, as a scanner makes it: 200 dpi, a little noise,
+    and no text."""
+    import io
+    import random
+
+    import pypdfium2 as pdfium
+    from PIL import Image, ImageChops, ImageFilter
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    rng = random.Random(1)
+    out = canvas.Canvas(str(path), pagesize=letter, invariant=True)
+    for page in pdfium.PdfDocument(str(OUT / of)):
+        image = page.render(scale=200 / 72).to_pil().convert("L")
+        image = image.filter(ImageFilter.GaussianBlur(0.6))
+        noise = Image.frombytes(
+            "L", image.size, rng.randbytes(image.width * image.height)
+        )
+        image = ImageChops.subtract(image, noise.point(lambda v: v // 24))
+        jpeg = io.BytesIO()
+        image.save(jpeg, "JPEG", quality=40)
+        out.drawImage(ImageReader(jpeg), 0, 0, *letter)
+        out.showPage()
+    out.save()
+
+
 SAMPLES = {
     "syllabus_untagged.pdf": (False, lambda p: syllabus(p)),
     "syllabus_embedded_untagged.pdf": (True, lambda p: syllabus(p)),
     "budget_embedded_untagged.pdf": (True, lambda p: budget_report(p)),
     "schedule_embedded_untagged.pdf": (True, lambda p: course_schedule(p)),
+    "syllabus_scanned.pdf": (
+        True,
+        lambda p: scanned(p, "syllabus_embedded_untagged.pdf"),
+    ),
 }
 
 

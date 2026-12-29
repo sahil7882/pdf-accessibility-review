@@ -46,17 +46,32 @@ GATE_SAMPLES: dict[str, tuple[str, dict[str, str]]] = {
     # repeated on page 3) into one element each. The edit set only promotes the footer notice
     # that the proposals flag as content (GATE_TAGGED_TEXT checks it is read once).
     "schedule_embedded_untagged.pdf": ("schedule", {}),
+    # Pictures of the first sample's pages: the text has to be recognised first. No edits, as for
+    # any scan nobody has looked at yet.
+    "syllabus_scanned.pdf": ("none", {}),
 }
 
 # sample file -> structure-element counts the tagged result must have (checked exactly).
 GATE_STRUCTURE: dict[str, dict[str, int]] = {
     "schedule_embedded_untagged.pdf": {"L": 1, "LI": 10, "Table": 1, "TR": 17, "TH": 3},
+    "syllabus_scanned.pdf": {
+        "L": 1,
+        "LI": 3,
+        "Table": 1,
+        "TR": 5,
+        "TH": 3,
+        "Figure": 1,
+    },
 }
 
 # sample file -> heading levels the writer must change, and how often (checked exactly). The
 # proposals for this sample go from H1 to H3, and its edit set is "none": no reviewer fixes them.
 GATE_HEADING_LEVELS: dict[str, dict[str, int]] = {
     "syllabus_untagged.pdf": {"set to level 3, written as level 2": 8},
+    "syllabus_scanned.pdf": {
+        "set to level 4, written as level 3": 6,
+        "set to level 5, written as level 4": 1,
+    },
 }
 
 # sample file -> (text, page) that must be tagged content on exactly that page and nowhere else:
@@ -69,6 +84,10 @@ GATE_TAGGED_TEXT: dict[str, list[tuple[str, int]]] = {
         ),
     ],
 }
+
+# sample file -> text chunks left as Artifact (checked exactly). In a scan the writer can't tell
+# running headers and page numbers from other text that no element claims.
+GATE_LEFT_TEXT: dict[str, int] = {"syllabus_scanned.pdf": 11}
 
 failures: list[str] = []
 
@@ -255,7 +274,8 @@ def gate_pipeline() -> None:
                         f"{name}: heading levels changed: {dict(releveled)}, "
                         f"expected {expected}"
                     )
-                if result.writer.text_left_as_artifact:
+                left = result.writer.text_left_as_artifact or 0
+                if left != GATE_LEFT_TEXT.get(name, 0):
                     failures.append(
                         f"{name}: {result.writer.text_left_as_artifact} real text chunk(s) "
                         "left as Artifact"
@@ -276,7 +296,10 @@ def gate_pipeline() -> None:
                 f"{name}: font report predicted {sorted(predicted)}, "
                 f"veraPDF failed {sorted(actual_fonts)}"
             )
-        fid = fidelity(src, final)
+        with_text = OUT / stem / "with-recognised-text.pdf"
+        fid = fidelity(
+            src, final, text_reference=with_text if with_text.exists() else None
+        )
         for problem in fid.problems:
             failures.append(f"{name}: fidelity: {problem}")
         for note in fid.notes:

@@ -255,11 +255,13 @@ def propose(
     source: str,
     lang: str = DEFAULT_LANG,
     lang_from: str = "default",
+    recognised: list[dict] | None = None,
 ) -> dict:
     """The full reviewed document for unreviewed proposals (no edits yet).
 
     Unless a person set the language, one that most of the text is clearly not in gives way to the
-    text's own: programs often write the language they were installed in."""
+    text's own: programs often write the language they were installed in. `recognised`: the lines
+    read from scanned pages (`recognise`)."""
     dropped: list[dict] = []
     elements = proposals_to_elements(blocks, dropped)
     main = main_language(elements)
@@ -278,4 +280,5 @@ def propose(
             {"type": b["type"], "page": b["page"], "text": b.get("text", "")}
             for b in dropped
         ],
+        **({"recognised": recognised} if recognised else {}),
     }

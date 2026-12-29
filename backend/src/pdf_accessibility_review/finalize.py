@@ -67,6 +67,8 @@ REVIEW_FIELDS = {  # attestation key -> XMP property
     "figures_decorative": "FiguresDecorative",
     "characters_given_text": "CharactersGivenText",
     "empty_header_cells": "EmptyHeaderCells",
+    "recognised_lines": "RecognisedLines",
+    "recognised_unchecked": "RecognisedLinesUnchecked",
 }
 
 
@@ -122,6 +124,11 @@ def attestation_statement(review: dict) -> str:
     if review.get("figures_decorative"):
         parts.append(
             f"{count(review['figures_decorative'], 'image was', 'images were')} marked as decorative by the reviewer"
+        )
+    if review.get("recognised_lines"):
+        parts.append(
+            f"the text of scanned pages was read by a model: {review['recognised_unchecked']} of "
+            f"{count(review['recognised_lines'], 'line')} not checked by a person"
         )
     if review.get("characters_given_text"):
         n = review["characters_given_text"]

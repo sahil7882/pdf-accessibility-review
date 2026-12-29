@@ -1,6 +1,6 @@
 """Command-line entry point.
 
-python -m pdf_accessibility_review detect INPUT.pdf [-o blocks.json] [--ocr]
+python -m pdf_accessibility_review detect INPUT.pdf [-o blocks.json]
 python -m pdf_accessibility_review fonts INPUT.pdf [--json]
 python -m pdf_accessibility_review tags INPUT.pdf [--json]
 python -m pdf_accessibility_review propose BLOCKS.json INPUT.pdf -o reviewed.json [--lang de-DE]
@@ -43,7 +43,6 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "-o", "--output", type=Path, help="write JSON here (default: stdout)"
     )
-    p.add_argument("--ocr", action="store_true", help="run OCR (for scanned PDFs only)")
     p.add_argument(
         "--no-heading-levels", action="store_true", help="skip heading-level inference"
     )
@@ -190,10 +189,27 @@ def _doctor(args: argparse.Namespace) -> int:
 
 
 def _detect(args: argparse.Namespace) -> int:
-    from pdf_accessibility_review.detect import detect
+    import tempfile
 
-    result = detect(args.pdf, ocr=args.ocr, heading_levels=not args.no_heading_levels)
-    payload = json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
+    from pdf_accessibility_review.detect import detect
+    from pdf_accessibility_review.recognise import pages_without_text, recognise
+    from pdf_accessibility_review.text_layer import add_text_layer
+
+    lines = recognise(args.pdf, pages_without_text(args.pdf))
+    with tempfile.TemporaryDirectory(prefix="pdf-review-detect-") as tmp:
+        source = args.pdf
+        if lines:
+            source = Path(tmp) / "with-text.pdf"
+            add_text_layer(args.pdf, source, lines)
+        result = detect(source, heading_levels=not args.no_heading_levels)
+    found = result.to_dict() | {"source": str(args.pdf)}
+    if lines:
+        found["recognised"] = lines
+        print(
+            f"{len(lines)} lines of text recognised on scanned pages: check them",
+            file=sys.stderr,
+        )
+    payload = json.dumps(found, indent=2, ensure_ascii=False)
     if args.output:
         args.output.write_text(payload, encoding="utf-8")
         n_pages = len(result.pages)
@@ -232,12 +248,18 @@ def _fonts(args: argparse.Namespace) -> int:
 def _propose(args: argparse.Namespace) -> int:
     from pdf_accessibility_review.proposals import choose_language, propose
 
-    blocks = json.loads(args.blocks.read_text(encoding="utf-8"))["blocks"]
+    found = json.loads(args.blocks.read_text(encoding="utf-8"))
     if args.lang:
         lang, lang_from = args.lang, "set"
     else:
         lang, lang_from = choose_language(args.pdf)
-    reviewed = propose(blocks, str(args.pdf.resolve()), lang=lang, lang_from=lang_from)
+    reviewed = propose(
+        found["blocks"],
+        str(args.pdf.resolve()),
+        lang=lang,
+        lang_from=lang_from,
+        recognised=found.get("recognised"),
+    )
     args.output.write_text(
         json.dumps(reviewed, indent=2, ensure_ascii=False), encoding="utf-8"
     )

@@ -1,6 +1,8 @@
 """Processing an uploaded PDF into a reviewable document, and the worker that runs it.
 
 Stages (each recorded in the store, which the API streams to the UI):
+  recognising  only when pages have no text: a model reads them (`recognise`), and the text goes on
+             a copy of the PDF, which the next stage works on
   detecting  Docling proposes blocks (the slow, memory-heavy step)
   proposing  blocks -> the reviewed-document contract
   fonts      veraPDF on the original: the font report, and how the existing tags fare if the PDF
@@ -29,7 +31,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from pdf_accessibility_review import logs
+from pdf_accessibility_review.recognise import pages_without_text, recognise, used
 from pdf_accessibility_review.server.store import PROCESSING_DONE, Store
+from pdf_accessibility_review.text_layer import add_text_layer
 
 log = logs.get("worker")
 
@@ -85,7 +89,20 @@ def _process(
         pages = _page_count(original)
         log.info("%s: processing %d pages", doc_id, pages)
         store.update(doc_id, status=stage, pages=pages, error=None)
-        blocks = detect(original)
+        if scanned := pages_without_text(original):
+            stage = "recognising"
+            store.update(doc_id, status=stage)
+            lines = recognise(original, scanned)
+            if used(lines):
+                add_text_layer(original, store.folder(doc_id) / "with-text.pdf", lines)
+            done(f"recognised {len(lines)} lines on {len(scanned)} pages without text")
+            stage = "detecting"
+            store.update(doc_id, status=stage)
+        else:
+            lines = []
+        blocks = detect(store.pages(doc_id))
+        if lines:
+            blocks["recognised"] = lines
         store.write_json(doc_id, "blocks.json", blocks)
         done(f"detected {len(blocks.get('blocks', []))} blocks")
 
@@ -144,7 +161,12 @@ def make_proposals(
         lang, lang_from = choose_language(original, default_lang)
     tags = existing_tags(original)
     reviewed = propose(
-        blocks["blocks"], str(original.resolve()), lang=lang, lang_from=lang_from
+        blocks["blocks"],
+        str(original.resolve()),
+        lang=lang,
+        lang_from=lang_from,
+        # Text a person has corrected survives a refresh.
+        recognised=(keep or {}).get("recognised") or blocks.get("recognised"),
     )
     store.write_json(
         doc_id,

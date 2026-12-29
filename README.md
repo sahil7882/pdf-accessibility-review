@@ -261,6 +261,8 @@ tools are downloaded separately and are not part of this repository:
 - [Eclipse Temurin](https://adoptium.net/) (GPLv2 with the Classpath Exception), a Java runtime that
   `setup` downloads only when the computer has no Java 21 or later; run as a separate process.
 - [Docling](https://github.com/docling-project/docling) (MIT) and its layout models.
+- [RapidOCR](https://github.com/RapidAI/RapidOCR) with PaddleOCR's PP-OCRv6 models (Apache-2.0),
+  which read scanned pages.
 - [TexTeller](https://github.com/OleehyO/TexTeller) (Apache-2.0, code and weights), the formula
   model behind "Suggest LaTeX"; its weights download on first use. Rendered with
   [KaTeX](https://katex.org/) (MIT).

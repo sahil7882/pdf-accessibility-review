@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 
+from pdf_accessibility_review.recognise import used
 from pdf_accessibility_review.wording import count
 
 MAX_NOTE = 2000
@@ -186,6 +187,14 @@ def _done(d: ReportData, keep: bool) -> list[str]:
         lines.append("The tags the PDF already had were kept as they were.")
     else:
         choice = d.reviewed.get("tags_choice")
+        lines_read = used(d.reviewed.get("recognised"))
+        if lines_read:
+            pages = len({x["page"] for x in lines_read})
+            lines.append(
+                f"{count(pages, 'page')} had no text, only a picture of it. Software read "
+                f"{count(len(lines_read), 'line')} of text, which was added invisibly so that "
+                "screen readers can read it."
+            )
         if choice == "repair":
             lines.append(
                 "The PDF was already tagged. Its tags were the starting point, and were corrected."
@@ -262,6 +271,11 @@ def _open(d: ReportData, keep: bool) -> list[str]:
             "formulas_model_unchecked",
             "formula has a text written by a model that nobody checked",
             "formulas have a text written by a model that nobody checked",
+        ),
+        (
+            "recognised_unchecked",
+            "line of a scanned page was read by software and nobody compared it",
+            "lines of scanned pages were read by software and nobody compared them",
         ),
         (
             "formulas_left_out",

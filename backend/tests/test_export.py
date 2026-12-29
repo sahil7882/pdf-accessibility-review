@@ -85,12 +85,15 @@ def test_attestation_counts_checks_and_unresolved_items():
         "formulas_left_out": 3,
         "figures_decorative": 1,
         "characters_given_text": 1,
+        "recognised_lines": 0,
+        "recognised_unchecked": 0,
         "empty_header_cells": 0,
     }
     assert attestation({}) == {
         "elements": 0, "checked": 0, "figures_without_alt": 0, "tables_without_headers": 0,
         "formulas_model_unchecked": 0, "formulas_left_out": 0, "characters_given_text": 0,
         "empty_header_cells": 0, "figures_decorative": 0,
+        "recognised_lines": 0, "recognised_unchecked": 0,
     }  # fmt: skip
 
 

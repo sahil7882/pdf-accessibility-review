@@ -719,7 +719,7 @@ def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
             line = f"`{method.upper()} {path.replace('{doc_id}', '{id}')}`"
             assert line in guide, f"docs/api.md does not describe {line}"
             documented += 1
-    assert documented == 33
+    assert documented == 34
     assert "`GET /api/openapi.json`" in guide
 
 

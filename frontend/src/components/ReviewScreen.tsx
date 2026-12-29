@@ -157,7 +157,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
     let closed = false;
     let loaded: PDFDocumentProxy | null = null;
     setError(null);
-    Promise.all([api.get(docId), fetchReview(docId), openPdf(api.originalUrl(docId))])
+    Promise.all([api.get(docId), fetchReview(docId), openPdf(api.pagesUrl(docId))])
       .then(([info, found, opened]) => {
         loaded = opened;
         if (closed) return void opened.loadingTask.destroy();
@@ -284,9 +284,10 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
   const langGuessed = langUnchecked(s.reviewed);
   const fontReport = useFontReport(docId);
   const tagsChoice = s.reviewed?.tags_choice;
+  const recognised = s.reviewed?.recognised;
   const openCount = useMemo(
-    () => openDecisions(elements, s.reviewed?.artifacts ?? [], { langGuessed, tagsChoice }).total,
-    [elements, s.reviewed?.artifacts, langGuessed, tagsChoice],
+    () => openDecisions(elements, s.reviewed?.artifacts ?? [], { langGuessed, tagsChoice, recognised }).total,
+    [elements, s.reviewed?.artifacts, langGuessed, tagsChoice, recognised],
   );
   // Both export buttons ask first while decisions are open (see ExportPanel).
   const requestExport = () => {

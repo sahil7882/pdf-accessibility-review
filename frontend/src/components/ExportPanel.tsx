@@ -31,10 +31,11 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
   const artifacts = useReview((s) => s.reviewed?.artifacts);
   const langGuessed = useReview((s) => langUnchecked(s.reviewed));
   const tagsChoice = useReview((s) => s.reviewed?.tags_choice);
+  const recognised = useReview((s) => s.reviewed?.recognised);
   const keep = tagsChoice === "keep";
   const open = useMemo(
-    () => openDecisions(elements ?? [], artifacts ?? [], { langGuessed, tagsChoice }),
-    [elements, artifacts, langGuessed, tagsChoice],
+    () => openDecisions(elements ?? [], artifacts ?? [], { langGuessed, tagsChoice, recognised }),
+    [elements, artifacts, langGuessed, tagsChoice, recognised],
   );
   const checked = useMemo(() => (elements ?? []).filter((e) => e.confirmed).length, [elements]);
   const total = elements?.length ?? 0;
@@ -65,6 +66,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
     }
     if (open.first !== null) return onJump(open.first);
     if (open.language) return document.getElementById("doc-lang")?.focus();
+    if (open.scans) return onJump(Math.max(0, (elements ?? []).findIndex((e) => e.page >= open.scans!)));
     // Only headers/footers are open: take the reviewer to that card.
     const heading = document.querySelector<HTMLButtonElement>("#furniture-heading button");
     heading?.scrollIntoView({ block: "start", behavior: scrollHow() });
@@ -93,7 +95,9 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                   ? "Go to the first"
                   : open.language
                     ? "Go to the language"
-                    : "Go to headers and footers"}{" "}
+                    : open.scans
+                      ? "Go to the first scanned page"
+                      : "Go to headers and footers"}{" "}
               <ArrowRight aria-hidden="true" />
             </button>
           </>
@@ -297,8 +301,15 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                 Boolean(r.review.empty_header_cells) ||
                 Boolean(r.review.formulas_model_unchecked) ||
                 Boolean(r.review.formulas_left_out) ||
+                Boolean(r.review.recognised_unchecked) ||
                 Boolean(r.review.figures_decorative)) && (
                 <ul className="rule-list">
+                  {Boolean(r.review.recognised_unchecked) && (
+                    <li>
+                      {r.review.recognised_unchecked} of {r.review.recognised_lines} lines read from scanned pages went
+                      out without a person comparing them.
+                    </li>
+                  )}
                   {r.review.figures_without_alt > 0 && (
                     <li>
                       {r.review.figures_without_alt} figure{r.review.figures_without_alt === 1 ? "" : "s"} went out
