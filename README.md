@@ -123,6 +123,7 @@ pdf-accessibility-review export  reviewed.json -o OUT.pdf --check
 pdf-accessibility-review inspect OUT.pdf --original IN.pdf     # tree with text + fidelity
 pdf-accessibility-review validate OUT.pdf --flavour ua1
 
+pdf-accessibility-review batch   FOLDER --report overview.html # add every PDF in a folder, ready to review
 pdf-accessibility-review serve       # local review server on 127.0.0.1 (prints a private link)
 ```
 
@@ -149,8 +150,10 @@ All screenshots use the synthetic sample documents from the test fixtures.
 
 | | |
 |---|---|
-| ![Documents page: a place to drop a PDF, and a card for each document with its first page and status](docs/screenshots/documents.png) | ![The document as text: "heading level 2 Grading", then the table row by row, with the column header read before each value](docs/screenshots/read-as-text.png) |
-| **Documents:** upload, detection status, export result. | **Read as text:** what a screen reader will say. |
+| ![Documents page: a place to drop PDFs, and a card for each document with its first page, its status and how much of it is checked](docs/screenshots/documents.png) | ![The text of a scan, line by line: the picture of each line, its text to edit, and a button to mark it as right. One line lacks a space, and a second reading of it is offered](docs/screenshots/scanned-text.png) |
+| **Documents:** add many at once, see how far each one is. | **Scans:** compare what was read with the page, and correct it. |
+| ![The document as text: "heading level 2 Grading", then the table row by row, with the column header read before each value](docs/screenshots/read-as-text.png) | ![The heading "Course Overview" selected, with the note "Another H1" and buttons to choose its level or another tag](docs/screenshots/guide-heading-levels.png) |
+| **Read as text:** what a screen reader will say. | **Headings:** set the level, or choose another tag. |
 | ![Table selected: header rows and columns, a preview of how a screen reader pairs headers with cells, and buttons to merge or split rows and columns](docs/screenshots/table-headers-and-grid.png) | ![List selected: its three items with buttons to indent them, join them or turn the list into paragraphs](docs/screenshots/list-items.png) |
 | **Tables:** set header rows and columns, fix the grid. | **Lists:** join and indent items, or turn them into paragraphs. |
 | ![The chart selected, with its alternative text typed in](docs/screenshots/guide-alt-text.png) | ![Export result: machine checks passed (veraPDF, PDF/UA-1), 28 of 28 elements checked, and what machine checks cannot judge](docs/screenshots/guide-export.png) |
@@ -160,8 +163,9 @@ All screenshots use the synthetic sample documents from the test fixtures.
 
 ```
 original.pdf
-  │ detect    Docling layout model (CPU, no OCR on born-digital PDFs): headings, paragraphs,
-  │           lists, tables, figures, reading order, headers/footers
+  │ detect    text of scanned pages read first (only pages without any); then the Docling
+  │           layout model on the CPU: headings, paragraphs, lists, tables, figures, reading
+  │           order, headers/footers
   ▼
 blocks.json
   │ propose   repaired tables, multi-page tables and lists, furniture, review flags
@@ -176,7 +180,8 @@ final.pdf  ──► veraPDF PDF/UA-1 + pixel-and-text comparison with the origi
 Principles:
 
 - **The page never changes.** Every page must render pixel-identical and keep exactly the same
-  characters. The quality gate checks this on every change.
+  characters. Only a scanned page, which has none, gets text: invisible, over its picture. The
+  quality gate checks this on every change.
 - **Machine-validated is not the same as accessible.** veraPDF checks about 87 machine-checkable
   conditions. Reading order, alt text quality, heading meaning and table headers need a person.
   The tool reports "machine-validated (PDF/UA-1)" and asks the reviewer to attest the rest.
