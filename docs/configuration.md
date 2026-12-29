@@ -26,8 +26,8 @@ is already there. `pdf-accessibility-review doctor` says what works and what is 
 A document's language comes from the PDF when it states one. Otherwise the default above is
 used, and the review asks you to confirm it before export.
 
-Fixed for now: uploads are limited to 200 MB, validation is PDF/UA-1, and scanned pages are
-refused rather than OCRed.
+Fixed for now: uploads are limited to 200 MB, validation is PDF/UA-1, and the text of scanned
+pages is always read on this computer, also when an AI provider is turned on.
 
 **Logs** are written to `logs/` in the data folder: `server.log` (the API) and `worker.log`
 (detection), each rotating at 2 MB with 3 old files kept. They record each document's stages

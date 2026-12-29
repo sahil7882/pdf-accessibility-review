@@ -41,6 +41,7 @@ import { LinksCard } from "./LinksCard";
 import { OrderList } from "./OrderList";
 import { PageView, type Zoom } from "./PageView";
 import { ReadPreview } from "./ReadPreview";
+import { CompareButton, ScanView } from "./ScanView";
 import { ReportCard } from "./ReportCard";
 import { rememberDoc, TopNav } from "./Shell";
 
@@ -145,7 +146,15 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
   const [mark, setMark] = useState<{ page: number; bboxes: BBox[] } | null>(null); // the link shown
   const [shown, setShown] = useState(0); // counts requests to show an element, also the one selected already
   const [drawing, setDrawing] = useState(false);
-  const [reading, setReading] = useState(false); // the text preview instead of the page
+  // What the middle shows: the page, the text preview, or the lines read on a scanned page.
+  const [view, setView] = useState<"page" | "read" | "scan">("page");
+  const reading = view === "read";
+  const compare = (at: number) => {
+    setDrawing(false);
+    setPage(at);
+    setView("scan");
+    setPane("page");
+  };
   const endDraw = useCallback(() => setDrawing(false), []);
   const [pane, setPane] = useState<Pane>("page");
   const [exportError, setExportError] = useState<string | null>(null);
@@ -521,8 +530,8 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
                 <ChevronRight aria-hidden="true" />
               </button>
             </div>
-            {reading ? (
-              <p className="mono-small read-title">As a screen reader reads it</p>
+            {view !== "page" ? (
+              <p className="mono-small read-title">{reading ? "As a screen reader reads it" : "The text of this scan"}</p>
             ) : (
               <>
                 <select
@@ -549,6 +558,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
                   {overlays ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
                   <span className="fold-word">Boxes</span>
                 </button>
+                <CompareButton page={page} onOpen={() => compare(page)} />
                 <button
                   type="button"
                   aria-pressed={drawing}
@@ -594,6 +604,8 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
           <div className="canvas-scroll" ref={viewport}>
             {reading ? (
               <ReadPreview page={page} onSelect={show} />
+            ) : view === "scan" ? (
+              <ScanView pdf={pdf} page={page} onPage={setPage} />
             ) : (
               <PageView
                 pdf={pdf}
@@ -630,13 +642,13 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
               type="button"
               className="dock-read"
               onClick={() => {
-                setReading(!reading);
+                setView(view === "page" ? "read" : "page");
                 setDrawing(false);
               }}
-              title={reading ? "Show the page again" : "The whole document as text, the way a screen reader reads it"}
+              title={view !== "page" ? "Show the page again" : "The whole document as text, the way a screen reader reads it"}
             >
-              {reading ? <FileText aria-hidden="true" /> : <BookOpenText aria-hidden="true" />}{" "}
-              <span className="fold-word">{reading ? "Back to page" : "Read as text"}</span>
+              {view !== "page" ? <FileText aria-hidden="true" /> : <BookOpenText aria-hidden="true" />}{" "}
+              <span className="fold-word">{view !== "page" ? "Back to page" : "Read as text"}</span>
             </button>
           </div>
         </section>
@@ -645,13 +657,14 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
           <RefreshPanel docId={docId} />
           <ExistingTagsPanel docId={docId} />
           <FormulaBulkPanel docId={docId} />
-          <Inspector pdf={pdf} docId={docId} />
+          <Inspector pdf={pdf} docId={docId} onCompare={compare} />
           <ExportPanel
             doc={doc}
             startError={exportError}
             onExport={() => void startExport()}
             fontRules={fontReport && fontReport !== "missing" && fontReport.available ? fontReport.expected_rules : []}
             confirming={confirmExport}
+            onCompare={compare}
             onConfirming={setConfirmExport}
             onJump={(index) => {
               show(index);
@@ -670,7 +683,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
             onShow={(link) => {
               s.select(null);
               setMark({ page: link.page, bboxes: link.bboxes });
-              setReading(false);
+              setView("page");
               setOverlays(true);
               setPage(link.page);
               setPane("page");
@@ -679,7 +692,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
           <FontsPanel docId={docId} report={fontReport} />
           <DecorativeCard
             onShowPage={(n) => {
-              setReading(false);
+              setView("page");
               setPage(n);
               setPane("page");
             }}

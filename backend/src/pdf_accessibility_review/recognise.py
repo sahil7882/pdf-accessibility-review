@@ -6,8 +6,11 @@ PP-OCRv6 models that come in its package (Apache-2.0), on this computer. The mod
 languages, most of them in the Latin alphabet, plus Chinese and Japanese.
 
 The result is a list of lines, each with its box in displayed page space. It is a machine's reading:
-wrong words come with a high score too, so the score can't tell which lines are right. A person has
-to compare them with the page.
+wrong words come with a high score too, so the score can't tell which lines are right. Each line is
+therefore read a second time, enlarged. Where the two readings differ, one of them is often wrong,
+and the other is kept with the line (`other`). On six pages with known text this marked 34 of 279
+lines, among them 14 of the 17 with a mistake. So it says where to look first, and a person still has
+to compare every line with the page.
 
 RapidOCR wants a separate program library to run its models. OpenCV, which it needs anyway, can run
 them as well, so `_Net` does that and nothing has to be installed.
@@ -58,9 +61,10 @@ def recognise(
     read: Callable | None = None,
     progress: Callable[[int, int], None] | None = None,
 ) -> list[dict]:
-    """The lines of text on `pages`: {"page", "bbox", "text", "score"}, and `left_out` for marks
-    that are hardly text. `read` (image -> [(corners, text, score)]) stands in for the model in
-    tests; `progress` is told (pages done, pages) after each page."""
+    """The lines of text on `pages`: {"page", "bbox", "text", "score"}, `other` for a second
+    reading that differs, and `left_out` for marks that are hardly text. `read` (image -> [(corners,
+    text, score, second reading)]) stands in for the model in tests; `progress` is told (pages
+    done, pages) after each page."""
     if not pages:
         return []
     read = read or _read
@@ -72,7 +76,7 @@ def recognise(
             height = page.get_height()
             image = page.render(scale=DPI / 72, rev_byteorder=False).to_numpy()
             page.close()
-            for corners, text, score in read(image[:, :, :3].copy()):
+            for corners, text, score, *again in read(image[:, :, :3].copy()):
                 text = " ".join(text.split())
                 if not text:
                     continue
@@ -86,6 +90,8 @@ def recognise(
                 }
                 if score < MIN_SCORE:
                     line["left_out"] = True
+                elif (other := " ".join("".join(again).split())) and other != text:
+                    line["other"] = other
                 lines.append(line)
             if progress:
                 progress(n, len(pages))
@@ -96,7 +102,49 @@ def recognise(
 
 def used(lines: list[dict] | None) -> list[dict]:
     """The lines that go into the PDF."""
-    return [x for x in lines or [] if not x.get("left_out")]
+    return [x for x in lines or [] if not x.get("left_out") and x["text"].strip()]
+
+
+def _centre_in(line: dict, box: list[float] | None) -> bool:
+    x0, y0, x1, y1 = line["bbox"]
+    x, y = (x0 + x1) / 2, (y0 + y1) / 2
+    return bool(box) and box[0] <= x <= box[2] and box[1] <= y <= box[3]
+
+
+def retext(elements: list[dict], lines: list[dict]) -> None:
+    """Give elements detected with the first reading the text a person corrected (a line with
+    `read`, what the model had read). Mutates elements. (The review screen has the same rule:
+    `retext` in scans.ts.)"""
+    for line in lines:
+        if line.get("left_out") or line.get("read") in (None, line["text"]):
+            continue
+        for e in elements:
+            if e["page"] != line["page"]:
+                continue
+            parts = {"L": e.get("items"), "Table": e.get("cells")}.get(e["type"], [e])
+            for part in parts or []:
+                old = part.get("text")
+                if old is None or not _centre_in(line, part.get("bbox")):
+                    continue
+                if old.count(line["read"]) == 1:
+                    part["text"] = " ".join(
+                        old.replace(line["read"], line["text"]).split()
+                    )
+                elif _within(line["bbox"], part["bbox"]):
+                    part["text"] = _text_in(lines, e["page"], part["bbox"])
+
+
+def _within(inner: list[float], outer: list[float]) -> bool:
+    """Whether most of a line's length is in a box: a line that runs over several table cells is
+    not the text of one of them."""
+    length = min(inner[2], outer[2]) - max(inner[0], outer[0])
+    return length >= 0.8 * (inner[2] - inner[0])
+
+
+def _text_in(lines: list[dict], page: int, box: list[float]) -> str:
+    here = [x for x in used(lines) if x["page"] == page and _centre_in(x, box)]
+    here.sort(key=lambda x: (-x["bbox"][3], x["bbox"][0]))
+    return " ".join(x["text"] for x in here)
 
 
 def lines_problem(lines: object, pages: int) -> str | None:
@@ -119,6 +167,11 @@ def lines_problem(lines: object, pages: int) -> str | None:
             return f"recognised line {i}: bbox must be [x0, y0, x1, y1] with x0<=x1, y0<=y1"
         if not isinstance(x.get("text"), str) or len(x["text"]) > 2000:
             return f"recognised line {i}: text must be text of at most 2000 characters"
+        if any(
+            not isinstance(x.get(key, ""), str) or len(x.get(key, "")) > 2000
+            for key in ("read", "other")
+        ):
+            return f"recognised line {i}: read and other must be text of at most 2000 characters"
         if not isinstance(x.get("checked", False), bool):
             return f"recognised line {i}: checked must be true or false"
     return None
@@ -215,7 +268,20 @@ def _engine():
 
 
 def _read(image) -> list[tuple]:
-    found = _engine()(image)
+    import cv2
+
+    engine = _engine()
+    found = engine(image)
     if found.boxes is None or found.txts is None:
         return []
-    return list(zip(found.boxes, found.txts, found.scores, strict=True))
+    height, width = image.shape[:2]
+    crops = []
+    for corners in found.boxes:
+        x0, y0 = (max(0, int(v) - 3) for v in corners.min(0))
+        x1, y1 = corners.max(0)
+        crop = image[y0 : min(height, int(y1) + 4), x0 : min(width, int(x1) + 4)]
+        crops.append(
+            cv2.resize(crop, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
+        )
+    again = engine.recognize_txt(crops).txts
+    return list(zip(found.boxes, found.txts, found.scores, again, strict=True))

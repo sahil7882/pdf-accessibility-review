@@ -15,6 +15,7 @@ from pdf_accessibility_review.recognise import (
     lines_problem,
     pages_without_text,
     recognise,
+    retext,
     used,
 )
 from pdf_accessibility_review.review import attestation
@@ -247,8 +248,54 @@ def test_the_app_reads_a_scan_before_detecting(tmp_path, monkeypatch):
     assert reviewed["source"] == str(store.original(doc.id).resolve())
     assert len(reviewed["recognised"]) == 3
 
-    # A refresh keeps the text as a person left it.
-    reviewed["recognised"][0]["checked"] = True
+    # A refresh keeps the text as a person left it, also in the elements.
+    line = reviewed["recognised"][0]
+    line["bbox"] = [72, 700, 200, 714]  # where the stand-in detector finds the title
+    line |= {"checked": True, "read": line["text"], "text": "Yearly report"}
     blocks = store.read_json(doc.id, "blocks.json")
     again, _ = worker.make_proposals(store, doc.id, blocks, keep=reviewed)
     assert again["recognised"][0]["checked"] is True
+    assert again["elements"][0]["text"] == "Yearly report"
+
+
+def test_a_second_reading_is_kept_where_it_differs(tmp_path):
+    path = scan(tmp_path / "s.pdf")
+    box = [(0, 0), (9, 0), (9, 9), (0, 9)]
+    lines = recognise(
+        path,
+        [1],
+        read=lambda _: [
+            (box, "metin June", 0.99, "met in June"),
+            (box, "the  same", 0.99, "the same"),
+            (box, "~x", 0.2, "x"),
+        ],
+    )
+    assert [x.get("other") for x in lines] == ["met in June", None, None]
+
+
+def test_corrections_reach_the_elements_detected_with_the_first_reading():
+    def line(y, text, **more):
+        return {"page": 1, "bbox": [100, y, 300, y + 12], "text": text, **more}
+
+    def cell(x, text):
+        return {"bbox": [x, 300, x + 100, 320], "text": text}
+
+    elements = [
+        {"type": "P", "page": 1, "bbox": [90, 480, 310, 530], "text": "He metin June. A-B plan."},
+        {"type": "L", "page": 1, "bbox": [90, 390, 310, 420],
+         "items": [{"bbox": [90, 395, 310, 415], "text": "1. itern"}]},
+        {"type": "Table", "page": 1, "bbox": [100, 300, 300, 320],
+         "cells": [cell(100, "Essays"), cell(200, "2O%")]},
+    ]  # fmt: skip
+    retext(
+        elements,
+        [
+            line(510, "He met in June.", read="He metin June."),
+            line(490, "A B plan.", read="AB plan."),  # joined otherwise
+            line(400, "1. item", read="1. itern"),
+            line(305, "Essays 20%", read="Essays 2O%"),  # over two cells
+        ],
+    )
+    assert elements[0]["text"] == "He met in June. A B plan."
+    assert elements[1]["items"][0]["text"] == "1. item"
+    assert [c["text"] for c in elements[2]["cells"]] == ["Essays", "2O%"]

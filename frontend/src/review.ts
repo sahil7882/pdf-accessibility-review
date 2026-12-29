@@ -3,6 +3,7 @@
 // edit state, so they update as the reviewer works. None of them is a PDF/UA verdict: they
 // point at what a person should look at.
 
+import { isOpen } from "./scans";
 import type { Artifact, BBox, Element, ListItem, RecognisedLine, ReviewFlag, Role, TableCell, TagsChoice } from "./types";
 
 export type NoteLevel = ReviewFlag["level"];
@@ -412,7 +413,7 @@ export function openDecisions(elements: Element[], artifacts: Artifact[], contex
     langGuessed && "the document language: a guess to confirm",
   ].filter((l): l is string => Boolean(l));
   const keep = context.tagsChoice === "keep";
-  const unread = keep ? [] : (context.recognised ?? []).filter((l) => !l.left_out && !l.checked);
+  const unread = keep ? [] : (context.recognised ?? []).filter(isOpen);
   const scans = unread.length ? Math.min(...unread.map((l) => l.page)) : null;
   if (scans !== null) {
     const n = new Set(unread.map((l) => l.page)).size;

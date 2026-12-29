@@ -31,7 +31,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 from pdf_accessibility_review import logs
-from pdf_accessibility_review.recognise import pages_without_text, recognise, used
+from pdf_accessibility_review.recognise import (
+    pages_without_text,
+    recognise,
+    retext,
+    used,
+)
 from pdf_accessibility_review.server.store import PROCESSING_DONE, Store
 from pdf_accessibility_review.text_layer import add_text_layer
 
@@ -168,6 +173,8 @@ def make_proposals(
         # Text a person has corrected survives a refresh.
         recognised=(keep or {}).get("recognised") or blocks.get("recognised"),
     )
+    # The layout was detected with the text as it was first read.
+    retext(reviewed["elements"], reviewed.get("recognised") or [])
     store.write_json(
         doc_id,
         "proposal_detected.json",

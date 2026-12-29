@@ -1643,6 +1643,46 @@ test("a passage in another language is found, corrected and read with its voice"
   expect(saved.at(-1)!.edits).toEqual(["#2 P marked as French (Canada)"]);
 });
 
+test("the text of a scan is compared line by line, corrected and marked, by keyboard", async ({ page }) => {
+  const first = REVIEWED.elements[1];
+  const [x0, , x1, y1] = first.bbox;
+  const line = (k: number, text: string, over = {}) => ({ page: 1, bbox: [x0, y1 - 14 * (k + 1), x1, y1 - 14 * k - 2] as Element["bbox"], text, score: 0.99, ...over });
+  const recognised = [line(0, "The committee metin June."), line(1, "It agreed ona plan.", { other: "It agreed on a plan." }), { ...line(0, "Page two"), page: 2 }];
+  const elements = REVIEWED.elements.map((e, i) => (i === 1 ? { ...e, text: "The committee metin June. It agreed ona plan." } : e));
+  const saved = await mockApi(page, { ...REVIEWED, elements, recognised });
+  await openReview(page);
+  await expect(page.getByText("the text of 2 scanned pages: read by a model")).toBeVisible();
+  await page.getByRole("button", { name: /^#2 P, reading order 2/ }).click();
+  await page.getByRole("button", { name: "Correct the text of this scan" }).click();
+  const list = page.getByRole("list", { name: "Lines read on page 1" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByText("Read a second time as:")).toHaveCount(1);
+  await expectNoAxeViolations(page);
+
+  await page.getByRole("textbox", { name: "Text of line 1" }).fill("The committee met in June.");
+  await page.keyboard.press("Enter"); // right, and on to the next line
+  await expect(page.getByRole("textbox", { name: "Text of line 2" })).toBeFocused();
+  await expect(page.getByText("1 of 2 compared")).toBeVisible();
+  await page.getByRole("button", { name: "Use this for line 2" }).click();
+  await expect(page.getByRole("textbox", { name: "Text of line 2" })).toHaveValue("It agreed on a plan.");
+  await page.getByRole("button", { name: "Line 2 is right" }).click();
+  await expect(page.getByText("Every line on this page is compared")).toBeVisible();
+  await expect(page.locator(".page-text")).toHaveText("The committee met in June. It agreed on a plan.");
+  await expectNoAxeViolations(page);
+
+  await page.getByRole("button", { name: "Go to page 2" }).click();
+  await page.getByRole("button", { name: "I compared them all" }).click();
+  await expect(page.getByText("the text of 2 scanned pages")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to page" }).click();
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(saved.at(-1)!.recognised).toMatchObject([
+    { text: "The committee met in June.", read: "The committee metin June.", checked: true },
+    { text: "It agreed on a plan.", read: "It agreed ona plan.", checked: true },
+    { text: "Page two", checked: true },
+  ]);
+});
+
 test("several elements get a language at once", async ({ page }) => {
   const saved = await mockApi(page);
   await openReview(page);

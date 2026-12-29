@@ -139,6 +139,10 @@ export interface RecognisedLine {
   left_out?: boolean;
   /** A person compared it with the page. */
   checked?: boolean;
+  /** What the model had read, once a person changed the text. */
+  read?: string;
+  /** What the model read the second time, where that differs: look here first. */
+  other?: string;
 }
 
 export type TagsChoice = "retag" | "repair" | "keep";
