@@ -50,7 +50,9 @@ read by RapidOCR with the PP-OCRv6 models in its package, on OpenCV. The lines g
 as `recognised` and onto a copy of the PDF as invisible text (`text_layer.py`: rendering mode 3, an
 embedded font of plain boxes with a Unicode map, the page's own content untouched). Detection works
 on that copy, and so does the review screen. The score of a line does not show whether it is right:
-wrong words come with a high one. Marks with a score under 0.5 are listed as `left_out` and not used.
+wrong words come with a high one. So each line is read again, enlarged, and a second reading that
+differs is kept as `other`: on six pages with known text that marked 34 of 279 lines, among them 14
+of the 17 with a mistake. Neither reading is right clearly more often, so the first one is used. Marks with a score under 0.5 are listed as `left_out` and not used.
 Not handled: handwriting, pages lying on their side, formulas, and alphabets the models don't cover.
 
 Docling gives some blocks no text although the page has text under them: formulas (its formula
@@ -88,7 +90,7 @@ own.
   "formulas_choice": "manual | model | leave_out | null",
   "formulas_left_out": 0,
   "recognised": [{"page": 1, "bbox": [x0, y0, x1, y1], "text": "a line of a scanned page",
-                  "score": 0.98, "checked": true}],
+                  "score": 0.98, "other": "a line of a scanned pago", "checked": true}],
   "characters": [{"font": "ABCDEF+CMEX10", "code": 20, "text": "⎡"}],
   "edits": ["human-readable log of reviewer edits (audit trail)"],
   "dropped": [{"type": "…", "page": 1, "text": "…"}],
@@ -148,7 +150,10 @@ Rules:
   a copy of the original, which the writer then tags; the page picture stays an Artifact. Each
   Figure on such a page without words in it gets one invisible character, since a tag has to hold
   something and a part of the page's picture can't be tagged by itself. Pixels are compared with the
-  original, text with the copy. A line counts as compared by a person when it has `checked: true`;
+  original, text with the copy. The reviewer corrects `text`; `read` then keeps what the model had read, and the elements
+  the line is part of get the new text (`retext`, in recognise.py for proposals and scans.ts for
+  the review). A line emptied by the reviewer is not text. The review screen takes the words of a
+  scanned page from these lines, not from the PDF. A line counts as compared by a person when it has `checked: true`;
   the export, the report and the XMP record (`RecognisedLinesUnchecked`) say how many are not. With
   `tags_choice: "keep"` no text is added, and the export says so.
 - **Already-tagged originals:** `tags_choice` is present only when the original already has a

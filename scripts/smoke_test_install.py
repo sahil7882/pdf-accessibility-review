@@ -36,6 +36,7 @@ STRUCTURE = [
     "text",
 ]
 TABLE_CELLS = 12
+SCAN = SAMPLE.with_name("syllabus_scanned.pdf")
 
 
 def main() -> int:
@@ -86,6 +87,12 @@ def main() -> int:
         said = run("export", "reviewed.json", "-o", "out.pdf", "--check")
         if "machine checks passed" not in said or not (work / "out.pdf").is_file():
             raise SystemExit("FAILED: the export did not pass the machine checks")
+        shutil.copy(SCAN, work / "scan.pdf")
+        run("detect", "scan.pdf", "-o", "scan.json")
+        lines = json.loads((work / "scan.json").read_text("utf-8")).get("recognised")
+        if "History 210: The Modern World" not in [x["text"] for x in lines or []]:
+            raise SystemExit("FAILED: the scanned page was not read")
+        print(f"the scan was read: {len(lines)} lines", flush=True)
         check_server(app, work, env)
         print("\nPASSED")
     return 0

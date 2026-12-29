@@ -29,6 +29,8 @@ work.
   row, nest list items in the item before them, keep an item's second paragraph or table inside
   that item, mark images that say nothing as decorative and headers and footers as decoration.
 - Tag a table of contents entry by entry, each at its level, found and split up for you to check.
+- Work on scans, too: the text of scanned pages is read on your computer, and you compare it with the
+  page line by line and correct it. The page itself stays as it was scanned.
 - Add many PDFs at once, or a whole folder from the command line, and see where each one stands in one
   overview report.
 - Mark passages in another language, such as a French quotation in an English report, so a screen
@@ -79,7 +81,9 @@ EU businesses that have to publish accessible PDFs.
 ## System requirements
 
 - Windows, Linux, or a Mac with Apple silicon and macOS 15 or later; tested on Windows 11.
-- Scanned PDFs (pictures of pages, without real text) aren't supported yet.
+- Scanned pages take longer: roughly 5 to 10 seconds each. The text recognition reads about 50
+  languages, most of them in the Latin alphabet, plus Chinese and Japanese. It can't read
+  handwriting, pages lying on their side, or alphabets such as Arabic and Cyrillic.
 - No GPU needed: detection always runs on the CPU, so every computer gets the same result. We suggest at least 8 GB of RAM, and 16 GB for long documents.
 - A few GB of disk for the Python environment (PyTorch, Docling) and Docling's models, which
   download once on first use. After that it works offline: models load from the local cache

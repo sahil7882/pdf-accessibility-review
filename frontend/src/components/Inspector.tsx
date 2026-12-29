@@ -21,6 +21,7 @@ import {
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { boxText, pageRuns, textIn } from "../pageText";
 import { gridOf, type Axis, type TextFor } from "../tableGrid";
+import { linesOn } from "../scans";
 import { BOXED, describe, useReview } from "../store";
 import { useOpen, usePanels } from "../panels";
 import type { BBox, BoxTag, ListItem, TableCell } from "../types";
@@ -865,7 +866,7 @@ function TagHint({ index }: { index: number }) {
   return <p className="hint small">{hint}</p>;
 }
 
-export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: string } = {}) {
+export function Inspector({ pdf, docId, onCompare }: { pdf?: PDFDocumentProxy; docId?: string; onCompare?: (page: number) => void } = {}) {
   const reviewed = useReview((s) => s.reviewed);
   const index = useReview((s) => s.selected);
   const retag = useReview((s) => s.retag);
@@ -1091,6 +1092,11 @@ export function Inspector({ pdf, docId }: { pdf?: PDFDocumentProxy; docId?: stri
                 <blockquote className="page-text" lang={e.lang ?? reviewed!.lang} tabIndex={0} aria-labelledby="page-text-label">
                   {e.text}
                 </blockquote>
+                {onCompare && linesOn(reviewed!.recognised, e.page).length > 0 && (
+                  <button type="button" className="link-button" onClick={() => onCompare(e.page)}>
+                    Correct the text of this scan
+                  </button>
+                )}
               </div>
             )}
 

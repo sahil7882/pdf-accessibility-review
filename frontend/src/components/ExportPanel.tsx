@@ -14,6 +14,8 @@ interface Props {
   doc: DocumentInfo;
   startError: string | null;
   onExport: () => void;
+  /** Open the lines read on a scanned page. */
+  onCompare: (page: number) => void;
   onJump: (index: number) => void; // select an element and show it
   fontRules: string[]; // rules the original's fonts fail: expected, and not fixable by tagging
   confirming: boolean; // export was asked for with decisions open
@@ -25,7 +27,7 @@ const REMINDER =
 
 /** Export the tagged PDF and show what the machine checks found. Wording: a pass is
  * "machine checks passed", never a claim that the document is accessible. */
-export function ExportPanel({ doc, startError, onExport, onJump, fontRules, confirming, onConfirming: setConfirming }: Props) {
+export function ExportPanel({ doc, startError, onExport, onJump, fontRules, confirming, onConfirming: setConfirming, onCompare }: Props) {
   const exporting = doc.export_status === "exporting";
   const elements = useReview((s) => s.reviewed?.elements);
   const artifacts = useReview((s) => s.reviewed?.artifacts);
@@ -66,7 +68,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
     }
     if (open.first !== null) return onJump(open.first);
     if (open.language) return document.getElementById("doc-lang")?.focus();
-    if (open.scans) return onJump(Math.max(0, (elements ?? []).findIndex((e) => e.page >= open.scans!)));
+    if (open.scans) return onCompare(open.scans);
     // Only headers/footers are open: take the reviewer to that card.
     const heading = document.querySelector<HTMLButtonElement>("#furniture-heading button");
     heading?.scrollIntoView({ block: "start", behavior: scrollHow() });

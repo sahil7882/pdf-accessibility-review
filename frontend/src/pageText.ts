@@ -3,6 +3,8 @@
 // writer uses for text chunks. This is a preview: the writer decides what is tagged.
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { scanRuns } from "./scans";
+import { useReview } from "./store";
 import type { BBox } from "./types";
 
 /** A text run, its centre in contract space (displayed page, points, origin bottom-left). */
@@ -15,6 +17,9 @@ export interface Run {
 const cache = new WeakMap<PDFDocumentProxy, Map<number, Promise<Run[]>>>();
 
 export function pageRuns(pdf: PDFDocumentProxy, page: number): Promise<Run[]> {
+  // A scanned page: the text as the reviewer has corrected it, not as it was first read.
+  const scanned = scanRuns(useReview.getState().reviewed?.recognised, page);
+  if (scanned) return Promise.resolve(scanned);
   let byPage = cache.get(pdf);
   if (!byPage) cache.set(pdf, (byPage = new Map()));
   let runs = byPage.get(page);

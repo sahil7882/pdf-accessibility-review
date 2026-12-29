@@ -16,6 +16,7 @@ import {
   itemLevel,
   MODEL_READ,
   pageRanges,
+  pagesText,
   subtreeEnd,
   tableJoin,
   tagOf,
@@ -26,6 +27,7 @@ import {
 } from "./review";
 import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, type TextFor } from "./tableGrid";
 import { LANG_FLAGS, languageName, langUnchecked, sameLanguage, validLang } from "./languages";
+import { isOpen, retext } from "./scans";
 import type {
   Artifact,
   BBox,
@@ -116,6 +118,11 @@ export interface ReviewState {
   /** Elements in another language than the document (with all their page parts); null: in the
    * document's. Returns what was done, or null. */
   setLanguage: (indexes: number[], lang: string | null) => string | null;
+  /** The text of a line read on a scanned page (position in `recognised`), as the reviewer has it,
+   * and whether they compared it with the page. The elements it is part of follow. */
+  setLine: (line: number, text: string, checked: boolean) => void;
+  /** The reviewer compared these lines with the page: they are right. */
+  checkLines: (lines: number[]) => void;
   /** Merge table row/column `k` with the next one (a wrapped cell read as a second line). */
   mergeTableLines: (index: number, axis: Axis, k: number, textFor?: TextFor) => void;
   /** Split table row/column `k` in two at its middle (two lines read as one). */
@@ -726,6 +733,42 @@ export const useReview = create<ReviewState>()((set, get) => {
       return label;
     },
 
+    setLine: (line, text, checked) => {
+      const l = get().reviewed?.recognised?.[line];
+      const value = text.replace(/\s+/g, " ").trim();
+      if (!l || (l.text === value && Boolean(l.checked) === checked)) return;
+      const what =
+        l.text !== value
+          ? value
+            ? `corrected: "${l.text}" is "${value}"`
+            : `emptied: "${l.text}" is not text`
+          : checked
+            ? "compared"
+            : "to compare again";
+      command(`scanned page ${l.page}: line ${what}`, (d) => {
+        const target = d.recognised![line];
+        const old = target.text;
+        if (old !== value) {
+          target.read ??= old;
+          target.text = value;
+          if (target.read === value) delete target.read;
+          retext(d.elements, d.recognised!, target, old);
+        }
+        if (checked) target.checked = true;
+        else delete target.checked;
+      });
+    },
+
+    checkLines: (lines) => {
+      const all = get().reviewed?.recognised ?? [];
+      const change = lines.filter((i) => all[i] && isOpen(all[i]));
+      if (!change.length) return;
+      const pages = pagesText([...new Set(change.map((i) => all[i].page))]);
+      command(`scanned ${pages}: ${change.length} line${change.length === 1 ? "" : "s"} compared`, (d) => {
+        for (const i of change) d.recognised![i].checked = true;
+      });
+    },
+
     listToParagraphs: (index) => {
       const e = get().reviewed?.elements[index];
       const items = e?.type === "L" ? e.items : undefined;
@@ -979,6 +1022,8 @@ export const useReview = create<ReviewState>()((set, get) => {
         label,
         (d) => {
           d.elements = proposal.elements;
+          // They were detected with the text as it was first read.
+          for (const l of d.recognised ?? []) if (l.read !== undefined) retext(d.elements, d.recognised!, l, l.read);
           d.artifacts = proposal.artifacts;
           d.elements_from = source;
           d.tags_choice = choice;

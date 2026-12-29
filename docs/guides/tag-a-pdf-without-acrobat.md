@@ -18,8 +18,9 @@ are headers, what a picture shows, and the order to read it all in. Screen reade
 
 - **Do you still have the Word or PowerPoint file?** Then it is usually easier to use headings and alt
   text there, and to save it as a tagged PDF.
-- **Is the PDF a scan?** Then it holds pictures of pages instead of text, and this app can't tag it yet.
-  If you can't select words in a PDF viewer, it is a scan.
+- **Is the PDF a scan?** If you can't select words in a PDF viewer, it is one. The app then reads the
+  text from the pictures. Open "Scanned text" above each page and compare every line with its picture:
+  the app is just as sure of its mistakes.
 - **Is it tagged already?** The app tells you, and lets you repair its tags or tag it again.
 
 ## 1. Install the app
