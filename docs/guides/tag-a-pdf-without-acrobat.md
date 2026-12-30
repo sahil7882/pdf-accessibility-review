@@ -111,6 +111,8 @@ bottom before you export. What sounds wrong there sounds wrong to a listener too
 A fillable form has a **Form fields** card. A screen reader says a field's name, so "First name" has to be
 the name of the box next to it.
 
+![A registration form with its fields outlined. The Form fields card on the right says "14 to check". First name and Last name are marked "Checked by you". Email and Comments have a check mark to press, and the Email field is marked on the page.](../screenshots/form-fields.png)
+
 - The app suggests names from the form itself or from the words next to each field. Press the check mark
   when a name is right, or type a better one. The arrow shows you the field on the page.
 - Buttons that answer one question, such as "Yes" and "No", need the question too.
@@ -118,6 +120,10 @@ the name of the box next to it.
   place in **Read as text**.
 - If the PDF is digitally signed, the app says so and asks before it exports: the tagged copy is no longer
   validly signed. Keep the original.
+
+**Read as text** shows what a screen reader will say for each field:
+
+![The form as text. It says "First name, edit, required", then "Last name, edit, required", "Email, edit" and, for the radio buttons, "Meal: Vegetarian, radio button, required".](../screenshots/form-read-as-text.png)
 
 ### Headers, footers and language
 
