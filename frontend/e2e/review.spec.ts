@@ -2180,7 +2180,12 @@ test("form fields: names are checked, corrected and accepted; a field is moved, 
   await card.getByRole("textbox", { name: "Question for the buttons on page 1" }).fill("Will you come?");
   await card.getByRole("textbox", { name: "Question for the buttons on page 1" }).press("Tab");
   await expect(status).toHaveText("3 to check");
+  // Accepting a name must not move the rows below: the next check mark stays under the pointer.
+  const height = async () => (await card.getByRole("listitem").first().boundingBox())!.height;
+  const before = await height();
   await card.getByRole("button", { name: "Name of the text field on page 1: Name: right as it is" }).click();
+  await expect(card.getByText("Checked by you.").first()).toBeVisible();
+  expect(await height()).toBe(before);
   await expect(card.getByRole("textbox", { name: "Name of the text field on page 1: Name" })).toBeFocused();
   await expect(status).toHaveText("2 to check");
   await card.getByRole("button", { name: "The 2 suggestions shown here are right" }).click();
@@ -2223,7 +2228,10 @@ test("a signed PDF: said on opening, and asked before every export", async ({ pa
   await expect(banner).toHaveCount(0);
 
   await expect(page.getByText("No open decisions")).toBeVisible();
+  // Also from further down the cards, the question comes into view, not just its buttons.
+  await page.locator(".pane-right").evaluate((pane) => pane.scrollTo(0, pane.scrollHeight));
   await page.getByRole("button", { name: "Export PDF" }).click();
+  await expect(page.locator("#confirm-export-text")).toBeInViewport({ ratio: 1 });
   await expect(page.getByText("Export a copy without a valid signature?")).toBeVisible();
   await expect(page.getByRole("button", { name: "Don't export" })).toBeFocused();
   await expectNoAxeViolations(page);

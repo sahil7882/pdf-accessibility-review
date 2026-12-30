@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
+
 if TYPE_CHECKING:
     from PIL import Image
 
@@ -50,6 +52,7 @@ class Suggestion:
     image_png: bytes  # the crop the model read, for the side-by-side check
 
 
+@one_at_a_time
 def crop(pdf: Path, page: int, bbox: list[float]) -> Image.Image:
     """The box on a 1-based page, rendered at RENDER_SCALE. bbox in PDF points, origin bottom-left."""
     import pypdfium2 as pdfium

@@ -19,6 +19,7 @@ import pypdfium2 as pdfium
 from pypdfium2 import raw
 
 from pdf_accessibility_review.form_fields import field_states
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
 from pdf_accessibility_review.wording import count
 
 # Elements whose subtree is read as one piece of text in `structure_tree`.
@@ -48,6 +49,7 @@ class Fidelity:
     notes: list[str] = field(default_factory=list)
 
 
+@one_at_a_time
 def fidelity(
     original: Path, tagged: Path, scale: float = 2, text_reference: Path | None = None
 ) -> Fidelity:
@@ -128,6 +130,7 @@ def _text_objects(doc: pdfium.PdfDocument):
             yield i, raw.FPDFPageObj_GetMarkedContentID(obj.raw), text
 
 
+@one_at_a_time
 def tagged_text_by_page(pdf_path: Path) -> list[str]:
     """Per page, the text inside marked content (what the structure tree can reach), spaces
     collapsed. Artifacts carry no MCID, so they are left out."""
@@ -142,6 +145,7 @@ def tagged_text_by_page(pdf_path: Path) -> list[str]:
     return [" ".join(" ".join(p).split()) for p in parts]
 
 
+@one_at_a_time
 def tagged_text_ratio(pdf_path: Path) -> float:
     """Share of the document's text characters that are inside marked content."""
     doc = pdfium.PdfDocument(str(pdf_path))
@@ -202,6 +206,7 @@ def _field_said(tag: pikepdf.Dictionary) -> str:
     return "" if "/Alt" in tag else "  | (no name)"
 
 
+@one_at_a_time
 def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
     """The structure tree, one line per element, with alt text, table scope and the text under
     leaf-like elements (headings, P, Lbl, LBody, Figure, TH, TD): what a screen reader announces,

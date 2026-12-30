@@ -33,6 +33,7 @@ from pdf_accessibility_review.existing_tags import (
 )
 from pdf_accessibility_review.languages import primary, same_language, valid_lang
 from pdf_accessibility_review.lists import MAX_LEVEL, level_of, normalized
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
 from pdf_accessibility_review.semantic_tags import TEXT_ROLES
 
 BBox = list[float]
@@ -816,6 +817,7 @@ def _join(texts) -> str:
 # --- the page content -------------------------------------------------------------------------
 
 
+@one_at_a_time
 def _locate(
     pdf_path: Path, referenced_by_page: dict[int, set[int]]
 ) -> tuple[dict[tuple[int, int], Located], dict[int, list[BBox]]]:

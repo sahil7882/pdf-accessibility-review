@@ -37,6 +37,7 @@ STRUCTURE = [
 ]
 TABLE_CELLS = 12
 SCAN = SAMPLE.with_name("syllabus_scanned.pdf")
+FORM = SAMPLE.with_name("registration_form.pdf")
 
 
 def main() -> int:
@@ -93,6 +94,12 @@ def main() -> int:
         if "History 210: The Modern World" not in [x["text"] for x in lines or []]:
             raise SystemExit("FAILED: the scanned page was not read")
         print(f"the scan was read: {len(lines)} lines", flush=True)
+        shutil.copy(FORM, work / "form.pdf")
+        run("detect", "form.pdf", "-o", "form.json")
+        run("propose", "form.json", "form.pdf", "-o", "form-reviewed.json")
+        said = run("export", "form-reviewed.json", "-o", "form-out.pdf")
+        if "15 fields read where the page has them" not in said or "without a" in said:
+            raise SystemExit("FAILED: the fields of the form were not named and placed")
         check_server(app, work, env)
         print("\nPASSED")
     return 0

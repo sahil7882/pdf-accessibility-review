@@ -53,7 +53,8 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, unna
   }, [confirming, unfold]);
   useEffect(() => {
     if (confirming) {
-      reviewFirst.current?.scrollIntoView({ block: "nearest", behavior: scrollHow() });
+      // The question with its buttons, not the buttons alone.
+      reviewFirst.current?.closest(".confirm-export")?.scrollIntoView({ block: "nearest", behavior: scrollHow() });
       reviewFirst.current?.focus({ preventScroll: true });
     }
   }, [confirming]);

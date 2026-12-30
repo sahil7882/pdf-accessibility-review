@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pikepdf
 
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
 from pdf_accessibility_review.wording import count
 
 # What the reviewer chose for an already-tagged original: tag it again from the reviewed
@@ -211,6 +212,7 @@ def _standard(name: str, roles: dict[str, str]) -> str:
     return name
 
 
+@one_at_a_time
 def _coverage(pdf_path: Path) -> Coverage:
     import pypdfium2 as pdfium
     from pypdfium2 import raw
