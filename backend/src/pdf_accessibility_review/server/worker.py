@@ -31,6 +31,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from pdf_accessibility_review import logs
+from pdf_accessibility_review.form_fields import XfaOnlyForm, refuse_xfa_only
 from pdf_accessibility_review.recognise import (
     pages_without_text,
     recognise,
@@ -91,6 +92,7 @@ def _process(
         t = now
 
     try:
+        refuse_xfa_only(original)
         pages = _page_count(original)
         log.info("%s: processing %d pages", doc_id, pages)
         store.update(doc_id, status=stage, pages=pages, error=None)
@@ -138,6 +140,9 @@ def _process(
 
         store.update(doc_id, status="ready")
         log.info("%s: ready in %.1f s", doc_id, time.perf_counter() - began)
+    except XfaOnlyForm as exc:  # nothing went wrong: say why as it is
+        log.info("%s: refused: a form that exists only as XFA", doc_id)
+        store.update(doc_id, status="failed", error=str(exc))
     except Exception as exc:  # logged and recorded for the UI; the worker keeps going
         log.exception("%s: failed while %s", doc_id, stage)
         store.update(

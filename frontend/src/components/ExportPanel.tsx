@@ -254,6 +254,12 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
             <p className="small">Exported without their own tag: {r.semantic_tags_skipped.join("; ")}.</p>
           )}
           {!!r.links?.length && <p className="small">Links: {r.links.join("; ")}.</p>}
+          {!!r.fields?.length && <p className="small">Form: {r.fields.join("; ")}.</p>}
+          {!!r.fields_skipped?.length && (
+            <p className="small">
+              Form, needs a look: {r.fields_skipped.map((x) => x.replace(/^WARNING /, "")).join("; ")}.
+            </p>
+          )}
           {!!r.links_skipped?.length && (
             <p className="small">Link descriptions not written: {r.links_skipped.join("; ")}.</p>
           )}

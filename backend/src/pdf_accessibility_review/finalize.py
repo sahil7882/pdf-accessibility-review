@@ -43,6 +43,11 @@ import pikepdf
 
 from pdf_accessibility_review.actualtext import restore_actual_text
 from pdf_accessibility_review.continuations import merge_continuations, pair_parts
+from pdf_accessibility_review.form_fields import (
+    FormReport,
+    find_hosts,
+    write_fields,
+)
 from pdf_accessibility_review.header_texts import apply_header_texts
 from pdf_accessibility_review.language_tags import apply_languages, find_languages
 from pdf_accessibility_review.links import read_links, write_links
@@ -187,6 +192,10 @@ class FinalizeResult:
     # How the links are described (report lines), and descriptions that could not be written.
     links: list[str] = field(default_factory=list)
     links_skipped: list[str] = field(default_factory=list)
+    # How the fields of a form are named and placed (report lines), and what could not be done.
+    fields: list[str] = field(default_factory=list)
+    fields_skipped: list[str] = field(default_factory=list)
+    fields_unchecked: int = 0  # names nobody has checked
 
 
 def finalize(
@@ -202,6 +211,8 @@ def finalize(
     elements: list[dict] | None = None,
     bookmarks: str | None = None,
     links: list[dict] | None = None,
+    form: FormReport | None = None,
+    fields: list[dict] | None = None,
 ) -> FinalizeResult:
     """Write `dst` from the tagged `src`. `continuation_map` defaults to the writer's
     `src.map.json` when that file exists. `original` is the untouched file the writer tagged
@@ -209,7 +220,8 @@ def finalize(
     no Unicode meaning; `elements` the reviewed elements (for the header texts of empty header
     cells, and the bookmarks built from the headings); `bookmarks` "headings" replaces an
     original's bookmarks with those, "keep" (or None) keeps them; `links` the reviewer's
-    descriptions of links (written, with defaults for the others, when `original` is given). Raises MergeError (writing nothing) if the merge can't be done safely."""
+    descriptions of links (written, with defaults for the others, when `original` is given); `form` the original's form
+    (`read_fields`) and `fields` the reviewer's names for its fields. Raises MergeError (writing nothing) if the merge can't be done safely."""
     result = FinalizeResult()
     map_path = Path(f"{src}.map.json")
     if continuation_map is None and map_path.exists():
@@ -225,6 +237,9 @@ def finalize(
         blocks = find_targets(pdf, continuation_map or [])
         roles = find_roles(pdf, continuation_map or [], elements or [])
         languages = find_languages(pdf, continuation_map or [], elements or [], lang)
+        hosts = None
+        if form is not None and elements is not None:
+            hosts = find_hosts(pdf, continuation_map or [], elements, form)
         # The Table and L parts (the map also names the paragraphs put in list items).
         parts = [p for p in continuation_map or [] if p["type"] in ("Table", "L")]
         list_parts = [p for p in parts if p["type"] == "L"]
@@ -260,6 +275,10 @@ def finalize(
         moved += [t.elem for t in roles.found if t.table is not None]
         spoken = apply_languages(languages, moved, lang)
         result.languages, result.languages_skipped = spoken.lines, spoken.skipped
+        if form is not None:
+            named = write_fields(pdf, form, fields, hosts)
+            result.fields, result.fields_skipped = named.lines, named.skipped
+            result.fields_unchecked = named.unchecked
         # After the merge: a table joined across pages is linked as one grid.
         result.headers_linked = link_headers(pdf).linked
 

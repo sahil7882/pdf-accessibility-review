@@ -20,6 +20,7 @@ Endpoints (all under /api, JSON unless noted):
   GET    /documents/{id}/existing-tags    how much of an already-tagged original is tagged, by what
   GET    /documents/{id}/bookmarks        how many bookmarks the original has
   GET    /documents/{id}/links            its links: what each says and where it leads
+  GET    /documents/{id}/fields           its form fields: what each is called and where it is read
   GET    /documents/{id}/checks           checks by a person; PUT to record them
   GET    /documents/{id}/report.html      the accessibility report of the last export
   GET    /documents/{id}/proposal/{src}   proposed elements: from the layout model or its own tags
@@ -77,6 +78,11 @@ from pdf_accessibility_review.ai.providers import PROVIDERS, ProviderError, list
 from pdf_accessibility_review.ai.settings import AiSettings, NoKeychain, SettingsError
 from pdf_accessibility_review.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
 from pdf_accessibility_review.finalize import tool_name
+from pdf_accessibility_review.form_fields import (
+    element_fields_problem,
+    fields_problem,
+    read_fields,
+)
 from pdf_accessibility_review.formulas import Recognizer, TexTeller, crop, suggest
 from pdf_accessibility_review.header_texts import MAX_HEADER_TEXT
 from pdf_accessibility_review.language_tags import lang_problem
@@ -534,6 +540,20 @@ def create_app(
         ready(doc_id)
         found = read_links(store.original(doc_id))
         return {"links": [x.as_json() for x in found.links], "plain": found.plain}
+
+    @app.get("/api/documents/{doc_id}/fields", summary="Form fields of the original")
+    def original_fields(doc_id: str = DocId) -> dict:
+        """The uploaded PDF's form `fields`, in page order: what each is (`kind`), the `name` export
+        gives it and where that name comes from (`name_from`: `pdf`, `spoken`, `caption` or
+        `page`), its `group` when it is one of several buttons that answer one question, and its
+        `places`: boxes, and the element of the saved review its tag goes into. A `flag` marks a
+        field with `no-name`, or the `same-name` as another. Change a name in the reviewed
+        document's `fields`, by `page` and `index`; move a field with `fields` on an element.
+        `signed` counts digital signatures (an export makes them invalid); `xfa` says whether the
+        form has a second copy that export removes (`copy`) or has to keep (`partial`)."""
+        ready(doc_id)
+        reviewed = store.read_json(doc_id, "reviewed.json") or {}
+        return read_fields(store.original(doc_id), reviewed.get("elements")).as_json()
 
     @app.get(
         "/api/documents/{doc_id}/proposal/{source}",
@@ -1012,6 +1032,14 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
         )
     if body.get("links") is not None and (why := links_problem(body["links"], pages)):
         problems.append(why)
+    if body.get("fields") is not None and (
+        why := fields_problem(body["fields"], pages)
+    ):
+        problems.append(why)
+    if isinstance(body.get("elements"), list) and (
+        why := element_fields_problem(body["elements"])
+    ):
+        problems.append(why)
     if body.get("formulas_choice") not in (None, *FORMULA_CHOICES):
         problems.append(
             f"'formulas_choice' must be one of {', '.join(FORMULA_CHOICES)}, or null"
@@ -1155,6 +1183,9 @@ def run_export(store: Store, doc_id: str) -> None:
                 "bookmarks": result.finalize.bookmarks,
                 "links": result.finalize.links,
                 "links_skipped": result.finalize.links_skipped,
+                "fields": result.finalize.fields,
+                "fields_skipped": result.finalize.fields_skipped,
+                "fields_unchecked": result.finalize.fields_unchecked,
                 "report": result.summary(),
             },
         )

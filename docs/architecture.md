@@ -178,6 +178,20 @@ Rules:
   visible words should be read, or there are none. `index` is the annotation's place in the page's
   `/Annots` (the first, for a link that wraps over lines); a link whose box is not the same in the tagged
   file is reported and left. With `tags_choice: "keep"` nothing changes.
+- **Form fields:** the engine puts each field in a `Form` tag at the end of the document with the
+  alternative text "Annotation", which veraPDF accepts. `form_fields.py` reads the original's fields
+  before the writer runs, suggests a name for each, and picks the element it belongs in: the one that
+  holds the words that name it, the table cell it stands in, else the nearest element above. An
+  element's `fields` (annotation indexes on its page) is the reviewer's choice and wins. The export
+  marks the elements that get a field with `holds_fields`, so that the writer records them in its
+  map; finalize pairs them before the page parts are merged and moves the `Form` tags after every
+  other move. A field goes inside a P, LBody or table cell, and beside anything else. Names go to the
+  field's `/TU`. A group of buttons has one field: `/TU` holds its question and each button's name is the
+  `/Alt` of its tag, because the submitted values must stay as they are. A field without a name gets no
+  description at all, so that the machine check fails (7.18.1-3) instead of hiding it. Reviewer's names
+  are in `fields`: `{page, index, name?, question?}`. An XFA copy is removed when every field of its
+  template is in the normal form; Adobe's usage-rights signature is removed too, since any change breaks it. The
+  fidelity check draws the fields and compares their values, flags, options and actions.
 - **Table cells:** `header` "column" or "row" → `TH`; null → `TD`. An empty header cell is read as a
   blank header with every cell it heads, so the review asks the reviewer to make it a data cell
   (`header: null`) or give it `header_text`, the header it stands for. `header_texts.py` writes that

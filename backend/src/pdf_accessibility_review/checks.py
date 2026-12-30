@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,6 +17,9 @@ from pathlib import Path
 import pikepdf
 import pypdfium2 as pdfium
 from pypdfium2 import raw
+
+from pdf_accessibility_review.form_fields import field_states
+from pdf_accessibility_review.wording import count
 
 # Elements whose subtree is read as one piece of text in `structure_tree`.
 _LEAF_LIKE = {
@@ -53,11 +57,30 @@ def fidelity(
 
     result = Fidelity()
     a, b = pdfium.PdfDocument(str(original)), pdfium.PdfDocument(str(tagged))
+    fields = field_states(original)
+    if fields:  # else pdfium leaves out what the fields of a form show
+        # For an XFA form pdfium's logger recommends another build. The normal form is what counts.
+        log = logging.getLogger("pypdfium2")
+        level = log.level
+        log.setLevel(logging.ERROR)
+        try:
+            a.init_forms()
+            b.init_forms()
+        finally:
+            log.setLevel(level)
     t = pdfium.PdfDocument(str(text_reference)) if text_reference else a
     try:
         if len(a) != len(b):
             result.problems.append(f"page count {len(a)} -> {len(b)}")
             return result
+        after = field_states(tagged) if fields else {}
+        changed = sorted(
+            k for k in fields.keys() | after.keys() if fields.get(k) != after.get(k)
+        )
+        if changed:
+            result.problems.append(
+                f"{count(len(changed), 'form field')} changed: {', '.join(changed[:5])}"
+            )
         for i in range(len(a)):
             ia = a[i].render(scale=scale).to_pil().convert("RGB")
             ib = b[i].render(scale=scale).to_pil().convert("RGB")
@@ -162,8 +185,21 @@ def structure_counts(pdf_path: Path) -> dict[str, int]:
     return dict(counts)
 
 
-# What an item's LBody can hold besides its own text: a nested list, a paragraph, a table.
-_IN_ITEM = {"/L", "/P", "/Table", "/Caption", "/Note", "/BlockQuote"}
+# What an item's LBody can hold besides its own text: a nested list, a paragraph, a table, a form field.
+_IN_ITEM = {"/L", "/P", "/Table", "/Caption", "/Note", "/BlockQuote", "/Form"}
+
+
+def _field_said(tag: pikepdf.Dictionary) -> str:
+    """What the field in a Form tag is called."""
+    for kid in _kids(tag):
+        field = kid.get("/Obj") if isinstance(kid, pikepdf.Dictionary) else None
+        for _ in range(50):
+            if not isinstance(field, pikepdf.Dictionary):
+                break
+            if "/TU" in field:
+                return f"  | {field.TU}"
+            field = field.get("/Parent")
+    return "" if "/Alt" in tag else "  | (no name)"
 
 
 def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
@@ -226,12 +262,20 @@ def structure_tree(pdf_path: Path, width: int = 70) -> list[str]:
                 isinstance(k, pikepdf.Dictionary) and k.get("/S") == pikepdf.Name.Code
                 for k in _kids(node)
             )
+            if name == "Form":
+                line += _field_said(node)
             leaf = heading or (name in _LEAF_LIKE and not (name == "P" and holds_code))
             if leaf:
                 t = " ".join(text_of(node, page, name != "LBody").split())
                 line += f"  | {t[:width]}" if t else ""
             lines.append(line)
             if leaf and name not in ("TH", "TD", "LBody"):
+                for kid in _kids(node):  # its text is on its line, a field is not text
+                    if (
+                        isinstance(kid, pikepdf.Dictionary)
+                        and kid.get("/S") == pikepdf.Name.Form
+                    ):
+                        walk(kid, depth + 1, page)
                 return
             for kid in _kids(node):
                 if (

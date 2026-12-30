@@ -211,6 +211,7 @@ def _done(d: ReportData, keep: bool) -> list[str]:
         if edits:
             lines.append(f"The reviewer made {count(edits, 'change')}.")
     lines += [f"Links: {escape(_plural(x))}." for x in r.get("links") or []]
+    lines += [f"Form: {escape(_plural(x))}." for x in r.get("fields") or []]
     lines += [f"Bookmarks: {escape(_plural(x))}." for x in r.get("bookmarks") or []]
     for key, one, many in (
         (
@@ -289,6 +290,15 @@ def _open(d: ReportData, keep: bool) -> list[str]:
         lines.append("The language is a default that nobody confirmed.")
     if d.reviewed.get("lang_from") == "text":
         lines.append("The language was read from the text and nobody confirmed it.")
+    if n := d.result.get("fields_unchecked"):
+        lines.append(
+            f"{count(n, 'form field has', 'form fields have')} a suggested name that nobody "
+            "checked."
+        )
+    lines += [
+        f"Form: {escape(x.removeprefix('WARNING '))}."
+        for x in (d.result.get("fields_skipped") or [])[:50]
+    ]
     for warning in (d.result.get("writer_warnings") or [])[:50]:
         lines.append(f"The tag writer reported: {escape(warning)}")
     checks = d.checks["checks"]

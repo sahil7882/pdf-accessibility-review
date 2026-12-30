@@ -284,7 +284,8 @@ public final class ReviewedTagWriter {
      * {@code of}), since the structure tree has no other way to tell which /P it became.
      * A P or Figure with a {@code role} (Caption, Note, Formula ...) is recorded the same way: the engine
      * has no such objects, so its element gets that tag afterwards. So is a P, H or Figure with a language
-     * of its own ({@code lang}), which is written afterwards too.
+     * of its own ({@code lang}), which is written afterwards too, and one that a form field belongs in
+     * ({@code holds_fields}, set by the export), which gets the field's tag afterwards.
      */
     private void writeContinuationMap(JsonNode elements, IObject[] built, String path) throws java.io.IOException {
         ObjectMapper mapper = new ObjectMapper();
@@ -326,7 +327,7 @@ public final class ReviewedTagWriter {
             if (kind != null) {
                 int page = e.get("page").asInt();
                 int nth = builtOn.merge(kind + " " + page, 1, Integer::sum) - 1;
-                if (itemOf != null || e.hasNonNull("role") || e.hasNonNull("lang")) {
+                if (itemOf != null || e.hasNonNull("role") || e.hasNonNull("lang") || e.path("holds_fields").asBoolean(false)) {
                     com.fasterxml.jackson.databind.node.ObjectNode n = out.addObject();
                     n.put("index", i);
                     n.put("type", elementType);

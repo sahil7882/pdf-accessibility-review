@@ -97,6 +97,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `GET /api/documents/{id}/existing-tags` | Whether the original was already tagged: share of text in tags, element counts, the programs that made it, the PDF/UA-1 rules it fails | existing-tags report |
 | `GET /api/documents/{id}/bookmarks` | How many bookmarks (outline items, at every level) the original has, and its page count | `{"original", "pages"}` |
 | `GET /api/documents/{id}/links` | The original's links: what each says and where it leads, and the addresses in the text that are not links | `{"links", "plain"}` (see below) |
+| `GET /api/documents/{id}/fields` | The fields of a fillable form: what each one is, the name export gives it, and where it is read | `{"fields", "signed", "xfa"}` (see below) |
 | `GET /api/documents/{id}/proposal/{source}` | The elements and artifacts to review, `source` = `detected` (the layout model) or `tags` (an already-tagged original's own tags), with `notes` on what could not be carried over | `{elements, artifacts, notes}`; 404 when there is none |
 | `POST /api/documents/{id}/formula` | Suggest LaTeX for a box: `{"page": 1, "bbox": [x0, y0, x1, y1], "reader": "local"}`; `reader` `"ai"` asks the AI provider that is on | `{"latex", "model", "image"}`; `409` with `"ai"` when no provider is on, `502` when it can't be used |
 | `POST /api/documents/{id}/alt-text` | Suggest alt text for a figure with the AI provider that is on: `{"page": 1, "bbox": [x0, y0, x1, y1], "context": "Figure 2. …"}` (`context`, optional, at most 2000 characters, is the text next to the figure, usually its caption) | `{"alt", "details", "decorative", "model", "image"}`; `409` when no provider is on, `422` when the model could not describe it, `502` when the provider can't be used |
@@ -167,6 +168,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `blocks_in_items`, `blocks_in_items_skipped` | Paragraphs and tables put into the list item before them (one line each), and those left after the list with the reason |
 | `lists_nested`, `lists_nested_skipped` | Lists given nested lists from their items' levels (one line each), and lists left flat with the reason |
 | `links`, `links_skipped` | How the links are described (one line per kind, with counts), and one line for each description that could not be written |
+| `fields`, `fields_skipped`, `fields_unchecked` | How the fields of a form are named and placed (one line each), what could not be done or needs a look, and how many names nobody has checked |
 | `actualtext_restored`, `actualtext_skipped` | Replacement texts (ActualText) of the original put back after re-tagging, and one line per page where some could not be |
 | `report` | The whole result as readable lines |
 | `error` | Why the export failed (`export_status: export_failed`) |
@@ -258,6 +260,48 @@ none, or it only repeats the address or is a program's ID. To say something else
 and 1 to 500 characters. It is then read instead of the words on the page. `plain` lists web and email
 addresses in the text that are not links; export doesn't turn them into links, because that would change
 the page. With `"tags_choice": "keep"` links go out as they are.
+
+### Form fields
+
+`GET …/fields` lists the visible fields of a fillable form, in page order. A screen reader says a
+field's name, so each one needs one. The list has the name export gives the field when you say
+nothing, and where it comes from:
+
+| `name_from` | The name is |
+|---|---|
+| `pdf` | The form's own, unless it only repeats the field's internal name |
+| `spoken` | The text its author wrote for screen readers in the form's second copy (XFA) |
+| `caption` | The caption on a button |
+| `page` | The words next to the field; in a table, its row and column |
+
+Names other than the form's own are suggestions, and the export and the report say how many nobody
+has checked. `flag` is `no-name`, `same-name` (another field is called the same) or `null`. `kind` is
+`text`, `checkbox`, `radio`, `dropdown`, `list`, `button` or `signature`. Buttons that answer one
+question share a `group` with the `question`; their `name` is the answer.
+
+To name fields, add them to the reviewed document's `fields`, with the `page` and `index` from the
+list and 1 to 500 characters:
+
+```json
+"fields": [
+  {"page": 1, "index": 2, "name": "Email address"},
+  {"page": 1, "index": 4, "question": "Which meal?"}
+]
+```
+
+A `question` goes on the first button of its group (`group.page` and `group.index`).
+
+Export reads a field inside the paragraph, list item or table cell its name comes from
+(`places[].element` is that element's position in the saved review), or after the nearest element.
+To move it, put its `index` in `fields` on another element of the same page: `"fields": [2]`.
+
+- `signed` counts digital signatures. Any change to a signed PDF makes them invalid, so the exported
+  copy is no longer validly signed.
+- `xfa` is `copy` when the form has a second copy that some viewers use instead of the normal one.
+  Export removes it, or they would ignore the names. It is `partial` when that copy has fields the
+  normal form lacks; then it stays. A form that exists only as XFA is refused.
+- What a field holds, submits and does is never changed. Export compares it with the original.
+- With `"tags_choice": "keep"` fields get names but stay where they are.
 
 ### Bookmarks
 
