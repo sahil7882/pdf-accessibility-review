@@ -44,6 +44,7 @@ from docling_core.types.doc import (
 )
 
 from pdf_accessibility_review.contents import read_lines
+from pdf_accessibility_review.form_fields import drop_shown_values, refuse_xfa_only
 from pdf_accessibility_review.hub import cache_first, offline
 
 
@@ -312,6 +313,7 @@ def _texts_under(pdf: Path, boxes: list[tuple[int, list[float]]]) -> list[str]:
 
 def detect(pdf: str | Path, *, heading_levels: bool = True) -> DetectionResult:
     pdf = Path(pdf)
+    refuse_xfa_only(pdf)
     t0 = time.perf_counter()
     doc = _converter(heading_levels).convert(pdf).document
     seconds = time.perf_counter() - t0
@@ -354,6 +356,7 @@ def detect(pdf: str | Path, *, heading_levels: bool = True) -> DetectionResult:
                 )
             )
             order += 1
+    result.blocks = drop_shown_values(pdf, result.blocks)
     _add_bold_shares(pdf, result.blocks)
     _fill_missing_text(pdf, result.blocks)
     contents = [b for b in result.blocks if b.type == "document_index"]

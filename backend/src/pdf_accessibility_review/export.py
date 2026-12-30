@@ -17,6 +17,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pdf_accessibility_review.finalize import FinalizeResult, finalize
+from pdf_accessibility_review.form_fields import (
+    hosts_of,
+    read_fields,
+    refuse_xfa_only,
+)
 from pdf_accessibility_review.recognise import used
 from pdf_accessibility_review.review import attestation
 from pdf_accessibility_review.text_layer import add_text_layer
@@ -110,6 +115,8 @@ class ExportResult:
         lines += [f"bookmarks: {x}" for x in fin.bookmarks]
         lines += [f"links: {x}" for x in fin.links]
         lines += [f"links: not written: {x}" for x in fin.links_skipped]
+        lines += [f"form: {x}" for x in fin.fields]
+        lines += [f"form: {x}" for x in fin.fields_skipped]
         if self.finalize.attestation_written:
             lines.append("review: attestation written to the PDF's XMP metadata")
         if self.finalize.xmp_schemas_described:
@@ -149,6 +156,7 @@ def export(
         work = Path(workdir) if workdir else Path(tmp)
         work.mkdir(parents=True, exist_ok=True)
         original = Path(doc["source"])
+        refuse_xfa_only(original)
         lines = used(doc.get("recognised"))
         if lines and doc.get("tags_choice") != "keep":
             # From here on the recognised text is the scan's text.
@@ -160,6 +168,16 @@ def export(
             ]
             add_text_layer(original, source, lines, figures)
             doc = {**doc, "source": str(source.resolve())}
+        form = read_fields(Path(doc["source"]), doc.get("elements"))
+        if hosts := hosts_of(form):
+            # The writer records these in its map, so that their tags can be found again.
+            doc = {
+                **doc,
+                "elements": [
+                    {**e, "holds_fields": True} if i in hosts else e
+                    for i, e in enumerate(doc["elements"])
+                ],
+            }
         reviewed_path = work / "reviewed.json"
         reviewed_path.write_text(
             json.dumps(doc, indent=1, ensure_ascii=False), encoding="utf-8"
@@ -193,6 +211,8 @@ def export(
             elements=None if tagged == Path(doc["source"]) else doc.get("elements"),
             bookmarks=doc.get("bookmarks"),
             links=doc.get("links"),
+            form=form,
+            fields=doc.get("fields"),
         )
         if check and fin.characters_mapped:
             # The reviewer's texts change the extracted text on purpose: compare the text with

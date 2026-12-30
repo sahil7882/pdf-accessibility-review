@@ -189,6 +189,8 @@ def test_upload_is_processed_into_a_reviewable_document(setup):
     assert tags["tagged"] is False and tags["ua1_failed"] is None
     links = client.get(f"/api/documents/{doc['id']}/links").json()
     assert links == {"links": [], "plain": []}
+    fields = client.get(f"/api/documents/{doc['id']}/fields").json()
+    assert fields == {"fields": [], "signed": 0, "xfa": None}
     marks = client.get(f"/api/documents/{doc['id']}/bookmarks").json()
     assert marks == {"original": 0, "pages": 1}
     assert Path(reviewed["source"]) == store.original(doc["id"]).resolve()
@@ -719,7 +721,7 @@ def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
             line = f"`{method.upper()} {path.replace('{doc_id}', '{id}')}`"
             assert line in guide, f"docs/api.md does not describe {line}"
             documented += 1
-    assert documented == 34
+    assert documented == 35
     assert "`GET /api/openapi.json`" in guide
 
 

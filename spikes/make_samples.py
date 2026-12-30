@@ -342,6 +342,93 @@ def scanned(path: Path, of: str):
     out.save()
 
 
+def registration_form(path):
+    """A fillable form as programs leave it: fields with internal names and no names for screen
+    readers. Text fields, radio buttons, a tick box, a dropdown, tick boxes in a table, a
+    signature, a button and a hidden field."""
+    import io
+
+    import pikepdf
+    from pikepdf import Array, Dictionary, Name, String
+    from reportlab.pdfgen import canvas
+
+    raw = io.BytesIO()
+    c = canvas.Canvas(raw, pagesize=letter, invariant=True)
+    form = c.acroForm
+
+    def words(x, y, text, size=11, bold=False):
+        c.setFont("Arial-Bold" if bold else "Arial", size)
+        c.drawString(x, y, text)
+
+    def text(name, x, y, width, height=20, flags=""):
+        form.textfield(
+            name=name, x=x, y=y, width=width, height=height, borderWidth=1, fontSize=10,
+            fieldFlags=flags,
+        )  # fmt: skip
+
+    words(72, 730, "Event registration", 20, True)
+    words(72, 705, "Fill in this form to register. Fields marked with * are required.")
+    words(72, 670, "Your details", 14, True)
+    words(72, 645, "First name *")
+    text("Text1", 170, 640, 150, flags="required")
+    words(340, 645, "Last name *")
+    text("Text2", 410, 640, 130, flags="required")
+    words(72, 615, "Email")
+    text("Text3", 170, 610, 370)
+    words(72, 585, "Comments")
+    text("Text4", 170, 540, 370, 65, "multiline")
+    words(72, 510, "Meal", 14, True)
+    for i, meal in enumerate(("Vegetarian", "Vegan", "No preference")):
+        form.radio(
+            name="Group1", value=f"v{i}", x=72 + 140 * i, y=485, size=14, selected=False
+        )
+        words(92 + 140 * i, 488, meal)
+    form.checkbox(name="Check1", x=72, y=455, size=14)
+    words(92, 458, "I agree that my photo may be taken")
+    words(72, 425, "Country")
+    form.choice(
+        name="Combo1", x=170, y=420, width=150, height=20, value="de",
+        options=[("Germany", "de"), ("India", "in")],
+    )  # fmt: skip
+    words(72, 395, "Days", 14, True)
+    c.grid([72, 220, 330, 440], [290, 315, 340, 365])
+    words(230, 348, "Morning", bold=True)
+    words(340, 348, "Afternoon", bold=True)
+    for row, (y, day) in enumerate(((323, "Monday"), (298, "Tuesday"))):
+        words(80, y, day)
+        for col, x in enumerate((260, 370)):
+            form.checkbox(name=f"Day{row}{col}", x=x, y=y - 3, size=14)
+    words(72, 240, "Signature")
+    c.line(170, 236, 400, 236)
+    words(72, 120, "Send this form to the office by Friday.")
+    c.showPage()
+    c.save()
+
+    raw.seek(0)
+    with pikepdf.open(raw) as pdf:
+        page, fields = pdf.pages[0].obj, pdf.Root.AcroForm.Fields
+
+        def add(box, **entries):
+            look = pdf.make_stream(b"", Type=Name.XObject, Subtype=Name.Form)
+            look.BBox = Array([0, 0, box[2] - box[0], box[3] - box[1]])
+            widget = pdf.make_indirect(
+                Dictionary(
+                    Type=Name.Annot, Subtype=Name.Widget, P=page, Rect=Array(box),
+                    AP=Dictionary(N=look), **entries,
+                )
+            )  # fmt: skip
+            page.Annots.append(widget)
+            fields.append(widget)
+
+        add([170, 238, 400, 262], FT=Name.Sig, T=String("Sig1"), F=4)
+        add(
+            [420, 238, 500, 262], FT=Name.Btn, Ff=1 << 16, T=String("Button1"), F=4,
+            MK=Dictionary(CA=String("Clear form")), A=Dictionary(S=Name.ResetForm),
+        )  # fmt: skip
+        add([500, 20, 540, 30], FT=Name.Tx, T=String("Hidden1"), F=2)
+        pdf.save(path, deterministic_id=True)
+
+
 SAMPLES = {
     "syllabus_untagged.pdf": (False, lambda p: syllabus(p)),
     "syllabus_embedded_untagged.pdf": (True, lambda p: syllabus(p)),
@@ -351,6 +438,7 @@ SAMPLES = {
         True,
         lambda p: scanned(p, "syllabus_embedded_untagged.pdf"),
     ),
+    "registration_form.pdf": (True, lambda p: registration_form(p)),
 }
 
 

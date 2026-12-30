@@ -49,6 +49,34 @@ GATE_SAMPLES: dict[str, tuple[str, dict[str, str]]] = {
     # Pictures of the first sample's pages: the text has to be recognised first. No edits, as for
     # any scan nobody has looked at yet.
     "syllabus_scanned.pdf": ("none", {}),
+    # A fillable form whose fields have no names. No edits: the suggested names are checked below.
+    "registration_form.pdf": (
+        "none",
+        {
+            "7.21.4.1-1": "the fields draw their values in Helvetica, which is not embedded"
+        },
+    ),
+}
+
+# sample file -> the name of every field where it is read, in order (checked exactly).
+GATE_FIELDS: dict[str, list[str]] = {
+    "registration_form.pdf": [
+        "First name *",
+        "Last name *",
+        "Email",
+        "Comments",
+        "Vegetarian: Meal",
+        "Vegan: Meal",
+        "No preference: Meal",
+        "I agree that my photo may be taken",
+        "Country",
+        "Monday, Morning",
+        "Monday, Afternoon",
+        "Tuesday, Morning",
+        "Tuesday, Afternoon",
+        "Signature",
+        "Clear form",
+    ],
 }
 
 # sample file -> structure-element counts the tagged result must have (checked exactly).
@@ -191,6 +219,7 @@ def gate_pipeline() -> None:
     from pdf_accessibility_review.checks import (
         fidelity,
         structure_counts,
+        structure_tree,
         tagged_text_by_page,
     )
     from pdf_accessibility_review.export import export
@@ -310,6 +339,14 @@ def gate_pipeline() -> None:
                 failures.append(
                     f"{name}: structure has {have.get(kind, 0)} {kind}, expected {want}"
                 )
+        if name in GATE_FIELDS:
+            read = [
+                f"{m[1]}: {m[2]}" if m[1] else m[2]
+                for line in structure_tree(final)
+                if (m := re.match(r'\s*Form(?:  \[Alt: "(.*?)"\])?  \| (.*)$', line))
+            ]
+            if read != GATE_FIELDS[name]:
+                failures.append(f"{name}: fields are read as {read}")
         if name in GATE_TAGGED_TEXT:
             tagged_pages = tagged_text_by_page(final)
             for text, page in GATE_TAGGED_TEXT[name]:

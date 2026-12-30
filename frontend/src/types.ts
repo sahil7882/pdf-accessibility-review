@@ -362,6 +362,9 @@ export interface ExportResult {
   /** How the links are described, and descriptions that could not be written. */
   links?: string[];
   links_skipped?: string[];
+  /** How the fields of a form are named and placed, and what could not be done. */
+  fields?: string[];
+  fields_skipped?: string[];
   /** Paragraphs and tables put into the list item before them, and those left where they were. */
   blocks_in_items?: string[];
   blocks_in_items_skipped?: string[];
