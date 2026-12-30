@@ -111,6 +111,7 @@ All paths start with `/api`. `{id}` is a document id (32 hex digits). Bodies are
 | `GET /api/documents/{id}/checks` | What a person has to judge (contrast, use of color, reading order, …) and what was recorded | `{"reviewer", "checks"}` (see below) |
 | `PUT /api/documents/{id}/checks` | Name the reviewer: `{"reviewer": "..."}` | the same |
 | `PUT /api/documents/{id}/checks/{key}` | Record a check: `{"result": "ok", "note": "..."}`; `result` is `ok`, `problem`, `na` (does not apply) or `null` to take it back | the same |
+| `GET /api/exports.zip` | The tagged PDFs of several exported documents, each with its accessibility report: `?ids=` with their ids, separated by commas (at most 200) | ZIP; `409` when one of them has no export |
 | `GET /api/documents/{id}/report.html` | The accessibility report of the last export | HTML; `409` before the first export |
 | `GET /api/overview.html` | Where every document stands: status, how much is reviewed, what is open, machine checks | HTML |
 | `DELETE /api/documents/{id}` | Delete the document and every file kept for it; one that is still `queued` leaves the queue | `204`; `409` while it is processed or exported |

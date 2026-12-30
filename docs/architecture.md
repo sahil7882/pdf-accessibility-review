@@ -583,6 +583,12 @@ interactive docs page, since that would load scripts from a CDN).
 - Progress: `GET …/events` streams status changes of one document as server-sent events. The list of
   documents asks for the whole list every 1.5 seconds while any is processed: browsers open about six
   connections to one server, so a stream for each would block everything else.
+- **Many exports:** the Documents page (`bulkExport.ts`) loads the review and form fields of each picked
+  document and applies the rule of the review screen (`openDecisions`), so both say the same. It also stops at a document with
+  no checked element and at a signed one. Those are left out unless the reviewer includes them. It then
+  starts the ordinary export of each; the server runs them one after another, with or without the page.
+  `GET /api/exports.zip` packs exported documents only. `batch` still never exports. An export cut off by
+  closing the app is marked as failed at the next start.
 - **Logs** (`logs.py`): `<data dir>/logs/server.log` for the API process and `worker.log` for the
   model worker. Each process has its own file, so two processes never rotate the same file.
   Files rotate at 2 MB, 3 kept. The log has stage timings and counts, export results (rule ids,
