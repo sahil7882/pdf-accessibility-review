@@ -3,6 +3,7 @@
 // without gaps, and each table cell with the headers that apply to it.
 
 import { IN_ITEM_TYPES, itemLevel } from "./review";
+import type { SaidField } from "./forms";
 import { gridOf } from "./tableGrid";
 import type { Element, Role, TableCell } from "./types";
 
@@ -11,6 +12,8 @@ export interface ReadCell {
   /** The header cells announced with it, column headers first. */
   headers: string[];
   header: boolean;
+  /** Form fields in the cell. */
+  fields?: SaidField[];
 }
 
 /** One item of a list; `opens` is the number of items of the list that starts with it. */
@@ -19,6 +22,7 @@ export interface ReadItem {
   level: number;
   opens?: number;
   blocks: ReadBlock[];
+  fields?: SaidField[];
 }
 
 interface Base {
@@ -28,7 +32,10 @@ interface Base {
   page: number;
   /** Its language, when that is not the document's. */
   lang?: string;
+  /** Form fields read in it (a paragraph) or right after it. */
+  fields?: SaidField[];
 }
+type Cell = TableCell & { fields?: SaidField[] };
 export type ReadBlock = Base &
   (
     | { kind: "heading"; text: string; level: number; set: number }
@@ -55,7 +62,7 @@ const cellText = (c: TableCell) => clean(c.text) || clean(c.header_text);
 
 /** Each cell with its headers: the nearest run of column headers above it in each of its columns,
  * and the nearest run of row headers to its left in each of its rows (as the export links them). */
-export function readCells(cells: TableCell[]): ReadCell[][] {
+export function readCells(cells: Cell[]): ReadCell[][] {
   const slot = new Map<string, TableCell>();
   for (const c of cells)
     for (let r = c.row; r < c.row + c.row_span; r++)
@@ -82,14 +89,14 @@ export function readCells(cells: TableCell[]): ReadCell[][] {
     return [...new Set([...columns, ...rows])].map(cellText).filter(Boolean);
   };
 
-  const rows = new Map<number, TableCell[]>();
+  const rows = new Map<number, Cell[]>();
   for (const c of cells) rows.set(c.row, [...(rows.get(c.row) ?? []), c]);
   return [...rows.entries()]
     .sort(([a], [b]) => a - b)
     .map(([, row]) =>
       row
         .sort((a, b) => a.col - b.col)
-        .map((c) => ({ text: cellText(c), headers: headersOf(c), header: c.header !== null })),
+        .map((c) => ({ text: cellText(c), headers: headersOf(c), header: c.header !== null, ...(c.fields ? { fields: c.fields } : {}) })),
     );
 }
 
@@ -106,11 +113,12 @@ type ListBlock = Extract<ReadBlock, { kind: "list" }>;
 type TableBlock = Extract<ReadBlock, { kind: "table" }>;
 interface OpenTable {
   block: TableBlock;
-  cells: TableCell[];
+  cells: Cell[];
   rows: number;
 }
 
-export function readingOf(elements: Element[]): ReadBlock[] {
+/** `fields`: the form fields read with each element. */
+export function readingOf(elements: Element[], fields?: Map<number, SaidField[]>): ReadBlock[] {
   const headings = elements.flatMap((e, i) => (e.type === "H" ? [i] : []));
   headings.sort((a, b) => elements[a].page - elements[b].page); // the export goes page by page
   const written = new Map(
@@ -123,13 +131,17 @@ export function readingOf(elements: Element[]): ReadBlock[] {
 
   for (const [index, e] of elements.entries()) {
     const base: Base = { index, parts: [index], page: e.page, ...(e.lang ? { lang: e.lang } : {}) };
+    const here = fields?.get(index) ?? [];
     let block: ReadBlock | null = null;
     if (e.type === "H") {
       block = { ...base, kind: "heading", text: clean(e.text), level: written.get(index)!, set: e.level ?? 1 };
     } else if (e.type === "Figure") {
       block = { ...base, kind: "figure", alt: clean(e.alt), role: e.role };
     } else if (e.type === "L") {
-      const items = (e.items ?? []).map((it) => ({ text: clean(it.text), level: itemLevel(it), blocks: [] }));
+      const items = (e.items ?? []).map((it, k) => {
+        const inIt = here.filter((f) => f.item === k);
+        return { text: clean(it.text), level: itemLevel(it), blocks: [], ...(inIt.length ? { fields: inIt } : {}) };
+      });
       if (e.continues && list) {
         list.items.push(...items);
         list.parts.push(index);
@@ -137,7 +149,17 @@ export function readingOf(elements: Element[]): ReadBlock[] {
         block = list = { ...base, kind: "list", items, role: e.role };
       }
     } else if (e.type === "Table") {
-      const grid = gridOf(e);
+      const plain = gridOf(e);
+      const cells: Cell[] = [...plain.cells];
+      for (const f of here) {
+        if (!f.cell) continue;
+        const [row, col] = f.cell;
+        const at = cells.findIndex((c) => c.row <= row && row < c.row + c.row_span && c.col <= col && col < c.col + c.col_span);
+        // A cell with nothing but a field in it is not in the review.
+        if (at < 0) cells.push({ row, col, row_span: 1, col_span: 1, bbox: null, header: null, text: "", fields: [f] });
+        else cells[at] = { ...cells[at], fields: [...(cells[at].fields ?? []), f] };
+      }
+      const grid = { ...plain, cells };
       const table = tables.at(-1);
       if (e.continues && table) {
         // Header rows repeated on the next page are read once.
@@ -156,6 +178,11 @@ export function readingOf(elements: Element[]): ReadBlock[] {
       block = { ...base, kind: "text", text: clean(e.text), role: e.role };
     }
 
+    const loose = here.filter((f) => f.cell === null && f.item === null);
+    if (loose.length) {
+      const whole = block ?? (e.type === "L" ? list : tables.at(-1)?.block);
+      if (whole) whole.fields = [...(whole.fields ?? []), ...loose];
+    }
     const last: ReadItem | undefined = list?.items.at(-1);
     if (block && last && inItem && e.in_item && IN_ITEM_TYPES.has(e.type)) last.blocks.push(block);
     else if (block) blocks.push(block);

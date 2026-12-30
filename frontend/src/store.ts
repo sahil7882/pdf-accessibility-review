@@ -28,6 +28,7 @@ import {
 import { gridOf, mergeWithNext, splitCell, splitInTwo, type Axis, type Grid, type TextFor } from "./tableGrid";
 import { LANG_FLAGS, languageName, langUnchecked, sameLanguage, validLang } from "./languages";
 import { isOpen, retext } from "./scans";
+import type { FieldView } from "./forms";
 import type {
   Artifact,
   BBox,
@@ -37,6 +38,7 @@ import type {
   Element,
   ElementSource,
   ElementType,
+  FormField,
   FormulaRead,
   FormulasChoice,
   Proposal,
@@ -142,6 +144,12 @@ export interface ReviewState {
   setBookmarks: (choice: BookmarksChoice) => void;
   /** What a screen reader says for a link; null goes back to what export writes by itself. */
   setLinkText: (link: DocumentLink, text: string | null) => void;
+  /** A field's name, or the question of its group of buttons; null goes back to the suggestion. */
+  setField: (field: FormField, text: { name: string | null } | { question: string | null }) => void;
+  /** These suggested names and questions are right. */
+  acceptFields: (views: FieldView[]) => void;
+  /** Read a field with element `to`, or (null) where it stands on the page. */
+  placeField: (at: { page: number; index: number }, to: number | null, name: string) => void;
   /** Start the review over from a proposal: the layout model's, or the original's own tags.
    * One step, so Undo brings back the elements as they were. */
   startFrom: (source: ElementSource, proposal: Proposal, choice: TagsChoice) => void;
@@ -231,6 +239,23 @@ function applyTag(el: Element, tag: BoxTag, level?: number, text?: string) {
     el.review = el.review.filter((f) => !FORMULA_FLAGS.has(f.code));
     if (!el.review.length) delete el.review;
   }
+}
+
+/** Fields the reviewer put on `from`, which becomes part of `to`, stay with its words. */
+function takeFields(to: Element, from: Element) {
+  if (from.fields?.length && from.page === to.page) to.fields = [...(to.fields ?? []), ...from.fields];
+}
+
+/** Record the reviewer's text for a field, or (null) forget it. */
+function sayField(d: Reviewed, at: { page: number; index: number }, key: "name" | "question", value: string | null) {
+  d.fields ??= [];
+  const same = (f: { page: number; index: number }) => f.page === at.page && f.index === at.index;
+  if (!d.fields.some(same)) d.fields.push({ page: at.page, index: at.index });
+  const said = d.fields.find(same)!; // the draft's copy
+  if (value === null) delete said[key];
+  else said[key] = value;
+  d.fields = d.fields.filter((f) => f.name !== undefined || f.question !== undefined);
+  if (!d.fields.length) delete d.fields;
 }
 
 /** Give an element its language, or (undefined) the document's; either answers the question. */
@@ -644,6 +669,7 @@ export const useReview = create<ReviewState>()((set, get) => {
           const l = d.elements[index - 1];
           (l.items ??= []).push({ bbox: [...p.bbox], text: p.text ?? "" });
           l.bbox = unionBox(l.bbox, p.bbox);
+          takeFields(l, p);
           d.elements.splice(index, 1);
         },
         index - 1,
@@ -889,6 +915,41 @@ export const useReview = create<ReviewState>()((set, get) => {
         else delete d.links;
       });
     },
+    setField: (field, text) => {
+      const current = get().reviewed;
+      if (!current) return;
+      const [key, value] = Object.entries(text)[0] as ["name" | "question", string | null];
+      const before = current.fields?.find((f) => f.page === field.page && f.index === field.index)?.[key];
+      if ((before ?? null) === value) return;
+      const what = key === "name" ? `form field "${(field.name || field.kind).slice(0, 60)}" on page ${field.page}` : `question of the buttons on page ${field.page}`;
+      command(value === null ? `${what}: suggestion put back` : `${what}: ${key === "name" ? "named" : "set to"} "${value}"`, (d) =>
+        sayField(d, field, key, value),
+      );
+    },
+    acceptFields: (views) => {
+      const names = views.filter((v) => v.name && !v.checked);
+      const questions = views.filter((v) => v.question?.text && !v.question.checked);
+      const n = names.length + questions.length;
+      if (!n) return;
+      command(`${n} suggested name${n === 1 ? "" : "s"} of form fields ${n === 1 ? "is" : "are"} right`, (d) => {
+        for (const v of names) sayField(d, v.field, "name", v.name);
+        for (const v of questions) sayField(d, v.field, "question", v.question!.text);
+      });
+    },
+    placeField: (at, to, name) => {
+      const elements = get().reviewed?.elements;
+      const target = to === null ? undefined : elements?.[to];
+      if (!elements || (to !== null && target?.page !== at.page) || target?.fields?.includes(at.index)) return;
+      const label = `form field "${name.slice(0, 60)}" on page ${at.page}`;
+      command(target ? `${label}: read with ${describe(target, to!)}` : `${label}: read where it stands on the page`, (d) => {
+        for (const e of d.elements)
+          if (e.page === at.page && e.fields?.includes(at.index)) {
+            e.fields = e.fields.filter((k) => k !== at.index);
+            if (!e.fields.length) delete e.fields;
+          }
+        if (to !== null) (d.elements[to].fields ??= []).push(at.index);
+      });
+    },
     joinTable: (index) => {
       const elements = get().reviewed?.elements;
       if (!elements) return;
@@ -906,6 +967,7 @@ export const useReview = create<ReviewState>()((set, get) => {
             const label = d.elements[k];
             return { row: i, col: 0, row_span: 1, col_span: cols, bbox: label.bbox, header: null, text: label.text ?? "" };
           });
+          for (const k of join.between) takeFields(t, d.elements[k]);
           for (const c of t.cells ?? []) c.row += labels;
           t.cells = [...rows, ...(t.cells ?? [])];
           t.rows = (t.rows ?? 0) + labels;

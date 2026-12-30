@@ -3,6 +3,7 @@ import { calm, EASE, scrollHow } from "../motion";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 import { toContract, toSvg, viewBox, type PageSize, type SvgRect } from "../coords";
 import { pageRuns, textIn } from "../pageText";
+import { fieldKey, type FieldView } from "../forms";
 import { missingAlt, notesFor, summary } from "../review";
 import { BOXED, describe, useReview } from "../store";
 import type { BBox, Element } from "../types";
@@ -20,6 +21,8 @@ interface Props {
   onDrawEnd?: () => void;
   /** Boxes to point out that are not elements, such as a link. */
   mark?: { page: number; bboxes: BBox[] } | null;
+  /** Form fields to outline. */
+  fields?: FieldView[];
   /** Goes up when the selected element is asked for again. */
   shown?: number;
 }
@@ -57,7 +60,7 @@ function label(e: Element, index: number, notes: number): string {
 }
 
 /** One page: the pdf.js bitmap with an SVG overlay in displayed-page points (see coords.ts). */
-export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawing = false, onDrawEnd, mark, shown }: Props) {
+export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawing = false, onDrawEnd, mark, fields = [], shown }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [proxy, setProxy] = useState<PDFPageProxy | null>(null);
   const reviewed = useReview((s) => s.reviewed);
@@ -337,6 +340,13 @@ export function PageView({ pdf, page, zoom, availableWidth, showOverlays, drawin
                 />
               ));
             })()}
+          {fields.flatMap((f) =>
+            f.field.places
+              .filter((p) => p.page === drawn)
+              .map((p) => (
+                <rect key={`f${fieldKey(p)}`} className={`box field${f.name ? "" : " nameless"}`} {...toSvg(p.bbox, size)} aria-hidden="true" />
+              )),
+          )}
           {mark?.page === drawn &&
             mark.bboxes.map((b, i) => (
               <rect key={`m${i}`} ref={i ? undefined : markRef} className="box marked" {...toSvg(b, size)} aria-hidden="true" />

@@ -18,6 +18,9 @@ interface Props {
   onCompare: (page: number) => void;
   onJump: (index: number) => void; // select an element and show it
   fontRules: string[]; // rules the original's fonts fail: expected, and not fixable by tagging
+  unnamedFields: number; // form fields without a name, and groups without a question
+  uncheckedFields: number; // suggested names of form fields nobody has checked
+  signed: number; // digital signatures an export makes invalid
   confirming: boolean; // export was asked for with decisions open
   onConfirming: (asking: boolean) => void;
 }
@@ -27,7 +30,7 @@ const REMINDER =
 
 /** Export the tagged PDF and show what the machine checks found. Wording: a pass is
  * "machine checks passed", never a claim that the document is accessible. */
-export function ExportPanel({ doc, startError, onExport, onJump, fontRules, confirming, onConfirming: setConfirming, onCompare }: Props) {
+export function ExportPanel({ doc, startError, onExport, onJump, fontRules, unnamedFields, uncheckedFields, signed, confirming, onConfirming: setConfirming, onCompare }: Props) {
   const exporting = doc.export_status === "exporting";
   const elements = useReview((s) => s.reviewed?.elements);
   const artifacts = useReview((s) => s.reviewed?.artifacts);
@@ -36,8 +39,8 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
   const recognised = useReview((s) => s.reviewed?.recognised);
   const keep = tagsChoice === "keep";
   const open = useMemo(
-    () => openDecisions(elements ?? [], artifacts ?? [], { langGuessed, tagsChoice, recognised }),
-    [elements, artifacts, langGuessed, tagsChoice, recognised],
+    () => openDecisions(elements ?? [], artifacts ?? [], { langGuessed, tagsChoice, recognised, unnamedFields }),
+    [elements, artifacts, langGuessed, tagsChoice, recognised, unnamedFields],
   );
   const checked = useMemo(() => (elements ?? []).filter((e) => e.confirmed).length, [elements]);
   const total = elements?.length ?? 0;
@@ -55,8 +58,8 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
     }
   }, [confirming]);
   useEffect(() => {
-    if (open.total === 0) setConfirming(false);
-  }, [open.total, setConfirming]);
+    if (open.total === 0 && !signed) setConfirming(false);
+  }, [open.total, signed, setConfirming]);
   const jumpToFirst = async () => {
     setConfirming(false);
     if (open.tags) {
@@ -69,6 +72,13 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
     if (open.first !== null) return onJump(open.first);
     if (open.language) return document.getElementById("doc-lang")?.focus();
     if (open.scans) return onCompare(open.scans);
+    if (open.fields) {
+      unfold("fields");
+      await new Promise(requestAnimationFrame);
+      const card = document.querySelector<HTMLButtonElement>("#fields-heading button");
+      card?.scrollIntoView({ block: "start", behavior: scrollHow() });
+      return card?.focus({ preventScroll: true });
+    }
     // Only headers/footers are open: take the reviewer to that card.
     const heading = document.querySelector<HTMLButtonElement>("#furniture-heading button");
     heading?.scrollIntoView({ block: "start", behavior: scrollHow() });
@@ -99,6 +109,8 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
                     ? "Go to the language"
                     : open.scans
                       ? "Go to the first scanned page"
+                      : open.fields
+                        ? "Go to the form fields"
                       : "Go to headers and footers"}{" "}
               <ArrowRight aria-hidden="true" />
             </button>
@@ -113,16 +125,24 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
             Elements checked by you: <strong>{checked}</strong> of {total}
           </p>
         )}
+        {uncheckedFields > 0 && (
+          <p className="small checked-line">
+            Suggested form field names to check: <strong>{uncheckedFields}</strong>
+          </p>
+        )}
       </div>
       {!keep && <BookmarksChoice docId={doc.id} />}
       {confirming ? (
         <div className="confirm-export" role="group" aria-labelledby="confirm-export-text">
           <p id="confirm-export-text" className="small strong">
-            {open.total} decision{open.total === 1 ? " is" : "s are"} still open. Export anyway?
+            {signed > 0 &&
+              `This PDF is digitally signed. The exported copy will not be validly signed; your original stays as it is. `}
+            {open.total > 0 && `${open.total} decision${open.total === 1 ? " is" : "s are"} still open. `}
+            {open.total > 0 ? "Export anyway?" : "Export a copy without a valid signature?"}
           </p>
           <div className="button-row">
-            <button ref={reviewFirst} type="button" className="btn btn-dark btn-sm" onClick={() => void jumpToFirst()}>
-              Review first
+            <button ref={reviewFirst} type="button" className="btn btn-dark btn-sm" onClick={() => (open.total ? void jumpToFirst() : setConfirming(false))}>
+              {open.total ? "Review first" : "Don't export"}
             </button>
             <button
               type="button"
@@ -140,7 +160,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, conf
       <button
         type="button"
         className="btn btn-dark btn-block"
-        onClick={() => (open.total ? setConfirming(true) : onExport())}
+        onClick={() => (open.total || signed ? setConfirming(true) : onExport())}
         disabled={exporting}
       >
         {exporting ? (

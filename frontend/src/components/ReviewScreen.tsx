@@ -18,6 +18,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fieldViews, unchecked, unnamed, useForm } from "../forms";
 import { DOCUMENT_LANGS, languageName, langUnchecked } from "../languages";
 import { Switch } from "./Switch";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -37,6 +38,7 @@ import { RefreshPanel } from "./RefreshPanel";
 import { FontsPanel, useFontReport } from "./FontsPanel";
 import { HeadingsCard } from "./HeadingsCard";
 import { Furniture, Inspector } from "./Inspector";
+import { FieldsCard } from "./FieldsCard";
 import { LinksCard } from "./LinksCard";
 import { OrderList } from "./OrderList";
 import { PageView, type Zoom } from "./PageView";
@@ -294,13 +296,32 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
   const fontReport = useFontReport(docId);
   const tagsChoice = s.reviewed?.tags_choice;
   const recognised = s.reviewed?.recognised;
-  const openCount = useMemo(
-    () => openDecisions(elements, s.reviewed?.artifacts ?? [], { langGuessed, tagsChoice, recognised }).total,
-    [elements, s.reviewed?.artifacts, langGuessed, tagsChoice, recognised],
+  // The form's fields, read again after a save: the suggestions follow the elements.
+  const form = useForm((f) => (f.docId === docId && f.found !== "failed" ? f.found : null));
+  const formFailed = useForm((f) => f.docId === docId && f.found === "failed");
+  const formElements = useForm((f) => f.before);
+  const readForm = useForm((f) => f.read);
+  const [signedSeen, setSignedSeen] = useState(false);
+  useEffect(() => setSignedSeen(false), [docId]);
+  useEffect(() => {
+    const now = useReview.getState();
+    if (!ready || now.dirty || !now.reviewed) return;
+    if (saving.saves && useForm.getState().docId === docId && form && !form.fields.length) return; // no form
+    void readForm(docId, now.reviewed.elements);
+  }, [docId, ready, saving.saves, s.dirty]); // eslint-disable-line react-hooks/exhaustive-deps -- once per saved version
+  const fields = useMemo(
+    () => (form && s.reviewed ? fieldViews(form, formElements, s.reviewed) : []),
+    [form, formElements, s.reviewed],
   );
-  // Both export buttons ask first while decisions are open (see ExportPanel).
+  const unnamedFields = useMemo(() => unnamed(fields), [fields]);
+  const signed = form?.signed ?? 0;
+  const openCount = useMemo(
+    () => openDecisions(elements, s.reviewed?.artifacts ?? [], { langGuessed, tagsChoice, recognised, unnamedFields }).total,
+    [elements, s.reviewed?.artifacts, langGuessed, tagsChoice, recognised, unnamedFields],
+  );
+  // Both export buttons ask first while decisions are open, or when the PDF is signed (see ExportPanel).
   const requestExport = () => {
-    if (openCount === 0) return void startExport();
+    if (openCount === 0 && !signed) return void startExport();
     setConfirmExport(true);
     setPane("details");
   };
@@ -467,6 +488,18 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
             </button>
           </div>
         )}
+        {signed > 0 && !signedSeen && (
+          <div className="banner banner-info" role="status">
+            <AlertTriangle aria-hidden="true" />
+            <span>
+              This PDF is digitally signed. Tagging changes the file, so the exported copy will not be validly signed.
+              Your original stays as it is.
+            </span>
+            <button type="button" className="btn btn-light btn-sm" onClick={() => setSignedSeen(true)}>
+              OK
+            </button>
+          </div>
+        )}
         {saving.status === "conflict" && (
           <div className="banner banner-error" role="alert">
             <AlertCircle aria-hidden="true" />
@@ -603,7 +636,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
           )}
           <div className="canvas-scroll" ref={viewport}>
             {reading ? (
-              <ReadPreview page={page} onSelect={show} />
+              <ReadPreview page={page} fields={fields} onSelect={show} />
             ) : view === "scan" ? (
               <ScanView pdf={pdf} page={page} onPage={setPage} />
             ) : (
@@ -616,6 +649,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
                 drawing={drawing}
                 onDrawEnd={endDraw}
                 mark={mark}
+                fields={fields}
                 shown={shown}
               />
             )}
@@ -663,11 +697,32 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
             startError={exportError}
             onExport={() => void startExport()}
             fontRules={fontReport && fontReport !== "missing" && fontReport.available ? fontReport.expected_rules : []}
+            unnamedFields={unnamedFields}
+            uncheckedFields={unchecked(fields)}
+            signed={signed}
             confirming={confirmExport}
             onCompare={compare}
             onConfirming={setConfirmExport}
             onJump={(index) => {
               show(index);
+              setPane("page");
+            }}
+          />
+          {formFailed && (
+            <p className="notice small" role="status">
+              The PDF&rsquo;s form fields could not be read, so their names are not shown here. Reload the page to try
+              again.
+            </p>
+          )}
+          <FieldsCard
+            views={fields}
+            xfa={form?.xfa ?? null}
+            onShow={(v) => {
+              s.select(null);
+              setMark({ page: v.field.page, bboxes: v.field.places.filter((p) => p.page === v.field.page).map((p) => p.bbox) });
+              setView("page");
+              setOverlays(true);
+              setPage(v.field.page);
               setPane("page");
             }}
           />

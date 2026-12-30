@@ -31,6 +31,9 @@ work.
 - Tag a table of contents entry by entry, each at its level, found and split up for you to check.
 - Work on scans, too: the text of scanned pages is read on your computer, and you compare it with the
   page line by line and correct it. The page itself stays as it was scanned.
+- Work on fillable forms: every field gets a name a screen reader can say, suggested from the form or
+  the words next to it and checked by you, and is read next to its question. What the form holds and
+  submits stays the same.
 - Add many PDFs at once, or a whole folder from the command line, and see where each one stands in one
   overview report.
 - Mark passages in another language, such as a French quotation in an English report, so a screen

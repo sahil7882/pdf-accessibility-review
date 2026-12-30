@@ -191,7 +191,9 @@ Rules:
   description at all, so that the machine check fails (7.18.1-3) instead of hiding it. Reviewer's names
   are in `fields`: `{page, index, name?, question?}`. An XFA copy is removed when every field of its
   template is in the normal form; Adobe's usage-rights signature is removed too, since any change breaks it. The
-  fidelity check draws the fields and compares their values, flags, options and actions.
+  fidelity check draws the fields and compares their values, flags, options and actions. The review screen (`forms.ts`)
+  reads the fields again after each save, because names and places follow the saved elements; between
+  saves it follows each element through the edits. A field without a name is an open decision.
 - **Table cells:** `header` "column" or "row" → `TH`; null → `TD`. An empty header cell is read as a
   blank header with every cell it heads, so the review asks the reviewer to make it a data cell
   (`header: null`) or give it `header_text`, the header it stands for. `header_texts.py` writes that

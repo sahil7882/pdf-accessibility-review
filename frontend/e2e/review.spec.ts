@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import type { AiProvider, AiSettings, Artifact, DocumentChecks, DocumentInfo, DocumentLink, DocumentLinks, Element, ExistingTags, FontReport, Proposal, Reviewed, TableCell } from "../src/types";
+import type { AiProvider, AiSettings, Artifact, DocumentChecks, DocumentFields, DocumentInfo, DocumentLink, DocumentLinks, Element, ExistingTags, FontReport, FormField, Proposal, Reviewed, TableCell } from "../src/types";
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../tests/fixtures/${name}`, import.meta.url));
@@ -86,6 +86,7 @@ async function mockApi(page: Page, reviewed: Reviewed = REVIEWED, fonts: FontRep
       };
     }
     if (path.startsWith(`documents/${ID}/checks`)) return route.fulfill({ json: personChecks });
+    if (path === `documents/${ID}/fields`) return route.fulfill({ json: documentFields });
     if (path === `documents/${ID}/links`) return route.fulfill({ json: documentLinks });
     if (path === `documents/${ID}/bookmarks`) return route.fulfill({ json: { original: originalBookmarks, pages: 3 } });
     if (path === `documents/${ID}/existing-tags` && existingTags) return route.fulfill({ json: existingTags });
@@ -256,6 +257,7 @@ const freshChecks = (): DocumentChecks => ({
 });
 let personChecks = freshChecks();
 let documentLinks: DocumentLinks = { links: [], plain: [] };
+let documentFields: DocumentFields = { fields: [], signed: 0, xfa: null };
 let originalBookmarks = 0; // how many bookmarks the original has
 let tagsProposal: Proposal | null = null;
 let refreshState: { outdated: boolean; reasons: string[]; edits: number } | null = null;
@@ -277,6 +279,7 @@ test.beforeEach(() => {
   saveFails = false;
   originalBookmarks = 0;
   documentLinks = { links: [], plain: [] };
+  documentFields = { fields: [], signed: 0, xfa: null };
   personChecks = freshChecks();
   tagsProposal = null;
   refreshState = null;
@@ -2134,6 +2137,101 @@ test("links: vague ones are flagged, described by the reviewer, shown on the pag
   await card.getByText("1 address in the text is not a link").click();
   await expect(card.getByText("help@example.org")).toBeVisible();
   await expectNoAxeViolations(page);
+});
+
+/** A form field on page 1, read with element `element`. */
+function formField(index: number, name: string, element: number, more: Partial<FormField> = {}): FormField {
+  const y = 600 - index * 30;
+  return {
+    page: 1, index, kind: "text", name, name_from: name ? "page" : "", required: false, read_only: false,
+    flag: name ? null : "no-name", group: null,
+    places: [{ page: 1, index, bbox: [300, y, 420, y + 18], element, cell: null, item: null, inside: true }],
+    ...more,
+  };
+}
+
+test("form fields: names are checked, corrected and accepted; a field is moved, and read in the preview", async ({ page }) => {
+  const group = { page: 1, index: 2, question: "", question_from: "" };
+  documentFields = {
+    signed: 0,
+    xfa: null,
+    fields: [
+      formField(0, "Name", 1, { required: true }),
+      formField(1, "", 1, { kind: "dropdown" }),
+      formField(2, "Yes", 1, { kind: "radio", group }),
+      formField(3, "No", 1, { kind: "radio", group }),
+      formField(4, "Given name", 1, { name_from: "pdf" }),
+    ],
+  };
+  const saved = await mockApi(page);
+  await openReview(page);
+  await expect(page.locator("svg.overlay .box.field")).toHaveCount(5);
+  await expect(page.locator("svg.overlay .box.field.nameless")).toHaveCount(1);
+  const card = page.getByRole("region", { name: /^Form fields/ });
+  const status = card.getByRole("status");
+  await expect(status).toHaveText("2 without a name or question, 3 to check");
+  await expect(card.getByRole("listitem")).toHaveCount(4); // the form's own name is left out
+  await expect(page.getByText("2 form fields without a name or question")).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  const nameless = card.getByRole("textbox", { name: "Name of the dropdown on page 1" });
+  await nameless.fill("Country");
+  await nameless.press("Tab");
+  await card.getByRole("textbox", { name: "Question for the buttons on page 1" }).fill("Will you come?");
+  await card.getByRole("textbox", { name: "Question for the buttons on page 1" }).press("Tab");
+  await expect(status).toHaveText("3 to check");
+  await card.getByRole("button", { name: "Name of the text field on page 1: Name: right as it is" }).click();
+  await expect(card.getByRole("textbox", { name: "Name of the text field on page 1: Name" })).toBeFocused();
+  await expect(status).toHaveText("2 to check");
+  await card.getByRole("button", { name: "The 2 suggestions shown here are right" }).click();
+  await expect(status).toHaveText("Nothing left to check");
+  await expect
+    .poll(() => saved.at(-1)?.fields)
+    .toEqual([
+      { page: 1, index: 1, name: "Country" },
+      { page: 1, index: 2, question: "Will you come?", name: "Yes" },
+      { page: 1, index: 0, name: "Name" },
+      { page: 1, index: 3, name: "No" },
+    ]);
+
+  await card.getByRole("combobox", { name: "Read the dropdown on page 1: Country with" }).selectOption({ index: 1 });
+  await expect.poll(() => saved.at(-1)?.elements[0].fields).toEqual([1]);
+  await card.getByRole("button", { name: "Show the dropdown on page 1: Country" }).click();
+  await expect(page.locator(".box.marked")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Read as text" }).click();
+  const preview = page.getByRole("list", { name: "What a screen reader says" });
+  await expect(preview.getByRole("listitem").nth(0)).toContainText("Country combo box");
+  await expect(preview.getByRole("listitem").nth(1)).toContainText("Name edit, required");
+  await expect(preview.getByRole("listitem").nth(1)).toContainText("Will you come?: Yes radio button");
+  await expectNoAxeViolations(page);
+});
+
+test("a signed PDF: said on opening, and asked before every export", async ({ page }) => {
+  documentFields = { fields: [], signed: 1, xfa: null };
+  await mockApi(page, { ...REVIEWED, lang_from: "set", artifacts: [], elements: REVIEWED.elements.filter((e) => e.type === "P").map(({ review: _, ...e }) => e) });
+  let exports = 0;
+  await page.route(`**/api/documents/${ID}/export`, (route) => {
+    exports++;
+    return route.fulfill({ status: 202, json: info({ export_status: "exporting" }) });
+  });
+  await openReview(page);
+  const banner = page.getByText("This PDF is digitally signed. Tagging changes the file");
+  await expect(banner).toBeVisible();
+  await expectNoAxeViolations(page);
+  await page.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(banner).toHaveCount(0);
+
+  await expect(page.getByText("No open decisions")).toBeVisible();
+  await page.getByRole("button", { name: "Export PDF" }).click();
+  await expect(page.getByText("Export a copy without a valid signature?")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Don't export" })).toBeFocused();
+  await expectNoAxeViolations(page);
+  await page.getByRole("button", { name: "Don't export" }).click();
+  expect(exports).toBe(0);
+  await page.getByRole("button", { name: "Export tagged PDF" }).click();
+  await page.getByRole("button", { name: "Export anyway" }).click();
+  await expect.poll(() => exports).toBe(1);
 });
 
 test("report: the reviewer records what software can't judge, and downloads the report after export", async ({ page }) => {
