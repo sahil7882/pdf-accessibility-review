@@ -57,6 +57,8 @@ export interface Element {
    * past other such blocks): read inside that item. */
   in_item?: boolean;
   repeat_header_rows?: number;
+  /** Form fields the reviewer put here, by their position in the page's annotations. */
+  fields?: number[];
   review?: ReviewFlag[];
   /** A reviewer checked this element (attestation; the writer ignores it). */
   confirmed?: boolean;
@@ -115,6 +117,9 @@ export interface Reviewed {
   /** The reviewer's descriptions of links, by page and position in the page's annotations. The
    * others are described by their own words at export. */
   links?: LinkText[];
+  /** The reviewer's names for form fields, and questions for groups of buttons (on the first one).
+   * The others get the suggested name at export, counted as not checked. */
+  fields?: FieldText[];
   /** Lines of text a model read on scanned pages. They go into the export as invisible text. */
   recognised?: RecognisedLine[];
   /** For formulas whose characters don't read as text, decided for all at once. */
@@ -152,6 +157,47 @@ export interface LinkText {
   page: number;
   index: number;
   text: string;
+}
+
+export interface FieldText {
+  page: number;
+  index: number;
+  name?: string;
+  question?: string;
+}
+
+/** A field of a fillable form, with the name and place export gives it by itself. */
+export interface FormField {
+  page: number;
+  index: number;
+  kind: "text" | "checkbox" | "radio" | "dropdown" | "list" | "button" | "signature";
+  name: string;
+  /** Where the name comes from: the PDF, its text for screen readers, a button's caption, or the
+   * words next to it. */
+  name_from: "pdf" | "spoken" | "caption" | "page" | "";
+  required: boolean;
+  read_only: boolean;
+  flag: "no-name" | "same-name" | null;
+  /** For buttons that answer one question: the first of them, and the question. */
+  group: { page: number; index: number; question: string; question_from: string } | null;
+  /** Every box it is shown in, and the element of the saved review it is read with. */
+  places: {
+    page: number;
+    index: number;
+    bbox: BBox;
+    element: number | null;
+    cell: [number, number] | null;
+    item: number | null;
+    inside: boolean;
+  }[];
+}
+
+export interface DocumentFields {
+  fields: FormField[];
+  /** Digital signatures: any change to the file makes them invalid. */
+  signed: number;
+  /** A second copy of the form that some viewers use: removed at export, or kept ("partial"). */
+  xfa: "copy" | "partial" | null;
 }
 
 /** A link of the original: the words it covers, how export describes it, and where it leads. */

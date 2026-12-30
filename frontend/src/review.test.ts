@@ -149,7 +149,7 @@ describe("openDecisions", () => {
     ]);
   });
   it("is empty when nothing is open", () => {
-    expect(openDecisions([fig("ok")], [])).toEqual({ total: 0, first: null, lines: [], language: false, scans: null, tags: false });
+    expect(openDecisions([fig("ok")], [])).toEqual({ total: 0, first: null, lines: [], language: false, scans: null, tags: false, fields: false });
   });
 
   it("asks about recognised text nobody compared, once for all scanned pages", () => {
@@ -170,6 +170,7 @@ describe("openDecisions", () => {
       language: true,
       scans: null,
       tags: false,
+      fields: false,
     });
   });
 
@@ -190,6 +191,7 @@ describe("openDecisions", () => {
       language: true,
       scans: null,
       tags: false,
+      fields: false,
     });
   });
 });

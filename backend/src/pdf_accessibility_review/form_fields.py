@@ -154,6 +154,9 @@ class FormReport:
                             "index": w.index,
                             "bbox": w.bbox,
                             "element": w.place.element if w.place else None,
+                            "cell": w.place.cell if w.place else None,
+                            "item": w.place.item if w.place else None,
+                            "inside": bool(w.place and w.place.inside),
                         }
                         for w in f.widgets
                     ],

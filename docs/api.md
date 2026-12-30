@@ -292,11 +292,12 @@ list and 1 to 500 characters:
 A `question` goes on the first button of its group (`group.page` and `group.index`).
 
 Export reads a field inside the paragraph, list item or table cell its name comes from
-(`places[].element` is that element's position in the saved review), or after the nearest element.
+(`places[].element` is that element's position in the saved review, with the table `cell` or list
+`item`), or after the nearest element (`inside` is false).
 To move it, put its `index` in `fields` on another element of the same page: `"fields": [2]`.
 
 - `signed` counts digital signatures. Any change to a signed PDF makes them invalid, so the exported
-  copy is no longer validly signed.
+  copy is no longer validly signed. The review screen asks before it exports one; the API does not.
 - `xfa` is `copy` when the form has a second copy that some viewers use instead of the normal one.
   Export removes it, or they would ignore the names. It is `partial` when that copy has fields the
   normal form lacks; then it stays. A form that exists only as XFA is refused.

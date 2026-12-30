@@ -106,6 +106,19 @@ bottom before you export. What sounds wrong there sounds wrong to a listener too
 
 ![The syllabus as text. It says "heading level 2 Grading", then "table with 5 rows and 3 columns", and reads each row with its headers: "Component: Essays, Weight: 20%, Due: Weeks 4, 8".](../screenshots/read-as-text.png)
 
+### Form fields
+
+A fillable form has a **Form fields** card. A screen reader says a field's name, so "First name" has to be
+the name of the box next to it.
+
+- The app suggests names from the form itself or from the words next to each field. Press the check mark
+  when a name is right, or type a better one. The arrow shows you the field on the page.
+- Buttons that answer one question, such as "Yes" and "No", need the question too.
+- **Read with** says which paragraph, list or table a field is read with. Change it when a field comes at the wrong
+  place in **Read as text**.
+- If the PDF is digitally signed, the app says so and asks before it exports: the tagged copy is no longer
+  validly signed. Keep the original.
+
 ### Headers, footers and language
 
 - Page numbers and repeated headers are skipped, so that they don't interrupt the text. If one says

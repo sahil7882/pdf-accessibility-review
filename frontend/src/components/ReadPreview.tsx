@@ -1,5 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { fieldsByElement, type FieldView, type SaidField } from "../forms";
 import { languageName } from "../languages";
 import { elementsIn, readingOf, type ReadBlock } from "../reading";
 import { describe, useReview } from "../store";
@@ -19,6 +20,19 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** What is said before a text that is more than a paragraph. */
 const SAID = { Caption: "caption", Note: "note", BlockQuote: "block quote", Code: "code", Formula: "formula", TOC: "table of contents" } as const;
 
+/** The form fields read at this point. */
+function Fields({ fields }: { fields?: SaidField[] }) {
+  return fields?.map((f) => (
+    <p key={f.key} className="read-field">
+      {f.question && <Say>{f.question}:</Say>} {f.name || <Warn>field without a name</Warn>}{" "}
+      <Say>
+        {f.kind}
+        {f.required && ", required"}
+      </Say>
+    </p>
+  ));
+}
+
 /** A block in its language, which says how a screen reader pronounces it. */
 function Spoken({ block, docLang, className }: { block: ReadBlock; docLang: string; className?: string }) {
   return (
@@ -30,6 +44,7 @@ function Spoken({ block, docLang, className }: { block: ReadBlock; docLang: stri
         </span>
       )}
       <Content block={block} docLang={docLang} />
+      <Fields fields={block.fields} />
     </div>
   );
 }
@@ -74,6 +89,7 @@ function Content({ block: b, docLang }: { block: ReadBlock; docLang: string }) {
               )}
               <div className="read-item">
                 <p>{it.text || <Warn>empty item</Warn>}</p>
+                <Fields fields={it.fields} />
                 {it.blocks.map((inner) => (
                   <Spoken key={inner.index} block={inner} docLang={docLang} />
                 ))}
@@ -101,7 +117,13 @@ function Content({ block: b, docLang }: { block: ReadBlock; docLang: string }) {
                 <Fragment key={k}>
                   {k > 0 && <span className="read-sep"> | </span>}
                   {c.headers.length > 0 && <Say>{c.headers.join(", ")}:</Say>}{" "}
-                  {c.text ? c.header ? <strong>{c.text}</strong> : c.text : <Say>blank</Say>}
+                  {c.text ? c.header ? <strong>{c.text}</strong> : c.text : !c.fields && <Say>blank</Say>}
+                  {c.fields?.map((f) => (
+                    <Fragment key={f.key}>
+                      {" "}
+                      {f.name || <Warn>field without a name</Warn>} <Say>{f.kind}</Say>
+                    </Fragment>
+                  ))}
                 </Fragment>
               ))}
             </p>
@@ -115,11 +137,11 @@ function Content({ block: b, docLang }: { block: ReadBlock; docLang: string }) {
 }
 
 /** The whole document as text, in the order and with the words a screen reader gives it. */
-export function ReadPreview({ page, onSelect }: { page: number; onSelect: (index: number) => void }) {
+export function ReadPreview({ page, fields, onSelect }: { page: number; fields: FieldView[]; onSelect: (index: number) => void }) {
   const reviewed = useReview((s) => s.reviewed!);
   const selected = useReview((s) => s.selected);
   const { elements } = reviewed;
-  const blocks = useMemo(() => readingOf(elements), [elements]);
+  const blocks = useMemo(() => readingOf(elements, fieldsByElement(fields)), [elements, fields]);
   const blockOf = useMemo(() => {
     const map = new Map<number, number>();
     blocks.forEach((b, k) => elementsIn(b).forEach((i) => map.set(i, k)));

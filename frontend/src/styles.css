@@ -301,6 +301,7 @@ textarea { width: 100%; resize: vertical; font-size: var(--text-md); }
 .banner span { flex: 1; }
 .banner .btn { flex-shrink: 0; }
 .banner-error { background: var(--bad-tint); color: var(--bad-ink); border-bottom: 1px solid rgb(225 29 72 / 0.3); }
+.banner-info { background: #fff6e0; color: var(--ink); border-bottom: 1px solid #ead9b0; }
 .banner .icon-button { width: 1.75rem; height: 1.75rem; background: transparent; border-color: transparent; color: var(--bad-ink); }
 
 .doc-bars { flex-shrink: 0; }
@@ -482,6 +483,8 @@ kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px soli
 .handle-nw, .handle-se { cursor: nwse-resize; }
 .handle-ne, .handle-sw { cursor: nesw-resize; }
 .box.marked { fill: rgb(217 119 6 / 0.18); stroke: var(--warn-line); stroke-width: 2.5; pointer-events: none; }
+.box.field { fill: none; stroke: var(--ink); stroke-width: 1.25; stroke-dasharray: 4 2; pointer-events: none; }
+.box.field.nameless { stroke: var(--warn-line); stroke-width: 2.5; }
 .box.drag-preview { fill: rgb(17 17 18 / 0.06); stroke: var(--ink); stroke-dasharray: 5 3; pointer-events: none; }
 .draw-hint {
   flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
@@ -834,6 +837,10 @@ a.local-pill:hover { border-color: var(--line-strong); color: var(--ink-2); }
 .link-field { display: flex; align-items: center; gap: 0.375rem; }
 .link-field input { flex: 1; min-width: 0; font-size: var(--text-sm); }
 .link-row p { margin: 0.25rem 0 0; }
+.field-place { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.375rem; }
+.field-place span { flex: none; }
+.field-place select { flex: 1; min-width: 0; padding: 0.25rem 0.375rem; border-radius: var(--r-control); font-size: var(--text-sm); }
+.field-question { margin-bottom: 0.5rem; padding-bottom: 0.5rem; border-bottom: 1px dashed var(--line-strong); }
 .link-target { overflow-wrap: anywhere; }
 .link-why { display: flex; gap: 0.375rem; color: var(--warn-ink); }
 .link-why svg { flex: none; margin-top: 0.125rem; }
