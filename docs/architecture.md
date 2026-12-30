@@ -707,7 +707,8 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
 - **Review aids:** each element gets notes, from the detector's flags plus UI checks (figure
   without alt text, table without header cells, skipped heading level, more than one H1). The
   reading order filters to "Needs review", and a dock steps through elements and jumps to the next
-  one to review. The page fits the pane width by default, with fixed zoom steps and a switch that
+  one to review. Its number is every element with a note; the export card counts the open decisions, and
+  apart from them the elements that only have something to check (`reviewCounts`). The page fits the pane width by default, with fixed zoom steps and a switch that
   hides the boxes. Below 1024 px one pane shows at a time, chosen by tabs.
 - **Read as text:** the dock swaps the page for the whole document as text, the way a screen reader
   gives it (`reading.ts`, tested without the UI). It follows what the export writes: page parts are

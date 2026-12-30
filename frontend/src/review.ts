@@ -385,6 +385,14 @@ export function pageRanges(pages: number[]): string {
   return parts.join(", ");
 }
 
+/** The elements with a note: how many hold up the export until the reviewer decides, and how many
+ * only have something to check. */
+export function reviewCounts(elements: Element[]): { decide: number; check: number } {
+  const noted = notesFor(elements).filter((n) => n.length);
+  const decide = noted.filter((n) => n.some((x) => x.level === "decide")).length;
+  return { decide, check: noted.length - decide };
+}
+
 /** What the reviewer still has to decide before export, counted for the export checklist. */
 export interface OpenDecisions {
   total: number;

@@ -26,7 +26,7 @@ import { api } from "../api";
 import { boxText } from "../pageText";
 import { openPdf } from "../pdf";
 import { commitField, fetchReview, leaveReview, loadServerVersion, openReview, RETRY_AFTER, save, SAVE_AFTER, useSaving } from "../saving";
-import { notesFor, openDecisions } from "../review";
+import { notesFor, openDecisions, reviewCounts } from "../review";
 import { useReview } from "../store";
 import { toast } from "../toasts";
 import type { BBox, DocumentInfo } from "../types";
@@ -388,6 +388,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
     const from = selected ?? (delta > 0 ? -1 : 0);
     s.select((from + delta + elements.length) % elements.length);
   };
+  const { decide, check } = reviewCounts(elements);
   const nextIssue = () => {
     const after = issueIndexes.find((i) => selected === null || i > selected);
     s.select(after ?? issueIndexes[0]);
@@ -667,7 +668,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
               <ChevronRight aria-hidden="true" />
             </button>
             {issueIndexes.length > 0 && (
-              <button type="button" className="dock-issue" onClick={nextIssue} title="Next to review">
+              <button type="button" className="dock-issue" onClick={nextIssue} title={`Elements with a note: ${decide} to decide, ${check} to check`}>
                 <AlertTriangle aria-hidden="true" /> <span className="fold-word">Next to review</span> (
                 {issueIndexes.length})
               </button>
