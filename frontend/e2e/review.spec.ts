@@ -2188,6 +2188,26 @@ test("several headings change level in one step, from the outline card", async (
   await expect(page.getByRole("button", { name: /^#1 H1, reading order 1/ }).first()).toBeVisible();
 });
 
+test("headings that may be list items are picked at once and made paragraphs", async ({ page }) => {
+  const doubt = { code: "heading-doubtful", level: "confirm" as const, message: "This may be a list item or a sentence, not a heading. If so, change its tag to P." };
+  let n = 0;
+  const elements = REVIEWED.elements.map((e) => (e.type === "H" && n++ > 0 ? { ...e, level: 2, review: [doubt] } : e));
+  const saved = await mockApi(page, { ...REVIEWED, elements });
+  await openReview(page);
+  await page.getByRole("button", { name: /^#1 H1, reading order 1/ }).first().click();
+  await page.getByRole("button", { name: "Change several headings" }).click();
+  const card = page.getByRole("region", { name: /^Headings/ });
+  const outline = card.getByRole("list", { name: "Outline" });
+  await expect(outline.getByRole("checkbox", { name: /This may be a list item or a sentence/ })).toHaveCount(n - 1);
+  await card.getByRole("button", { name: /^May not be headings/ }).click();
+  await expect(card.getByRole("status")).toHaveText(`${n - 1} of ${n} selected`);
+  await expectNoAxeViolations(page);
+  await card.getByRole("button", { name: /^P, make the selected/ }).click();
+  await expect(outline.getByRole("listitem")).toHaveCount(1);
+  await expect(card.getByRole("button", { name: /^May not be headings/ })).toHaveCount(0);
+  await expect.poll(() => saved.at(-1)?.elements.filter((e) => e.review?.some((f) => f.code === doubt.code)).length).toBe(0);
+});
+
 test("links: vague ones are flagged, described by the reviewer, shown on the page and saved", async ({ page }) => {
   const link = (index: number, on: number, text: string, target: string, flag: DocumentLink["flag"], description = text): DocumentLink => ({
     page: on, index, bboxes: [[72, 600, 180, 614]], text, description, kind: "web", target, flag,

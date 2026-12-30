@@ -5,6 +5,7 @@
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from "immer";
 import { create } from "zustand";
 import {
+  DOUBTFUL_HEADING,
   boxKey,
   canIndent,
   canOutdent,
@@ -215,6 +216,13 @@ function several(indexes: number[]): string {
   return ranges.split(", ").length > 8 ? n : `${n} (#${ranges})`;
 }
 
+/** Take away the detector's flags that the reviewer has just answered. */
+function dropFlags(el: Element, ...codes: string[]) {
+  if (!el.review) return;
+  el.review = el.review.filter((f) => !codes.includes(f.code));
+  if (!el.review.length) delete el.review;
+}
+
 /** Turn a heading, paragraph or figure into another of these. */
 function applyTag(el: Element, tag: BoxTag, level?: number, text?: string) {
   const wasFigure = el.type === "Figure";
@@ -230,10 +238,7 @@ function applyTag(el: Element, tag: BoxTag, level?: number, text?: string) {
     delete el.alt;
     if (text !== undefined) el.text = text;
   }
-  if (el.review) {
-    el.review = el.review.filter((f) => f.code !== "code-guessed");
-    if (!el.review.length) delete el.review;
-  }
+  dropFlags(el, "code-guessed", DOUBTFUL_HEADING);
   // Math or text turned into a figure (or back) is the reviewer's answer to the formula note.
   if (el.review && (type === "Figure" || wasFigure)) {
     el.review = el.review.filter((f) => !FORMULA_FLAGS.has(f.code));
@@ -469,6 +474,7 @@ export const useReview = create<ReviewState>()((set, get) => {
       command(label, (d) => {
         for (const i of changed) {
           const level = target(i);
+          dropFlags(d.elements[i], DOUBTFUL_HEADING);
           if (level === "P") {
             d.elements[i].type = "P";
             delete d.elements[i].level;

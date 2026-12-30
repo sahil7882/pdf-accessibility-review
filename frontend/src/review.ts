@@ -19,6 +19,9 @@ export function unionBox(a: BBox, b: BBox): BBox {
   return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 }
 
+/** The detector's flag on a heading that may be a list item or a sentence. */
+export const DOUBTFUL_HEADING = "heading-doubtful";
+
 /** The tag as a reviewer reads it: H2, P, Caption, L, Table, Figure. */
 export function tagOf(e: Element): string {
   return e.type === "H" ? `H${e.level ?? 1}` : (e.role ?? e.type);

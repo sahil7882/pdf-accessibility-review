@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pdf_accessibility_review.contents import entries
 from pdf_accessibility_review.furniture import propose_artifacts
+from pdf_accessibility_review.heading_levels import FLAG, set_levels
 from pdf_accessibility_review.languages import (
     main_language,
     primary,
@@ -166,6 +167,8 @@ def proposals_to_elements(
         el = {"type": t, "page": b["page"], "bbox": b["bbox"], "text": b["text"]}
         if t == "H":
             el["level"] = b["level"] or 1
+        if b.get("style"):
+            el["_style"] = b["style"]
         if t == "P" and b["type"] in ROLE_MAP:
             el["role"] = ROLE_MAP[b["type"]]
         if b["type"] == "code":
@@ -193,8 +196,10 @@ def proposals_to_elements(
             ]
             improve_table(el)  # grid repair, cell boxes, header proposal, review flags
         elements.append(el)
+    set_levels(elements)
     for e in elements:
         e.pop("_list_id", None)
+        e.pop("_style", None)
         if e["type"] == "L" and e.get("role") != "TOC":
             e["items"] = join_bare_markers(e["items"])
             infer_levels(e["items"])  # Docling reads a nested list as one flat group
@@ -250,6 +255,12 @@ def choose_language(pdf: Path, default: str | None = None) -> tuple[str, str]:
     return default or DEFAULT_LANG, "default"
 
 
+def _title(elements: list[dict]) -> str:
+    headings = [e for e in elements if e["type"] == "H"]
+    sure = [h for h in headings if FLAG not in h.get("review", [])]
+    return next((h["text"] for h in sure or headings), "Untitled")
+
+
 def propose(
     blocks: list[dict],
     source: str,
@@ -270,7 +281,7 @@ def propose(
     propose_languages(elements, lang)
     return {
         "source": source,
-        "title": next((e["text"] for e in elements if e["type"] == "H"), "Untitled"),
+        "title": _title(elements),
         "lang": lang,
         "lang_from": lang_from,
         "edits": [],
