@@ -149,20 +149,15 @@ Ports, data folders, languages and logs: see [`docs/configuration.md`](docs/conf
 
 ## Screenshots
 
-All screenshots use the synthetic sample documents from the test fixtures.
-
 | | |
 |---|---|
-| ![Documents page: a place to drop PDFs, and a card for each document with its first page, its status and how much of it is checked](docs/screenshots/documents.png) | ![The text of a scan, line by line: the picture of each line, its text to edit, and a button to mark it as right. One line lacks a space, and a second reading of it is offered](docs/screenshots/scanned-text.png) |
-| **Documents:** add many at once, see how far each one is. | **Scans:** compare what was read with the page, and correct it. |
-| ![A registration form with its fields outlined, the Email field marked, and the Form fields card on the right with a name for each field, two of them checked](docs/screenshots/form-fields.png) | ![The form as text: "First name, edit, required", and for the radio buttons "Meal: Vegetarian, radio button, required"](docs/screenshots/form-read-as-text.png) |
-| **Form fields:** check the name of each field, or type a better one. | **Forms read as text:** each field next to its question. |
-| ![The document as text: "heading level 2 Grading", then the table row by row, with the column header read before each value](docs/screenshots/read-as-text.png) | ![The heading "Course Overview" selected, with the note "Another H1" and buttons to choose its level or another tag](docs/screenshots/guide-heading-levels.png) |
-| **Read as text:** what a screen reader will say. | **Headings:** set the level, or choose another tag. |
-| ![Table selected: header rows and columns, a preview of how a screen reader pairs headers with cells, and buttons to merge or split rows and columns](docs/screenshots/table-headers-and-grid.png) | ![List selected: its three items with buttons to indent them, join them or turn the list into paragraphs](docs/screenshots/list-items.png) |
-| **Tables:** set header rows and columns, fix the grid. | **Lists:** join and indent items, or turn them into paragraphs. |
-| ![The chart selected, with its alternative text typed in](docs/screenshots/guide-alt-text.png) | ![Export result: machine checks passed (veraPDF, PDF/UA-1), 28 of 28 elements checked, and what machine checks cannot judge](docs/screenshots/guide-export.png) |
-| **Pictures:** describe them, or mark them as decorative. | **Export:** veraPDF result and what the reviewer checked. |
+| ![Table selected: header rows and columns, a preview of how a screen reader pairs headers with cells, and buttons to merge or split rows and columns](docs/screenshots/table-headers-and-grid.png) | ![A registration form with its fields outlined, the Email field marked, and the Form fields card on the right with a name for each field, two of them checked](docs/screenshots/form-fields.png) |
+| **Tables:** set header rows and columns, fix the grid. | **Form fields:** check the name of each field, or type a better one. |
+| ![The document as text: "heading level 2 Grading", then the table row by row, with the column header read before each value](docs/screenshots/read-as-text.png) | ![Export result: machine checks passed (veraPDF, PDF/UA-1), 28 of 28 elements checked, and what machine checks cannot judge](docs/screenshots/guide-export.png) |
+| **Read as text:** what a screen reader will say. | **Export:** veraPDF result and what the reviewer checked. |
+
+The [guide](docs/guides/tag-a-pdf-without-acrobat.md) shows every step with pictures: headings, scans,
+alternative text and more. All pictures use synthetic sample documents.
 
 ## How it works
 
