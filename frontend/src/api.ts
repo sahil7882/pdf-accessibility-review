@@ -158,6 +158,8 @@ export const api = {
   reportUrl: (id: string) => `api/documents/${id}/report.html`,
   /** One page with where every document stands. */
   overviewUrl: "api/overview.html",
+  /** The tagged PDFs of these exported documents and their reports, in one ZIP file. */
+  exportsUrl: (ids: string[]) => `api/exports.zip?ids=${ids.join(",")}`,
   exportUrl: (id: string) => `api/documents/${id}/export.pdf`,
 
   /** Status changes until processing and any export are finished. Returns a function that stops. */

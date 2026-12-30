@@ -389,6 +389,109 @@ test("document list: many PDFs at once, followed with one request for all", asyn
   await expectNoAxeViolations(page);
 });
 
+test("many documents are exported together: what is open is left out unless it is included", async ({ page }) => {
+  await mockApi(page);
+  const clean: Reviewed = {
+    ...REVIEWED, lang_from: "set", artifacts: [],
+    elements: REVIEWED.elements.filter((e) => e.type === "P").map(({ review: _, ...e }) => ({ ...e, confirmed: true })),
+  };
+  const named = ["done.pdf", "signed.pdf", "untouched.pdf", "earlier.pdf"];
+  const id = (i: number) => String(i + 1).repeat(32);
+  let docs = named.map((name, i) => info({ id: id(i), name }));
+  docs[3] = { ...docs[3], export_status: "exported", export_result: { machine_checks_passed: true } as DocumentInfo["export_result"] };
+  docs.push(info({ id: "9".repeat(32), name: "waiting.pdf", status: "queued" }));
+  const reviews = [clean, clean, { ...clean, elements: clean.elements.map((e) => ({ ...e, confirmed: false })) }];
+  const started: string[] = [];
+  await page.route("**/api/documents", (route) => route.fulfill({ json: docs }));
+  await page.route(/api\/documents\/([1-9])\1{31}\//, (route) => {
+    const [, doc, what] = /documents\/(\w{32})\/(.+)$/.exec(route.request().url())!;
+    const i = Number(doc[0]) - 1;
+    if (what === "reviewed") return route.fulfill({ json: reviews[i], headers: { etag: '"v1"' } });
+    if (what === "fields") return route.fulfill({ json: { fields: [], signed: i === 1 ? 1 : 0, xfa: null } });
+    if (what === "export") {
+      started.push(named[i]);
+      docs = docs.map((d) => (d.id === doc ? { ...d, export_status: "exporting" } : d));
+      return route.fulfill({ status: 202, json: docs[i] });
+    }
+    return route.fulfill({ status: 404, json: { detail: "none" } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Export several" }).click();
+  const panel = page.locator(".bulk-export");
+  await expect(panel.getByRole("heading")).toBeFocused();
+  await expect(page.getByRole("checkbox")).toHaveCount(4); // not the one still waiting
+  await expect(panel.getByRole("button", { name: "Export", exact: true })).toBeDisabled();
+  await page.getByRole("checkbox", { name: "Export done.pdf" }).check();
+  await expect(panel.getByRole("status")).toHaveText("1 PDF picked");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(panel.getByRole("button", { name: "Export", exact: true })).toBeInViewport({ ratio: 1 });
+  await panel.getByRole("button", { name: "Pick none" }).click();
+  await panel.getByRole("button", { name: "Pick all 4" }).click();
+  await expectNoAxeViolations(page);
+  await panel.getByRole("button", { name: "Export", exact: true }).click();
+
+  await expect(panel.getByRole("heading")).toHaveText("2 PDFs left out, because something is open");
+  await expect(panel.getByRole("heading")).toBeFocused();
+  expect(started).toEqual([]); // nothing before the reviewer has seen this
+  await expect(panel).toContainText(`nobody has checked its tags: 0 of ${clean.elements.length} elements`);
+  await expect(panel).toContainText("it is digitally signed");
+  await expect(panel).toContainText("The other 2 can be exported.");
+  await expect(panel.getByRole("button", { name: "Export 2 PDFs" })).toBeVisible();
+  await expectNoAxeViolations(page);
+  await panel.getByRole("checkbox", { name: "Export all the same: signed.pdf" }).check();
+  await panel.getByRole("button", { name: "Export 3 PDFs" }).click();
+
+  await expect(panel.getByRole("heading")).toHaveText("Exporting 3 PDFs");
+  await expect(panel.getByRole("status")).toContainText("1 of 3 done"); // exported before, and not changed since
+  expect(started).toEqual(["done.pdf", "signed.pdf"]);
+  await expect(page.getByRole("listitem").filter({ hasText: "signed.pdf" })).toContainText("Exporting");
+  await expectNoAxeViolations(page);
+  // Still there after a look at another screen.
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(panel.getByRole("heading")).toHaveText("Exporting 3 PDFs");
+
+  docs = docs.map((d, i) =>
+    i === 0
+      ? { ...d, export_status: "exported", export_result: { machine_checks_passed: false } as DocumentInfo["export_result"] }
+      : i === 1
+        ? { ...d, export_status: "export_failed", export_result: { error: "disk full" } as DocumentInfo["export_result"] }
+        : d,
+  );
+  await expect(panel.getByRole("heading")).toHaveText("2 PDFs exported");
+  await expect(panel.getByRole("status")).toContainText("Machine checks passed for 1 of 2.");
+  await expect(panel.getByRole("alert")).toContainText("signed.pdf was not exported: disk full");
+  await expect(panel.getByRole("link", { name: "Download ZIP file" })).toHaveAttribute("href", `api/exports.zip?ids=${id(0)},${id(3)}`);
+  await expectNoAxeViolations(page);
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "Export several" })).toBeFocused();
+});
+
+test("many documents: what was finished meanwhile is no longer left out", async ({ page }) => {
+  let reviewed: Reviewed = { ...REVIEWED, lang_from: "default", artifacts: [], elements: REVIEWED.elements.filter((e) => e.type === "P").map(({ review: _, ...e }) => ({ ...e, confirmed: true })) };
+  await mockApi(page, reviewed);
+  await page.route(`**/api/documents/${ID}/reviewed`, (route) => route.fulfill({ json: reviewed, headers: { etag: '"v1"' } }));
+  let exports = 0;
+  await page.route(`**/api/documents/${ID}/export`, (route) => {
+    exports++;
+    return route.fulfill({ status: 202, json: info({ export_status: "exporting" }) });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Export several" }).click();
+  await page.getByRole("button", { name: "Pick all 1" }).click();
+  await page.locator(".bulk-export").getByRole("button", { name: "Export", exact: true }).click();
+  await expect(page.getByText("the document language: a guess to confirm")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nothing to export" })).toBeDisabled();
+  await page.locator(".bulk-export").getByRole("link", { name: "Open layout.pdf" }).click();
+  await expect(page.locator("svg.overlay rect.box").first()).toBeVisible();
+  reviewed = { ...reviewed, lang_from: "set" };
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Ready to export" })).toBeVisible();
+  expect(exports).toBe(0); // looked at again, but not exported without asking
+  await page.getByRole("button", { name: "Export 1 PDF" }).click();
+  await expect.poll(() => exports).toBe(1);
+});
+
 test("motion: screens, cards and switches move, and end up where they belong", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await mockApi(page);

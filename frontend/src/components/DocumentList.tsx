@@ -1,7 +1,9 @@
-import { AlertCircle, AlertTriangle, Check, FileText, LayoutGrid, Loader2, Table as TableIcon, Trash2, Upload, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, Check, FileOutput, FileText, LayoutGrid, Loader2, Table as TableIcon, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Switch } from "./Switch";
 import { withTransition } from "../motion";
+import { useBulkExport } from "../bulkExport";
+import { BulkExport } from "./BulkExport";
 import { PageProof } from "./PageProof";
 import { Pager, pageSlice } from "./Pager";
 import { api } from "../api";
@@ -24,6 +26,7 @@ const STAGE: Record<string, string> = {
 type Filter = "All" | "Ready" | "Processing" | "Failed";
 const FILTERS: Filter[] = ["All", "Ready", "Processing", "Failed"];
 
+const exporting = (d: DocumentInfo) => d.export_status === "exporting";
 const processing = (d: DocumentInfo) => d.status !== "ready" && d.status !== "failed";
 const matches = (d: DocumentInfo, f: Filter) =>
   f === "All" ||
@@ -84,10 +87,17 @@ function Status({ doc }: { doc: DocumentInfo }) {
       </span>
     );
   if (doc.status === "ready" && doc.export_status === "exported") return <ExportBadge doc={doc} />;
+  if (doc.status === "ready" && doc.export_status === "export_failed")
+    return (
+      <span className="pill pill-danger">
+        <AlertTriangle aria-hidden="true" />
+        Export failed
+      </span>
+    );
   return (
     <span className="status">
-      {processing(doc) && <Loader2 className="spin" aria-hidden="true" />}
-      {STAGE[doc.status] ?? doc.status}
+      {(processing(doc) || exporting(doc)) && <Loader2 className="spin" aria-hidden="true" />}
+      {exporting(doc) ? "Exporting" : (STAGE[doc.status] ?? doc.status)}
     </span>
   );
 }
@@ -131,6 +141,23 @@ function DeleteControl({ doc, onDelete }: { doc: DocumentInfo; onDelete: (d: Doc
         Cancel
       </button>
     </span>
+  );
+}
+
+/** While documents are picked for an export: whether this one is. */
+function PickBox({ doc }: { doc: DocumentInfo }) {
+  const step = useBulkExport((s) => s.step);
+  const picked = useBulkExport((s) => s.picked);
+  const pick = useBulkExport((s) => s.pick);
+  if (step !== "pick" || doc.status !== "ready") return null;
+  return (
+    <input
+      type="checkbox"
+      className="pick-doc"
+      aria-label={`Export ${doc.name}`}
+      checked={picked.has(doc.id)}
+      onChange={(e) => pick(e.target.checked ? [...picked, doc.id] : [...picked].filter((id) => id !== doc.id))}
+    />
   );
 }
 
@@ -189,7 +216,7 @@ export function DocumentList() {
     before.current = new Map(docs.map((d) => [d.id, d.status]));
   }, [docs]);
 
-  const waiting = docs?.some(processing) ?? false;
+  const waiting = docs?.some((d) => processing(d) || exporting(d)) ?? false;
   useEffect(() => {
     if (!waiting) return;
     const timer = window.setInterval(() => void refresh().catch(() => {}), POLL_MS);
@@ -268,6 +295,10 @@ export function DocumentList() {
     () => Object.fromEntries(FILTERS.map((f) => [f, (docs ?? []).filter((d) => matches(d, f)).length])),
     [docs],
   );
+
+  const bulk = useBulkExport((s) => s.step);
+  const startBulk = useBulkExport((s) => s.start);
+  const anyReady = (counts.Ready ?? 0) > 0;
 
   const cloud = privacyLine(useAi((s) => s.settings)).cloud;
 
@@ -375,6 +406,11 @@ export function DocumentList() {
                 </button>
               ))}
             </div>
+            {bulk === "off" && anyReady && (
+              <button type="button" id="export-several" className="btn btn-light btn-sm" onClick={startBulk}>
+                <FileOutput aria-hidden="true" /> Export several
+              </button>
+            )}
             <a className="btn btn-light btn-sm list-report" href={api.overviewUrl} download title="One page with where every document stands">
               <FileText aria-hidden="true" /> Overview report
             </a>
@@ -388,6 +424,8 @@ export function DocumentList() {
             </Switch>
           </div>
         )}
+
+        {docs !== null && <BulkExport docs={docs} refresh={refresh} />}
 
         {loadError ? (
           <p className="alert alert-error" role="alert">
@@ -411,9 +449,12 @@ export function DocumentList() {
               <li key={d.id} className="doc-card" style={{ viewTransitionName: `doc-${d.id}` }}>
                 <PageProof id={d.id} />
                 <div className="doc-card-body">
-                  <h2 className="card-title" title={d.name}>
-                    {d.name}
-                  </h2>
+                  <div className="doc-card-head">
+                    <PickBox doc={d} />
+                    <h2 className="card-title" title={d.name}>
+                      {d.name}
+                    </h2>
+                  </div>
                   <p className="doc-meta">
                     {pagesOf(d) && <span>{pagesOf(d)}</span>}
                     <Status doc={d} />
@@ -455,6 +496,7 @@ export function DocumentList() {
                 {onScreen.map((d) => (
                   <tr key={d.id}>
                     <th scope="row">
+                      <PickBox doc={d} />
                       {d.status === "ready" ? <a href={`#/doc/${d.id}`}>{d.name}</a> : d.name}
                       {d.status === "failed" && d.error && <div className="error-text small">{d.error}</div>}
                     </th>

@@ -721,7 +721,7 @@ def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
             line = f"`{method.upper()} {path.replace('{doc_id}', '{id}')}`"
             assert line in guide, f"docs/api.md does not describe {line}"
             documented += 1
-    assert documented == 35
+    assert documented == 36
     assert "`GET /api/openapi.json`" in guide
 
 
@@ -791,6 +791,70 @@ def test_the_model_worker_exits_when_the_server_is_killed(tmp_path):
         f"the worker did not stop with the server.\n--- stand-in server output:\n"
         f"{out.read_text()}\n--- worker.log:\n{logged()}"
     )
+
+
+def test_many_exports_in_one_zip(setup):
+    import zipfile
+    from io import BytesIO
+
+    client, store, *_ = setup
+
+    def exported(name: str, pdf: bytes) -> str:
+        doc = store.create(name, b"%PDF-1.7")
+        store.write_json(doc.id, "reviewed.json", {"elements": [], "edits": []})
+        (store.folder(doc.id) / "export").mkdir()
+        (store.folder(doc.id) / "export" / "final.pdf").write_bytes(pdf)
+        result = {"machine_checks_passed": True, "ua1_failed": {}}
+        store.update(
+            doc.id,
+            status="ready",
+            pages=1,
+            export_status="exported",
+            export_result=result,
+        )
+        return doc.id
+
+    a, b = exported("Plan.pdf", b"%PDF-one"), exported("plan.pdf", b"%PDF-two")
+    r = client.get(f"/api/exports.zip?ids={a},{b},{a}")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    assert int(r.headers["content-length"]) == len(r.content)
+    with zipfile.ZipFile(BytesIO(r.content)) as z:
+        assert z.testzip() is None
+        assert z.namelist() == [
+            "Plan-tagged.pdf",
+            "Plan-accessibility-report.html",
+            "plan (2)-tagged.pdf",
+            "plan (2)-accessibility-report.html",
+        ]
+        assert z.read("Plan-tagged.pdf") == b"%PDF-one"
+        assert b"<h1>" in z.read("plan (2)-accessibility-report.html")
+    # Nothing is left out without a word.
+    new = store.create("new.pdf", b"%PDF-1.7")
+    assert client.get(f"/api/exports.zip?ids={a},{new.id}").status_code == 409
+    assert client.get(f"/api/exports.zip?ids={a},{'f' * 32}").status_code == 404
+    assert client.get("/api/exports.zip?ids=").status_code == 422
+    many = ",".join(str(i) for i in range(201))
+    assert client.get(f"/api/exports.zip?ids={many}").status_code == 422
+
+
+def test_an_export_cut_off_by_closing_the_app_can_be_started_again(tmp_path):
+    store = Store(tmp_path / "data")
+    doc = store.create("a.pdf", b"%PDF-1.7")
+    store.update(doc.id, status="ready", pages=1, export_status="exporting")
+    app = create_app(store, TOKEN, {HOST}, Worker(store, detect=fake_detect))
+    with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
+        now = client.get(f"/api/documents/{doc.id}").json()
+        assert now["export_status"] == "export_failed"
+        assert "closed" in now["export_result"]["error"]
+        assert client.delete(f"/api/documents/{doc.id}").status_code == 204
+
+
+def test_names_in_a_zip_can_be_unpacked_anywhere():
+    from pdf_accessibility_review.server.app import distinct_names
+
+    assert distinct_names(["a:b?.pdf", "../x.pdf", "..pdf", "A.pdf", "a.pdf"]) == [
+        "a_b_", "x", "document", "A", "a (2)",
+    ]  # fmt: skip
 
 
 def test_export_uses_the_stored_original_after_the_data_folder_moved(

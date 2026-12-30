@@ -152,6 +152,11 @@ not whether the text is any good. That is why step 3 matters more than this one.
 If a check fails because of a **font**, tags can't fix that. The **Fonts** card says what is wrong. The
 usual cure is to export the PDF again from the program that made it, with its fonts embedded.
 
+**Several PDFs at once:** when you have reviewed them, press **Export several** on the Documents page and tick
+them. The app leaves out those in which something is still open, such as a picture without a text or a document
+nobody has checked, and says why. Finish them, or tick them to export them as they are. You get one ZIP file with the
+tagged PDFs and a report for each.
+
 ## 5. Listen to the result
 
 Before you publish an important document, listen to it. On Windows, [NVDA](https://www.nvaccess.org/) is a

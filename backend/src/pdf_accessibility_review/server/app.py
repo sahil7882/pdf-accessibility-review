@@ -33,6 +33,7 @@ Endpoints (all under /api, JSON unless noted):
   POST   /documents/{id}/refresh          rebuild them from the stored layout result (replaces the review)
   POST   /documents/{id}/export           tag + finalize + check, in the background
   GET    /documents/{id}/export.pdf       the exported PDF
+  GET    /exports.zip?ids=a,b             many exported PDFs, each with its report
   DELETE /documents/{id}                  remove the document and all its files
   GET    /settings/ai                     AI provider settings (whether a key is stored; never the key)
   PUT    /settings/ai                     change them: provider, models, endpoint, on/off
@@ -50,10 +51,13 @@ import asyncio
 import base64
 import io
 import json
+import re
 import secrets
 import shutil
+import tempfile
 import threading
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -169,6 +173,13 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        for doc in store.list():
+            # Exports run in this process: one from before was cut off, and nothing can be saved
+            # or deleted while a document says it is being exported.
+            if doc.export_status == "exporting":
+                why = {"error": "the app was closed before it was finished"}
+                store.update(doc.id, export_status="export_failed", export_result=why)
+                log.info("%s: an export was cut off when the app stopped", doc.id)
         worker.start()
         try:
             yield
@@ -880,14 +891,17 @@ def create_app(
         exporter.submit(run_export, store, doc_id)
         return view(store.get(doc_id))
 
+    def exported_pdf(doc: Document) -> Path:
+        path = store.folder(doc.id) / "export" / "final.pdf"
+        if doc.export_status != "exported" or not path.exists():
+            raise HTTPException(409, "no export yet")
+        return path
+
     @app.get("/api/documents/{doc_id}/export.pdf", summary="The tagged PDF")
     def exported(doc_id: str = DocId) -> FileResponse:
         doc = doc_or_404(doc_id)
-        path = store.folder(doc_id) / "export" / "final.pdf"
-        if doc.export_status != "exported" or not path.exists():
-            raise HTTPException(409, "no export yet")
         return FileResponse(
-            path,
+            exported_pdf(doc),
             media_type="application/pdf",
             filename=f"{Path(doc.name).stem}-tagged.pdf",
         )
@@ -950,6 +964,64 @@ def create_app(
             store.write_json(doc_id, "checks.json", stored)
         return current_checks(doc_id)
 
+    def report_page(doc: Document, path: Path) -> str:
+        fonts_found = store.read_json(doc.id, "fonts.json") or {}
+        return build_report(
+            ReportData(
+                name=doc.name,
+                pages=doc.pages or 0,
+                exported_at=path.stat().st_mtime,
+                sha256=sha256(path),
+                tool=tool_name(),
+                reviewed=store.read_json(doc.id, "reviewed.json"),
+                result=doc.export_result or {},
+                checks=current_checks(doc.id),
+                font_rules=tuple(fonts_found.get("expected_rules") or ()),
+            )
+        )
+
+    @app.get("/api/exports.zip", summary="Many tagged PDFs with their reports")
+    def exports_zip(ids: str) -> StreamingResponse:
+        """One ZIP file with the tagged PDF and the accessibility report of each document in
+        `ids`, separated by commas (at most 200). 409 when one of them has no export: nothing is
+        left out without a word."""
+        wanted = list(dict.fromkeys(x for x in ids.split(",") if x))
+        if not wanted or len(wanted) > MAX_ZIP:
+            raise HTTPException(422, f"ids must name 1 to {MAX_ZIP} documents")
+        docs = [doc_or_404(x) for x in wanted]
+        paths = [exported_pdf(d) for d in docs]
+        # Closed, and with that deleted, when it has been sent or the browser has gone.
+        file = tempfile.TemporaryFile()  # noqa: SIM115
+        try:
+            names = distinct_names([d.name for d in docs])
+            with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as z:
+                for doc, path, name in zip(docs, paths, names, strict=True):
+                    # A PDF is compressed already.
+                    z.write(path, f"{name}-tagged.pdf", zipfile.ZIP_STORED)
+                    z.writestr(
+                        f"{name}-accessibility-report.html", report_page(doc, path)
+                    )
+            size = file.tell()
+            file.seek(0)
+        except BaseException:
+            file.close()
+            raise
+
+        def parts():
+            with file:
+                while part := file.read(1024 * 1024):
+                    yield part
+
+        today = time.strftime("%Y-%m-%d")
+        return StreamingResponse(
+            parts(),
+            media_type="application/zip",
+            headers={
+                "Content-Length": str(size),
+                "Content-Disposition": f'attachment; filename="tagged-pdfs-{today}.zip"',
+            },
+        )
+
     @app.get(
         "/api/documents/{doc_id}/report.html",
         summary="The accessibility report",
@@ -960,23 +1032,7 @@ def create_app(
         person and what is still open. A record, not a statement of conformance. 409 before the
         first export."""
         doc = doc_or_404(doc_id)
-        path = store.folder(doc_id) / "export" / "final.pdf"
-        if doc.export_status != "exported" or not path.exists():
-            raise HTTPException(409, "no export yet")
-        fonts_found = store.read_json(doc_id, "fonts.json") or {}
-        page = build_report(
-            ReportData(
-                name=doc.name,
-                pages=doc.pages or 0,
-                exported_at=path.stat().st_mtime,
-                sha256=sha256(path),
-                tool=tool_name(),
-                reviewed=store.read_json(doc_id, "reviewed.json"),
-                result=doc.export_result or {},
-                checks=current_checks(doc_id),
-                font_rules=tuple(fonts_found.get("expected_rules") or ()),
-            )
-        )
+        page = report_page(doc, exported_pdf(doc))
         name = quote(f"{Path(doc.name).stem}-accessibility-report.html")
         return HTMLResponse(
             page,
@@ -1001,6 +1057,28 @@ def _version() -> str:
         return version("pdf-accessibility-review")
     except PackageNotFoundError:
         return "unknown"
+
+
+MAX_ZIP = 200  # documents in one ZIP file: their IDs are in the address
+_NOT_IN_A_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def distinct_names(names: list[str]) -> list[str]:
+    """File names without their ending that any system can unpack side by side: two uploads can
+    have the same name, and "A.pdf" and "a.pdf" are one file on Windows and macOS."""
+    out: list[str] = []
+    taken: set[str] = set()
+    for name in names:
+        base = re.split(r"[\\/]", name)[-1]  # the same on every system, unlike Path
+        stem = _NOT_IN_A_NAME.sub("_", base.rpartition(".")[0] or base).strip(" .")
+        stem = stem or "document"
+        unique, n = stem, 1
+        while unique.casefold() in taken:
+            n += 1
+            unique = f"{stem} ({n})"
+        taken.add(unique.casefold())
+        out.append(unique)
+    return out
 
 
 def validate_reviewed(body: object, pages: int) -> list[str]:

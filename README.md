@@ -35,7 +35,7 @@ work.
   the words next to it and checked by you, and is read next to its question. What the form holds and
   submits stays the same.
 - Add many PDFs at once, or a whole folder from the command line, and see where each one stands in one
-  overview report.
+  overview report. Export the ones you have reviewed together, as one ZIP file with their reports.
 - Mark passages in another language, such as a French quotation in an English report, so a screen
   reader pronounces them right. Clear ones are found for you to check.
 - Tag captions, footnotes, quotations, program code and formulas as what they are. A table's caption
