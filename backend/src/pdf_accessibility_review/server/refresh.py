@@ -15,6 +15,7 @@ from collections import Counter
 from pdf_accessibility_review import logs
 from pdf_accessibility_review.detect import fill_missing_text, missing_text
 from pdf_accessibility_review.from_tags import RULES, elements_from_tags
+from pdf_accessibility_review.heading_levels import HEADINGS, fill_styles, unstyled
 from pdf_accessibility_review.server.store import Store
 from pdf_accessibility_review.server.worker import make_proposals
 
@@ -43,11 +44,24 @@ def check(store: Store, doc_id: str) -> dict:
         reasons.append(
             "text inside figures of the original's tags was left out: a refresh adds it for review"
         )
+    if _levels_from_layout(blocks["blocks"], reviewed):
+        reasons.append(
+            "heading levels come from the layout model: a refresh sets them by how the headings "
+            "are printed, and marks list items that were taken for headings"
+        )
     return {
         "outdated": bool(reasons),
         "reasons": reasons,
         "edits": len(reviewed.get("edits") or []),
     }
+
+
+def _levels_from_layout(blocks: list[dict], reviewed: dict) -> bool:
+    """Whether the review has several headings whose print style was never read. One made from the
+    original's tags has their levels, and a file that is kept as it is has no use for any."""
+    if reviewed.get("elements_from") == "tags" or reviewed.get("tags_choice") == "keep":
+        return False
+    return sum(b["type"] in HEADINGS for b in unstyled(blocks)) > 1
 
 
 def _figure_text_missing(store: Store, doc_id: str, reviewed: dict) -> bool:
@@ -80,6 +94,7 @@ def refresh(store: Store, doc_id: str, default_lang: str | None = None) -> dict:
         raise FileNotFoundError("no stored layout result")
     old = store.read_json(doc_id, "reviewed.json") or {}
     filled = fill_missing_text(store.pages(doc_id), blocks["blocks"])
+    fill_styles(store.pages(doc_id), blocks["blocks"])
     store.write_json(doc_id, "blocks.json", blocks)
     reviewed, _ = make_proposals(store, doc_id, blocks, default_lang, keep=old)
     log.info(

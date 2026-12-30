@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowRight, IndentDecrease, IndentIncrease } from "lucide-react";
 import { useMemo, useState } from "react";
-import { notesFor, tagOf } from "../review";
+import { DOUBTFUL_HEADING, notesFor, tagOf } from "../review";
 import { describe, useReview } from "../store";
 import { toast } from "../toasts";
 import type { Element } from "../types";
@@ -9,7 +9,7 @@ import { Pager, pageSlice } from "./Pager";
 
 const PAGE_SIZE = 15;
 const LEVELS = [1, 2, 3, 4, 5, 6];
-const HEADING_NOTES = new Set(["heading-skip", "heading-another-h1"]);
+const HEADING_NOTES = new Set([DOUBTFUL_HEADING, "heading-skip", "heading-another-h1"]);
 
 // A heading is remembered by where it is, not by its place in the reading order, so the
 // selection survives moving, adding and removing elements.
@@ -17,7 +17,7 @@ const keyOf = (e: Element) => `${e.page}|${e.bbox.join()}|${e.text ?? ""}`;
 
 /**
  * The document's outline, to set the level of several headings in one step (and one undo).
- * Detectors often call every section H1; fixing those one by one is slow in a long document.
+ * Fixing the levels one by one is slow in a long document.
  */
 export function HeadingsCard({ onShow }: { onShow: (index: number) => void }) {
   const elements = useReview((s) => s.reviewed?.elements);
@@ -34,13 +34,17 @@ export function HeadingsCard({ onShow }: { onShow: (index: number) => void }) {
   const chosen = headings.filter((h) => picked.has(h.key));
   const { start, end } = pageSlice(headings.length, PAGE_SIZE, page);
   const pick = (group: typeof headings) => setPicked(new Set(group.map((h) => h.key)));
+  const doubtful = headings.filter((h) => notes[h.index].some((n) => n.code === DOUBTFUL_HEADING));
   // The first H1 is usually the title: the others are the ones to change.
-  const groups = LEVELS.map((level) => {
+  const levels = LEVELS.map((level) => {
     const all = headings.filter((h) => (h.e.level ?? 1) === level);
     return level === 1
       ? { label: "H1 after the first", found: all.slice(1), show: all.length > 1 }
       : { label: `All H${level}`, found: all, show: all.length > 1 };
-  }).filter((g) => g.show);
+  });
+  const groups = [{ label: "May not be headings", found: doubtful, show: doubtful.length > 0 }, ...levels].filter(
+    (g) => g.show,
+  );
 
   const apply = (to: number | "P" | "up" | "down") => {
     const done = levelHeadings(

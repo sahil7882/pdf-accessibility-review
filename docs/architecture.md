@@ -8,7 +8,7 @@ How the pipeline is built, and the reviewed-document format every component shar
 original.pdf
    │  backend: python -m pdf_accessibility_review detect      (Docling heron, OCR off, heading levels on)
    ▼
-blocks.json            proposals: type, level, page, bbox, text, order, artifact
+blocks.json            proposals: type, level, page, bbox, text, order, artifact, print style
    │  pdf_accessibility_review.proposals.propose()  → unreviewed reviewed.json
    │  a person reviews and corrects it in the review UI (frontend/, below)
    ▼
@@ -236,6 +236,16 @@ Rules:
   at one of the list's indents is joined to the list; both are flagged
   "confirm" (`list-item-block`, `list-continues`). Existing tags that put a P or Table inside a
   list item are read as part of the item's text for now.
+- **Heading levels:** the layout model finds headings but calls nearly all of them level 1. Detection stores
+  how each heading and paragraph is printed (`style`: size, bold, italic, colour, and whether it is an
+  invisible layer over a scan), and `heading_levels.set_levels` ranks the headings by it: printed alike
+  means the same level; larger, capital and bold ones rank higher. In a document that numbers its sections,
+  the number gives the level ("3.2" is one below "3"). The first heading is the title, and no level is
+  skipped. Text read from a scan has estimated sizes, so there sizes within 12 % count as the same.
+  A heading that looks like body text and reads as a sentence, or three in a row that do, is flagged
+  `heading-doubtful` ("confirm"); it stays a heading until a person changes it. Levels from existing tags are
+  never touched. `tests/data/heading_levels.json` holds 384 headings of 17 public documents, labelled by hand
+  (letters masked, print styles only): the test fails if fewer levels are right than before.
 - **Captions, notes, quotes, code and formulas:** a P may carry a `role` (`Caption`, `Note`,
   `BlockQuote`, `Code`) and a Figure the role `Formula`. The engine has no objects for these, so
   the writer builds the P or Figure and records it in its map (`role`, `nth` of `of` on its page);
@@ -398,7 +408,7 @@ tree (figure chunks count via their operators). Otherwise the writer reports "cl
 missing from the structure tree", naming the element that claimed it. Keep it: it is what
 catches silent text loss.
 Every `[writer] WARNING` line means structure was dropped, guessed or changed. The quality gate fails
-on any WARNING but the heading level changes it expects in one unreviewed sample, and on any real text left as Artifact.
+on any WARNING, on any real text left as Artifact.
 
 5. Continuations: each part is built on its own page (StreamInfo has no page, so one object
    can't span pages). The writer checks a table part has the same column count as the part it
@@ -684,8 +694,8 @@ React 19 + TypeScript + Vite, built to static files the server serves; no third-
   element opens the inspector, and asking to export with decisions open opens the export card
   and the card the "go to" link points at. Fonts opens when there are font problems, and headers
   and footers start open, as before.
-- **Headings card:** the outline, indented by level, 15 headings at a time. Select headings one by one, by level, or
-  every H1 after the first, then set them to H1–H6 or P, or move them one level up or down. That is
+- **Headings card:** the outline, indented by level, 15 headings at a time. Select headings one by one, by level,
+  every H1 after the first, or those that may not be headings (`heading-doubtful`), then set them to H1–H6 or P, or move them one level up or down. That is
   one command (`levelHeadings`): one undo, one line in `edits`. If a move would take any of them past H1
   or H6, nothing changes. It does not mark the headings as checked. The inspector links to the card.
 - **Report card:** the checks software can't make (`report.py`, `CHECKS`), each with a result and a note, and

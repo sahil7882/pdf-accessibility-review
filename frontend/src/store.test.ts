@@ -121,6 +121,21 @@ describe("commands", () => {
     expect(state().dirty).toBe(true);
   });
 
+  it("a new tag or level answers the note that a heading may not be one", () => {
+    const h = (text: string) => ({
+      type: "H" as const, level: 3, page: 1, bbox: [0, 0, 9, 9] as [number, number, number, number], text,
+      review: [{ code: "heading-doubtful", level: "confirm" as const, message: "?" }],
+    });
+    state().load({ ...doc(), elements: [h("One"), h("Two"), h("Three"), h("Four")] });
+    state().levelHeadings([0, 1], "P");
+    state().levelHeadings([2], 2);
+    state().retag(3, "P");
+    expect(types()).toEqual(["P", "P", "H2", "P"]);
+    for (const e of state().reviewed!.elements) expect(e).not.toHaveProperty("review");
+    state().undo();
+    expect(state().reviewed!.elements[3].review).toHaveLength(1);
+  });
+
   it("several headings change level in one step, and one undo brings them back", () => {
     const h = (level: number, text: string) => ({ type: "H" as const, level, page: 1, bbox: [0, 0, 9, 9] as [number, number, number, number], text });
     state().load({ ...doc(), elements: [h(1, "Title"), h(1, "One"), { ...h(1, "Text"), type: "P", level: undefined }, h(2, "Part"), h(1, "Two")] });

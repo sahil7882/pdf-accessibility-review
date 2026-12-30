@@ -8,10 +8,8 @@ fields. Anything not listed becomes an Artifact.
 Edit sets simulate what a reviewer does in the UI, so writer tests can check that each
 edit shows up in the tagged PDF:
   none      accept the proposals as they are (used by the quality gate)
-  syllabus  heading levels, merge two paragraphs, chart before table, alt text,
-            table header row
-  budget    heading levels, and correct a borderless table's grid that Docling
-            mis-shaped (5x3 with a row-spanned and a column-spanned header)
+  syllabus  merge two paragraphs, chart before table, alt text, table header row
+  budget    correct a borderless table's grid that Docling mis-shaped (5x3 with a row-spanned and a column-spanned header)
   schedule  promote the footer flagged as content (an accessibility-services notice) to a P,
             once, where it first appears
 
@@ -35,23 +33,9 @@ def find(elements, text_start):
     raise KeyError(text_start)
 
 
-def fix_heading_levels(elements, title_start, edits):
-    """The document title is H1, Docling's level 1 -> H2, deeper -> H3."""
-    title = find(elements, title_start)
-    for i, e in enumerate(elements):
-        if e["type"] != "H":
-            continue
-        new = 1 if i == title else {1: 2, 2: 3}.get(e["level"], 3)
-        if new != e["level"]:
-            edits.append(f"level H{e['level']} -> H{new}: {e['text']}")
-            e["level"] = new
-
-
 def edits_syllabus(reviewed):
     elements = reviewed["elements"]
     edits = []
-    fix_heading_levels(elements, "History 210", edits)
-
     a = find(elements, "Students are expected")
     b = a + 1
     assert elements[b]["type"] == "P" and elements[b]["page"] == elements[a]["page"]
@@ -80,8 +64,6 @@ def edits_syllabus(reviewed):
 def edits_budget(reviewed):
     elements = reviewed["elements"]
     edits = []
-    fix_heading_levels(elements, "Parks Department", edits)
-
     # Docling read the borderless table as 4x3, merging the two header rows and missing
     # both spans. The reviewer redraws the grid: 5 rows x 3 cols. Grid lines are the
     # table's column and row boundaries (in the UI the reviewer drags them).

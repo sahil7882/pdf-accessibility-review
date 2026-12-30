@@ -12,7 +12,7 @@ It runs on your computer. Documents are never uploaded unless you turn on a clou
 yourself. Use it for PDF/UA-1, WCAG 2.1 AA, Section 508, ADA Title II and European Accessibility Act
 work.
 
-![The review workbench: reading order on the left, a course syllabus with numbered boxes in the middle, and on the right the selected heading with its suggested check](docs/screenshots/review-workbench.png)
+![The review workbench: reading order on the left, a course syllabus with numbered boxes in the middle, and on the right the selected chart, which still needs alternative text](docs/screenshots/review-workbench.png)
 
 **[Install](#install)** ·
 **[Guide: tag a PDF without Acrobat](docs/guides/tag-a-pdf-without-acrobat.md)** ·
@@ -44,6 +44,8 @@ work.
   levels, the length of each list, the headers of each table cell and the alt text.
 - Find elements by their text or type, go to a page by its number, and change, move, check or remove
   several elements at once.
+- Get heading levels proposed from how the headings are printed and numbered, and see which "headings" may
+  be list items.
 - See the outline your headings make, and set the level of several headings in one step. If the levels
   skip one, the export closes the gap and lists each heading it changed.
 - Repair a PDF that is already tagged, or see how much of it its tags cover.
