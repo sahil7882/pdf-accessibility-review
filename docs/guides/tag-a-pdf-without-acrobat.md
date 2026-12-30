@@ -42,6 +42,8 @@ Drop the PDF on the page, or press **Choose PDFs**, and then press **Upload and 
 goes as far as the app on your own computer. The first PDF takes longer, because the app downloads its
 layout models once.
 
+![The Documents page: a place to drop PDFs, and below it a card for each document with its first page, its status and how much of it is checked.](../screenshots/documents.png)
+
 When it is ready, press **Open**. You see the reading order on the left, your page with
 numbered boxes in the middle, and the details of the selected box on the right.
 
