@@ -17,6 +17,8 @@ const FROM: Record<FormField["name_from"], string> = {
   page: "From the words next to it.",
   "": "",
 };
+/** Always a line, so that the rows below don't move when a name is accepted. */
+const said = (from: FormField["name_from"], checked: boolean) => (checked && from !== "pdf" ? "Checked by you." : FROM[from]);
 
 /** A name to change, or to accept as it is. */
 function NameInput(props: {
@@ -90,7 +92,7 @@ function FieldRow({ view, onShow }: { view: FieldView; onShow: () => void }) {
           </div>
           <p id={`${id}-question-more`} className={`small${question.text ? "" : " link-why"}`}>
             {question.text ? (
-              question.checked ? "" : (FROM[view.field.group!.question_from as FormField["name_from"]] ?? "")
+              said(field.group!.question_from as FormField["name_from"], question.checked)
             ) : (
               <>
                 <AlertTriangle aria-hidden="true" /> <span>No question: only the answers are read.</span>
@@ -123,7 +125,7 @@ function FieldRow({ view, onShow }: { view: FieldView; onShow: () => void }) {
             <AlertTriangle aria-hidden="true" /> <span>No name: a screen reader can&rsquo;t say what to fill in.</span>
           </p>
         ) : (
-          !checked && <p className="small">{FROM[field.name_from]}</p>
+          <p className="small">{said(field.name_from, checked)}</p>
         )}
         {name && field.flag === "same-name" && name === field.name && (
           <p className="small link-why">

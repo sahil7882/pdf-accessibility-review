@@ -38,6 +38,7 @@ from pdf_accessibility_review.from_tags import _display_transform
 from pdf_accessibility_review.header_texts import grid_cells
 from pdf_accessibility_review.links import _clean, _rect
 from pdf_accessibility_review.list_blocks import built_on_pages
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
 from pdf_accessibility_review.wording import count, nr
 
 MAX_FIELD_NAME = 500
@@ -331,6 +332,7 @@ def refuse_xfa_only(path: Path) -> None:
             )
 
 
+@one_at_a_time
 def read_fields(path: Path, elements: list[dict] | None = None) -> FormReport:
     """The visible fields of a form in page order, with a name for each and, given the reviewed
     `elements`, the place of its tag."""
@@ -1206,6 +1208,7 @@ def field_states(path: Path) -> dict[str, list]:
     return dict(out)
 
 
+@one_at_a_time
 def drop_shown_values(path: Path, blocks: list) -> list:
     """The detected blocks without those that are only what a field shows (the chosen entry of a
     dropdown): the field says it itself, and the page has no such text to tag."""

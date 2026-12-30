@@ -25,6 +25,7 @@ from pathlib import Path
 import pypdfium2 as pdfium
 
 from pdf_accessibility_review import logs
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
 
 log = logs.get("recognise")
 
@@ -38,6 +39,7 @@ _MODELS = {
 }
 
 
+@one_at_a_time
 def pages_without_text(pdf: Path) -> list[int]:
     """The pages (from 1) that show something but have no character of text."""
     doc = pdfium.PdfDocument(str(pdf))
@@ -55,6 +57,7 @@ def pages_without_text(pdf: Path) -> list[int]:
         doc.close()
 
 
+@one_at_a_time
 def recognise(
     pdf: Path,
     pages: list[int],

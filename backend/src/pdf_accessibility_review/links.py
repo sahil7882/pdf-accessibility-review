@@ -27,6 +27,7 @@ import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_raw
 
 from pdf_accessibility_review.from_tags import _display_transform
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
 from pdf_accessibility_review.wording import count, nr
 
 MAX_LINK_TEXT = 500
@@ -244,6 +245,7 @@ def _continues(before: list[float], after: list[float]) -> bool:
     return -height * 0.5 < gap < height * 0.8 and after[0] < before[0] - 1
 
 
+@one_at_a_time
 def read_links(path: Path) -> LinkReport:
     """The links of a PDF in page order, and the addresses in its text that are not links."""
     report = LinkReport()

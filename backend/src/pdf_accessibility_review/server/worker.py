@@ -32,6 +32,7 @@ from pathlib import Path
 
 from pdf_accessibility_review import logs
 from pdf_accessibility_review.form_fields import XfaOnlyForm, refuse_xfa_only
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
 from pdf_accessibility_review.recognise import (
     pages_without_text,
     recognise,
@@ -53,6 +54,7 @@ def docling_detect(pdf: Path) -> dict:
     return detect(pdf).to_dict()
 
 
+@one_at_a_time
 def _page_count(pdf: Path) -> int:
     import pypdfium2 as pdfium
 

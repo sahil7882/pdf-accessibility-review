@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pikepdf
 
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
 from pdf_accessibility_review.verapdf import RuleResult, validate
 from pdf_accessibility_review.wording import count
 
@@ -523,6 +524,7 @@ def describe_characters(pdf_path: Path, characters: list[Character]) -> None:
                 c.image = glyph_image(pdfium, found[0], c.code, width)
 
 
+@one_at_a_time
 def glyph_image(pdfium, font: pikepdf.Dictionary, code: int, width: int) -> str | None:
     """The glyph drawn alone, large, black on white, as a PNG data URL (None if it draws
     nothing)."""

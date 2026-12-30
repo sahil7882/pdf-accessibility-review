@@ -32,6 +32,7 @@ from pdf_accessibility_review.lists import (
     matching_level,
     normalized,
 )
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
 
 _BOLD = re.compile(r"bold|black|heavy", re.IGNORECASE)
 _PAGE = re.compile(r"(?:^|[\s.\u2026\u00b7_-])(\d{1,4}|[ivxlc]{1,7})$", re.IGNORECASE)
@@ -51,6 +52,7 @@ MIN_ENTRIES = 3
 WRAPS_AT = 0.55
 
 
+@one_at_a_time
 def read_lines(pdf: Path, boxes: list[tuple[int, list[float]]]) -> list[list[dict]]:
     """For each (page, bbox), the lines of text whose middle is in it, from the top:
     {"text", "bbox", "bold"}, in displayed page space."""

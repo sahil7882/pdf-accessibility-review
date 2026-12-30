@@ -46,6 +46,7 @@ from docling_core.types.doc import (
 from pdf_accessibility_review.contents import read_lines
 from pdf_accessibility_review.form_fields import drop_shown_values, refuse_xfa_only
 from pdf_accessibility_review.hub import cache_first, offline
+from pdf_accessibility_review.pdfium_guard import one_at_a_time
 
 
 def _outer_list(item: ListItem, doc) -> str | None:
@@ -190,6 +191,7 @@ def _page_chars(textpage) -> list[tuple[float, float, bool]]:
     return out
 
 
+@one_at_a_time
 def _add_bold_shares(pdf: Path, blocks: list[Block]) -> None:
     """Set each table cell's `bold`: share of its characters in a bold font (None if no text)."""
     pages = {b.page for b in blocks if b.cells}
@@ -293,6 +295,7 @@ def fill_missing_text(pdf: Path, blocks: list[dict]) -> int:
     return len(empty)
 
 
+@one_at_a_time
 def _texts_under(pdf: Path, boxes: list[tuple[int, list[float]]]) -> list[str]:
     """The text layer under each (page, bbox), cleaned like Docling's text."""
     if not boxes:
