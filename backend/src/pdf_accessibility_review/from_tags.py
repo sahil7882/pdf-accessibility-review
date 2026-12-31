@@ -591,14 +591,15 @@ class _Builder:
         if not parts:
             self.empty += 1
             return
+        # Items without words are left out: those nested in one move up, over all its pages.
+        items = [it for page in sorted(parts) for it in parts[page]]
+        levels = normalized([level_of(it) for it in items])
+        for it, lv in zip(items, levels, strict=True):
+            it.pop("level", None)
+            if lv:
+                it["level"] = lv
         for i, page in enumerate(sorted(parts)):
             items_here = parts[page]
-            if not i:  # a list starts at its outer level
-                levels = normalized([level_of(it) for it in items_here])
-                for it, lv in zip(items_here, levels, strict=True):
-                    it.pop("level", None)
-                    if lv:
-                        it["level"] = lv
             e = {
                 "type": "L",
                 "page": page + 1,

@@ -685,6 +685,24 @@ test("a default language asks to be confirmed, and the confirmation is saved", a
   expect(saved.at(-1)!).toMatchObject({ lang: "en-US", lang_from: "set", edits: ["language en-US confirmed"] });
 });
 
+test("a language typed as a word is not used, and the field says what to write", async ({ page }) => {
+  const saved = await mockApi(page, { ...REVIEWED, lang: "en-US" });
+  await openReview(page);
+  const field = page.getByRole("combobox", { name: "Language" }).first();
+  await field.fill("German");
+  await field.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "such as en-US or de" })).toBeVisible();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toHaveAccessibleDescription(/The language is still English/);
+  await expectNoAxeViolations(page);
+  await field.fill("de");
+  await field.press("Enter");
+  await expect(field).not.toHaveAttribute("aria-invalid");
+  await page.keyboard.press("Control+s");
+  await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();
+  expect(saved.at(-1)!).toMatchObject({ lang: "de", edits: ["language set to de"] });
+});
+
 test("font problems in the original are explained and tied to the failed rule", async ({ page }) => {
   const report = JSON.parse(readFileSync(fixture("fonts.report.json"), "utf-8")) as FontReport;
   await mockApi(page, REVIEWED, report);
