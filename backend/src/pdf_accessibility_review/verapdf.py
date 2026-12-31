@@ -6,6 +6,7 @@ veraPDF is found via the PDF_REVIEW_VERAPDF environment variable, then the jar
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -13,7 +14,13 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pdf_accessibility_review.tools import JavaNotFound, find_java, verapdf_jar
+from pdf_accessibility_review.tools import (
+    JavaNotFound,
+    find_java,
+    for_java,
+    java_can_read,
+    verapdf_jar,
+)
 
 
 class VeraPdfNotFound(RuntimeError):
@@ -40,7 +47,12 @@ def _command(program: Path) -> list[str]:
     if program.suffix != ".jar":
         return [str(program)]
     try:
-        return [str(find_java()), "-jar", str(program)]
+        return [
+            str(find_java()),
+            "-Dstdout.encoding=UTF-8",
+            "-jar",
+            for_java(program),
+        ]
     except JavaNotFound as e:
         raise VeraPdfNotFound(f"veraPDF needs Java. {e}") from e
 
@@ -77,22 +89,27 @@ def validate(
     pdf: Path, flavour: str = "ua1", max_displayed: int = 1000
 ) -> list[RuleResult]:
     """Failed rules of the given profile in clause order, with up to `max_displayed` contexts each."""
-    p = subprocess.run(
-        [
-            *find_verapdf(),
-            "--flavour",
-            flavour,
-            "--format",
-            "json",
-            "--maxfailuresdisplayed",
-            str(max_displayed),
-            str(pdf),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
+    command = [
+        *find_verapdf(),
+        "--flavour",
+        flavour,
+        "--format",
+        "json",
+        "--maxfailuresdisplayed",
+        str(max_displayed),
+    ]
+    # Without a file, veraPDF checks what it is sent: the way in for a name Java can't read.
+    named = java_can_read(pdf)
+    with contextlib.nullcontext() if named else pdf.open("rb") as sent:
+        p = subprocess.run(
+            [*command, str(pdf)] if named else command,
+            stdin=sent,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
     try:
         job = json.loads(p.stdout)["report"]["jobs"][0]
         result = job["validationResult"][0]

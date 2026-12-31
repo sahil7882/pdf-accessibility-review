@@ -17,7 +17,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pdf_accessibility_review.locations import writer_classes
-from pdf_accessibility_review.tools import JavaNotFound, accessure_jar, find_java
+from pdf_accessibility_review.tools import (
+    JavaNotFound,
+    accessure_jar,
+    find_java,
+    for_java,
+)
 
 _CP_SEP = ";" if sys.platform == "win32" else ":"
 
@@ -46,14 +51,22 @@ def classpath() -> str:
             f"compiled tag writer not found at {classes}: compile writer/src/main/java with "
             "javac, or set PDF_REVIEW_WRITER_CLASSES"
         )
-    return f"{jar}{_CP_SEP}{classes}"
+    try:
+        return f"{for_java(jar)}{_CP_SEP}{for_java(classes)}"
+    except JavaNotFound as e:
+        raise WriterNotFound(str(e)) from e
 
 
 def check() -> None:
     """Start the writer without a document, for `doctor`: it must answer with its usage line."""
     try:
         p = subprocess.run(
-            [str(find_java()), "-cp", classpath(), "pdfua.writer.ReviewedTagWriter"],
+            [
+                str(find_java()),
+                "-cp",
+                classpath(),
+                "pdfua.writer.ReviewedTagWriter",
+            ],
             capture_output=True,
             text=True,
             errors="replace",
@@ -111,8 +124,9 @@ def run_writer(reviewed: Path, out_pdf: Path, timeout: float = 900) -> WriterRep
             "-cp",
             classpath(),
             "pdfua.writer.ReviewedTagWriter",
-            str(reviewed),
-            str(out_pdf),
+            # As file: addresses, which are plain ASCII whatever the folder is called.
+            reviewed.absolute().as_uri(),
+            out_pdf.absolute().as_uri(),
         ],
         capture_output=True,
         text=True,
