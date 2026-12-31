@@ -45,6 +45,7 @@ from docling_core.types.doc import (
 
 from pdf_accessibility_review.contents import read_lines
 from pdf_accessibility_review.form_fields import drop_shown_values, refuse_xfa_only
+from pdf_accessibility_review.heading_levels import STYLED, read_styles
 from pdf_accessibility_review.hub import cache_first, offline
 from pdf_accessibility_review.pdfium_guard import one_at_a_time
 
@@ -87,6 +88,8 @@ class Block:
     cells: list[dict] | None = None
     # tables of contents: the lines of the page under the bbox ({"text", "bbox", "bold"})
     lines: list[dict] | None = None
+    # headings and paragraphs: how they are printed (`heading_levels.read_styles`)
+    style: dict | None = None
     # Docling gave no text; `text` was read from the PDF's text layer under the bbox.
     text_from_pdf: bool = False
 
@@ -366,4 +369,8 @@ def detect(pdf: str | Path, *, heading_levels: bool = True) -> DetectionResult:
     found = read_lines(pdf, [(b.page, b.bbox) for b in contents])
     for b, lines in zip(contents, found, strict=True):
         b.lines = lines
+    printed = [b for b in result.blocks if b.type in STYLED and not b.artifact]
+    styles = read_styles(pdf, [(b.page, b.bbox) for b in printed])
+    for b, style in zip(printed, styles, strict=True):
+        b.style = style
     return result

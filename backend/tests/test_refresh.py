@@ -126,3 +126,32 @@ def test_a_repair_review_that_lost_text_in_figures_is_refreshed(client, monkeypa
     assert reasons(tags_choice="repair", elements_from="tags") == []
     assert reasons(tags_choice="repair", elements_from="tags") == []
     assert len(read) == 1
+
+
+def test_headings_whose_print_style_was_never_read_are_refreshed(client):
+    c, store, doc_id = client
+    url = f"/api/documents/{doc_id}/refresh"
+    c.post(url, json={"replace_review": True})  # the formula: nothing left to refresh
+    blocks = store.read_json(doc_id, "blocks.json")
+    heading = next(
+        b for b in blocks["blocks"] if b["type"] in ("title", "section_header")
+    )
+    old = {k: v for k, v in heading.items() if k != "style"}
+    blocks["blocks"] = [old, dict(old)]
+    store.write_json(doc_id, "blocks.json", blocks)
+    reviewed = store.read_json(doc_id, "reviewed.json")
+
+    def reasons(**choice):
+        store.write_json(doc_id, "reviewed.json", {**reviewed, **choice})
+        return c.get(url).json()["reasons"]
+
+    assert len(found := reasons()) == 1 and "heading levels" in found[0]
+    # The levels are the original's own, or no levels are written at all.
+    assert reasons(tags_choice="repair", elements_from="tags") == []
+    assert reasons(tags_choice="keep", elements_from="detected") == []
+
+    assert reasons() == found
+    after = c.post(url, json={"replace_review": True}).json()
+    assert after["outdated"] is False
+    levels = [e["level"] for e in store.read_json(doc_id, "reviewed.json")["elements"]]
+    assert levels == [1, 2]  # printed alike: the title and a section

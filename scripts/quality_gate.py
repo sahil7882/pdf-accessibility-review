@@ -8,7 +8,8 @@ Checks, in order (stops at the first failing stage unless --keep-going):
   4. pipeline  for every sample in GATE_SAMPLES:
                  detect (CLI) -> reviewed JSON (proposals + the sample's simulated reviewer
                  edits, spikes/make_reviewed.py) -> export (pdf_accessibility_review.export: writer +
-                 finalize); then: no dropped blocks, no writer warnings (but the heading levels in GATE_HEADING_LEVELS), no text left as Artifact, veraPDF PDF/UA-1 failures must be within the sample's allow-list,
+                 finalize); then: no dropped blocks, no writer warnings, the
+                 proposed heading levels in GATE_OUTLINE, no text left as Artifact, veraPDF PDF/UA-1 failures must be within the sample's allow-list,
                  every page must render pixel-identical, the characters must be identical,
                  and the font report on the original must predict the font rules that fail
 
@@ -23,7 +24,6 @@ import os
 import re
 import subprocess
 import sys
-from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -92,14 +92,16 @@ GATE_STRUCTURE: dict[str, dict[str, int]] = {
     },
 }
 
-# sample file -> heading levels the writer must change, and how often (checked exactly). The
-# proposals for this sample go from H1 to H3, and its edit set is "none": no reviewer fixes them.
-GATE_HEADING_LEVELS: dict[str, dict[str, int]] = {
-    "syllabus_untagged.pdf": {"set to level 3, written as level 2": 8},
-    "syllabus_scanned.pdf": {
-        "set to level 4, written as level 3": 6,
-        "set to level 5, written as level 4": 1,
-    },
+# sample file -> the level of every heading as proposed, in order (checked exactly).
+_SYLLABUS_OUTLINE = [1, 2, 3, 2, 2, *[3] * 8, 2]
+GATE_OUTLINE: dict[str, list[int]] = {
+    "syllabus_embedded_untagged.pdf": _SYLLABUS_OUTLINE,
+    "syllabus_untagged.pdf": _SYLLABUS_OUTLINE,
+    "budget_embedded_untagged.pdf": [1, 2, 2],
+    "schedule_embedded_untagged.pdf": [1, 2, 2, 2],
+    # Not all are found in the scan: a "Week" and the last section are missing.
+    "syllabus_scanned.pdf": [1, 2, 3, 2, 2, *[3] * 7],
+    "registration_form.pdf": [1, 2, 2, 2],
 }
 
 # sample file -> (text, page) that must be tagged content on exactly that page and nowhere else:
@@ -270,10 +272,12 @@ def gate_pipeline() -> None:
                 f"{name}: reviewed",
             )
         if len(failures) == n:
+            doc = json.loads(reviewed.read_text(encoding="utf-8"))
+            outline = [e["level"] for e in doc["elements"] if e["type"] == "H"]
+            if outline != GATE_OUTLINE[name]:
+                failures.append(f"{name}: heading levels proposed as {outline}")
             # Nothing is dropped silently: a block type the proposals can't map is content nobody will review.
-            for b in json.loads(reviewed.read_text(encoding="utf-8")).get(
-                "dropped", []
-            ):
+            for b in doc.get("dropped", []):
                 failures.append(
                     f"{name}: proposal dropped a {b['type']} block on page {b['page']}"
                 )
@@ -288,21 +292,8 @@ def gate_pipeline() -> None:
                 # The writer reports what it could not do. On gate samples that is a
                 # failure: a WARNING means structure was dropped or guessed, and real text left
                 # as Artifact means content a screen reader will never announce.
-                releveled: Counter[str] = Counter()
                 for line in result.writer.warnings:
-                    level = re.match(
-                        r"WARNING #\d+ H: (set to level \d, written as level \d)", line
-                    )
-                    if level:
-                        releveled[level[1]] += 1
-                    else:
-                        failures.append(f"{name}: [writer] {line}")
-                expected = GATE_HEADING_LEVELS.get(name, {})
-                if releveled != expected:
-                    failures.append(
-                        f"{name}: heading levels changed: {dict(releveled)}, "
-                        f"expected {expected}"
-                    )
+                    failures.append(f"{name}: [writer] {line}")
                 left = result.writer.text_left_as_artifact or 0
                 if left != GATE_LEFT_TEXT.get(name, 0):
                     failures.append(

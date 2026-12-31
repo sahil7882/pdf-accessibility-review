@@ -71,18 +71,23 @@ lines that were read differently the second time; mistakes are often there, but 
 
 ### Heading levels
 
-![The heading "Course Overview" is selected. The details say: Another H1. Check whether this is a top-level heading or a section (H2). Buttons for H1 to H6 and the other tags are below.](../screenshots/guide-heading-levels.png)
+![The Headings card with the outline of the syllabus: the title is H1, "Course Overview", "Grading", "Weekly Schedule" and "Policies" are H2, and "Learning Outcomes" and the weeks are H3. Below are buttons for H1 to H6 and P.](../screenshots/guide-heading-levels.png)
 
 Headings are how screen reader users find their way through a document. The title is the H1, its sections
 are H2, and the parts of a section are H3. Don't skip a level: PDF/UA doesn't allow it, so the export would
 close the gap and tell you which headings it changed.
 
-Here the app proposed H1 for the title and also for every section. To change one heading, select it and press
-the right level. To change several at once, use the **Headings** card on the right: it shows the whole
-outline. Press **H1 after the first** to select every H1 except the title, then press **H2**.
+The app proposes a level from how each heading is printed: its size, bold or capital letters, and section
+numbers such as "3.2". In the syllabus that is right: "Course Overview", "Grading", "Weekly Schedule" and
+"Policies" are H2, and "Learning Outcomes" and the weeks are H3. In other documents some levels will be
+wrong, because two headings can look alike and still not belong on the same level. Always check them.
 
-In the syllabus, "Course Overview", "Grading", "Weekly Schedule" and "Policies" become H2.
-"Learning Outcomes" belongs to the overview, so it becomes H3, like the weeks in the schedule.
+The **Headings** card on the right shows the whole outline. To change one heading, select it and press the
+right level. To change several at once, select them in the card, or press a button such as **All H3**, then
+press the level.
+
+Sometimes a list item or a sentence is taken for a heading. The card marks the ones that look like it: press
+**May not be headings** to select them, take out any that are headings after all, then press **P**.
 
 ### Pictures and charts
 
