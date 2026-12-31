@@ -68,6 +68,29 @@ describe("mergeWithNext", () => {
     expect(gridProblems(g)).toEqual([]);
   });
 
+  it("moves a cell up that has nothing above it", () => {
+    // An empty top-left corner; rows [–, Q1], [North, 5], [South, 7].
+    const g0: Grid = {
+      rows: 3, cols: 2,
+      cells: [cell(0, 1, "Q1"), cell(1, 0, "North"), cell(1, 1, "5"), cell(2, 0, "South"), cell(2, 1, "7")],
+    };
+    const g = mergeWithNext(g0, "row", 0)!;
+    expect(texts(g)).toEqual(["0,0:North", "0,1:Q1 5", "1,0:South", "1,1:7"]);
+    expect(gridProblems(g)).toEqual([]);
+    // The last two rows: the cell must not end up below the table.
+    const last = mergeWithNext({ ...g0, cells: g0.cells.filter((c) => c.text !== "North") }, "row", 1)!;
+    expect(texts(last)).toEqual(["0,1:Q1", "1,0:South", "1,1:5 7"]);
+    expect(gridProblems(last)).toEqual([]);
+  });
+
+  it("moves a spanning cell left that has nothing beside it", () => {
+    const g0: Grid = { rows: 2, cols: 3, cells: [cell(0, 0, "a"), cell(0, 1, "b"), cell(0, 2, "c"), cell(1, 1, "wide", { col_span: 2 })] };
+    const g = mergeWithNext(g0, "col", 0)!;
+    expect(texts(g)).toEqual(["0,0:a b", "0,1:c", "1,0:wide"]);
+    expect(g.cells[2].col_span).toBe(2);
+    expect(gridProblems(g)).toEqual([]);
+  });
+
   it("refuses the last line and a 1×1 result", () => {
     expect(mergeWithNext(grid(), "row", 2)).toBeNull();
     expect(mergeWithNext({ rows: 2, cols: 1, cells: [cell(0, 0, "a"), cell(1, 0, "b")] }, "row", 0)).toBeNull();
@@ -134,7 +157,7 @@ describe("gridProblems", () => {
 });
 
 describe("any sequence of edits", () => {
-  it("keeps every slot covered once and rows/cols in step with the cells", () => {
+  it.each([["full tables", 0], ["tables with empty places", 3]])("keeps %s in order: no slot has two cells, no text is lost", (_, holes) => {
     let seed = 7;
     const rand = (n: number) => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -146,8 +169,12 @@ describe("any sequence of edits", () => {
       let g: Grid = {
         rows,
         cols,
-        cells: Array.from({ length: rows * cols }, (_, i) => cell(Math.floor(i / cols), i % cols, `t${i}`)),
+        cells: Array.from({ length: rows * cols }, (_, i) => cell(Math.floor(i / cols), i % cols, `t${i}`)).filter(
+          () => !holes || rand(holes) > 0,
+        ),
       };
+      const words = (x: Grid) => x.cells.flatMap((c) => c.text.split(" ")).filter(Boolean).sort();
+      const before = words(g);
       for (let step = 0; step < 12; step++) {
         const axis = rand(2) ? "row" : "col";
         const n = axis === "row" ? g.rows : g.cols;
@@ -161,8 +188,9 @@ describe("any sequence of edits", () => {
         if (!next) continue;
         g = next;
         expect(gridProblems(g)).toEqual([]);
+        expect(words(g)).toEqual(before);
         const covered = g.cells.reduce((sum, c) => sum + c.row_span * c.col_span, 0);
-        expect(covered).toBe(g.rows * g.cols);
+        if (!holes) expect(covered).toBe(g.rows * g.cols);
       }
     }
   });

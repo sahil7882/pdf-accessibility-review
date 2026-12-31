@@ -102,12 +102,13 @@ function mergeRect(cells: TableCell[], rect: Rect, textFor?: TextFor): TableCell
   return [...rest, merged];
 }
 
-/** Remove line `k` (a row or a column) that no cell starts on: spans across it shrink. */
+/** Remove line `k` (a row or a column) after merging it into the one before: spans across it shrink,
+ * and what starts on it or further on moves back (a cell still on it had nothing to merge with). */
 function collapse(cells: TableCell[], axis: Axis, k: number): TableCell[] {
   return cells.map((c) => {
     const p = pos(c, axis);
     const s = span(c, axis);
-    if (p > k) return axis === "row" ? { ...c, row: c.row - 1 } : { ...c, col: c.col - 1 };
+    if (p >= k) return axis === "row" ? { ...c, row: c.row - 1 } : { ...c, col: c.col - 1 };
     if (p < k && p + s > k) return axis === "row" ? { ...c, row_span: s - 1 } : { ...c, col_span: s - 1 };
     return c;
   });
