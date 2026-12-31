@@ -546,6 +546,10 @@ veraPDF and Java are not in the wheel: `setup` (`tools.py`) downloads pinned rel
 publishers and verifies the checksums. veraPDF is its command-line jar from Maven Central, run with
 the same Java as the writer. Java is downloaded only when `find_java` has none of version 21 or later
 to offer. `doctor` starts each tool and reports what works.
+On Windows, Java reads its command line in the system's code page, so a folder called `Łukasz` reaches it
+as `?ukasz`. The jars and classes are therefore passed through `for_java` (`tools.py`), which uses Windows'
+short name where needed. Java itself can't run from such a folder: `find_java` skips it and `setup` says so. Documents don't depend on short names: the writer gets `file:` addresses, and veraPDF
+reads such a file from its standard input.
 `scripts/smoke_test_install.py` tries an installed copy from `setup` to export and the review UI; the
 release workflow runs it on clean Windows, macOS and Linux machines ([releasing.md](releasing.md)).
 The Docling packages are pinned exactly in `pyproject.toml`, because an install does not use

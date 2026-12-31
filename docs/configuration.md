@@ -23,6 +23,10 @@ runtime (Eclipse Temurin) only when the computer has no Java 21 or later. Each c
 publisher, at a fixed version, and is checked against a known checksum. Running it again keeps what
 is already there. `pdf-accessibility-review doctor` says what works and what is missing.
 
+On Windows, Java can't run from a folder whose name has letters from another alphabet or region (for
+example `Łukasz` on an English Windows). `setup` then asks you to install Java 21 or later with its own
+installer. Your documents can be in any folder.
+
 A document's language comes from the PDF when it states one. Otherwise the default above is
 used, and the review asks you to confirm it before export.
 

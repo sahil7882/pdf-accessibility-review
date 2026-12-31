@@ -178,14 +178,64 @@ def downloaded_java(tools: Path | None = None) -> Path | None:
 
 def find_java() -> Path:
     """PDF_REVIEW_JAVA, else the one `setup` downloaded, else the one on PATH."""
-    if os.environ.get("PDF_REVIEW_JAVA"):
-        return Path(os.environ["PDF_REVIEW_JAVA"])
-    found = downloaded_java() or shutil.which("java")
+    chosen = os.environ.get("PDF_REVIEW_JAVA")
+    downloaded = downloaded_java()
+    if downloaded and not java_can_read(downloaded):
+        downloaded = None  # the data folder was moved: it can't run from there
+    found = chosen or downloaded or shutil.which("java")
     if not found:
         raise JavaNotFound(
             "Java not found: run `pdf-accessibility-review setup`, or set PDF_REVIEW_JAVA"
         )
+    if not java_can_read(Path(found)):
+        raise JavaNotFound(
+            f"{_cannot_run_from(Path(found))}, and set PDF_REVIEW_JAVA to it"
+        )
     return Path(found)
+
+
+def _cannot_run_from(folder: Path) -> str:
+    # Its short name starts Java, but Java then looks for its own parts under the long one.
+    return (
+        f"Java can't run from {folder}, because of the letters in that name. Install Java "
+        f"{JAVA_MINIMUM} or later with its own installer, which puts it in Program Files"
+    )
+
+
+def java_can_read(path: Path) -> bool:
+    """Whether Java gets this path right on its command line. On Windows it reads that in the
+    system's code page: in most countries a name like "Łukasz" reaches it as "?ukasz"."""
+    if sys.platform != "win32":
+        return True
+    try:
+        str(path).encode("mbcs", "strict")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def for_java(path: Path) -> str:
+    """The path of a jar or class folder as Java can read it: where the name is a problem, Windows'
+    short one ("UKASZ~1")."""
+    if java_can_read(path):
+        return str(path)
+    short = _short_path(path)
+    if short and java_can_read(Path(short)):
+        return short
+    raise JavaNotFound(
+        f"Java can't read the folder name in {path}. It has to be in a folder with plain letters "
+        "only: for what `setup` downloads, set PDF_REVIEW_DATA_DIR to one and run `setup` again"
+    )
+
+
+def _short_path(path: Path) -> str | None:
+    """None when the path doesn't exist. A drive without short names gives the path as it is."""
+    import ctypes
+
+    get = ctypes.windll.kernel32.GetShortPathNameW
+    size = get(str(path), None, 0)
+    buffer = ctypes.create_unicode_buffer(size + 1)
+    return buffer.value if size and get(str(path), buffer, size + 1) else None
 
 
 def java_version(java: Path) -> int | None:
@@ -218,6 +268,8 @@ def _setup_java(tools: Path) -> None:
     if version and version >= JAVA_MINIMUM:
         print(f"ok (already there): Java {version}, {java}")
         return
+    if not java_can_read(tools):
+        raise DownloadFailed(f"{_cannot_run_from(tools)}, then run `setup` again")
     file, checksum = JAVA_DOWNLOADS.get((sys.platform, _processor()), (None, None))
     if not file:
         raise DownloadFailed(

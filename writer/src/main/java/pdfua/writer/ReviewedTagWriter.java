@@ -31,6 +31,12 @@ import org.verapdf.wcag.algorithms.entities.tables.tableBorders.TableBorderRow;
 import org.verapdf.wcag.algorithms.semanticalgorithms.utils.StreamInfo;
 
 import java.io.File;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -94,12 +100,20 @@ public final class ReviewedTagWriter {
     private long nextId = 1_000_000L; // ids for objects we create; far from the extraction's own ids
 
     public static void main(String[] args) throws Exception {
+        // Python reads UTF-8; Java would write in the system's code page on Windows.
+        System.setOut(new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8));
+        System.setErr(new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8));
         if (args.length != 2) {
             System.err.println("usage: ReviewedTagWriter reviewed.json out.pdf");
             System.exit(2);
         }
-        JsonNode reviewed = new ObjectMapper().readTree(new File(args[0]));
-        new ReviewedTagWriter().run(reviewed, args[1]);
+        JsonNode reviewed = new ObjectMapper().readTree(new File(path(args[0])));
+        new ReviewedTagWriter().run(reviewed, path(args[1]));
+    }
+
+    /** A path, or a file: address (plain ASCII, so it survives a command line in any code page). */
+    static String path(String arg) {
+        return arg.startsWith("file:") ? Path.of(URI.create(arg)).toString() : arg;
     }
 
     void run(JsonNode reviewed, String outPdf) throws Exception {
