@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { furnitureGroups, headerPattern, notesFor, openDecisions, pageRanges, pagesText, summary, tableOfCaption, tableOverlaps, tagOf } from "./review";
+import { furnitureGroups, headerPattern, notesFor, openDecisions, pageRanges, pagesText, reviewCounts, summary, tableOfCaption, tableOverlaps, tagOf } from "./review";
 import type { Artifact, Element } from "./types";
 import { pageSlice } from "./components/Pager";
 
@@ -65,6 +65,13 @@ describe("notesFor", () => {
   it("notes skipped heading levels and a second H1", () => {
     const notes = notesFor([h(1), h(3), h(2), h(1)]);
     expect(notes.map((n) => n.map((x) => x.code))).toEqual([[], ["heading-skip"], [], ["heading-another-h1"]]);
+  });
+
+  it("counts what must be decided apart from what is only worth a check", () => {
+    const flag = { code: "code-guessed", level: "confirm" as const, message: "?" };
+    const figure: Element = { type: "Figure", page: 1, bbox: next(), review: [flag] }; // both kinds: to decide
+    expect(reviewCounts([h(1), h(3), figure, h(1)])).toEqual({ decide: 1, check: 2 });
+    expect(reviewCounts([h(1), h(2)])).toEqual({ decide: 0, check: 0 });
   });
 
   it("keeps the pipeline's flags and does not duplicate them", () => {

@@ -2148,6 +2148,23 @@ test("the right-hand cards fold away, stay folded after a reload, and unfold whe
   await expect(page.getByRole("textbox", { name: "Alternative text" })).toBeVisible();
 });
 
+test("the export card tells decisions from things to check", async ({ page }) => {
+  const elements: Element[] = [
+    { type: "H", level: 1, page: 1, bbox: [72, 716, 180, 733], text: "Title" },
+    { type: "H", level: 3, page: 1, bbox: [72, 680, 180, 695], text: "Skips a level" },
+    { type: "Figure", page: 1, bbox: [300, 300, 400, 400], alt: "" },
+  ];
+  await mockApi(page, { ...REVIEWED, elements, artifacts: [], lang_from: "set" });
+  await openReview(page);
+  const next = page.getByRole("button", { name: /^Next to review/ });
+  await expect(next).toContainText("(2)");
+  await expect(next).toHaveAttribute("title", "Elements with a note: 1 to decide, 1 to check");
+  const panel = page.getByRole("region", { name: "Export and checks" });
+  await expect(panel.getByText("Before export: 1 decision open")).toBeVisible();
+  await expect(panel.getByText("1 element has something to check. That does not hold up the export.")).toBeVisible();
+  await expectNoAxeViolations(page);
+});
+
 test("several headings change level in one step, from the outline card", async ({ page }) => {
   await mockApi(page);
   await openReview(page);

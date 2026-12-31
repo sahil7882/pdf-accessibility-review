@@ -4,7 +4,7 @@ import { langUnchecked } from "../languages";
 import { scrollHow } from "../motion";
 import { api } from "../api";
 import { usePanels } from "../panels";
-import { openDecisions } from "../review";
+import { openDecisions, reviewCounts } from "../review";
 import { useReview } from "../store";
 import type { DocumentInfo } from "../types";
 import { BookmarksChoice } from "./BookmarksChoice";
@@ -44,6 +44,7 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, unna
   );
   const checked = useMemo(() => (elements ?? []).filter((e) => e.confirmed).length, [elements]);
   const total = elements?.length ?? 0;
+  const toCheck = useMemo(() => reviewCounts(elements ?? []).check, [elements]);
   // Exporting with open decisions asks first (ReviewScreen holds the state, so the top-bar
   // button asks too): a figure without alt text exports, but a screen reader user gets nothing.
   const reviewFirst = useRef<HTMLButtonElement>(null);
@@ -120,6 +121,12 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, unna
           <p className="small">The original's own tags are exported as they are; check them in a screen reader.</p>
         ) : (
           <p className="small">Still check the reading order and heading levels yourself.</p>
+        )}
+        {!keep && toCheck > 0 && (
+          <p className="small checked-line">
+            {toCheck === 1 ? "1 element has" : `${toCheck} elements have`} something to check. That does not hold up
+            the export.
+          </p>
         )}
         {!keep && (
           <p className="small checked-line">
