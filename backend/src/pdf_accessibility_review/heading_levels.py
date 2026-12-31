@@ -20,6 +20,7 @@ from typing import NamedTuple
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_raw
 
+from pdf_accessibility_review.from_tags import _own_box
 from pdf_accessibility_review.pdfium_guard import one_at_a_time
 
 HEADINGS = {"title", "section_header"}
@@ -77,10 +78,11 @@ def read_styles(pdf: Path, boxes: list[tuple[int, list[float]]]) -> list[dict | 
     doc = pdfium.PdfDocument(str(pdf))
     try:
         for page, here in by_page.items():
-            textpage = doc[page - 1].get_textpage()
+            pdf_page = doc[page - 1]
+            textpage = pdf_page.get_textpage()
             chars = _centres(textpage.raw)
             for i in here:
-                x0, y0, x1, y1 = boxes[i][1]
+                x0, y0, x1, y1 = _own_box(pdf_page, boxes[i][1])
                 inside = [
                     k
                     for k, x, y in chars

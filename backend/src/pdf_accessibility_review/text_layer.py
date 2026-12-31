@@ -80,7 +80,8 @@ def add_text_layer(
                 page = pdf.pages[number - 1]
                 name = page.add_resource(font, pikepdf.Name.Font, prefix="PDFReview")
                 shown = " ".join(_show(x, ids) for x in here)
-                content = f"\nQ q {_from_displayed(page)} cm BT 3 Tr {name} 1 Tf {shown} ET Q\n"
+                turn = " ".join(f"{v:.4f}" for v in from_displayed(page))
+                content = f"\nQ q {turn} cm BT 3 Tr {name} 1 Tf {shown} ET Q\n"
                 page.contents_add(pdf.make_stream(b"q\n"), prepend=True)
                 page.contents_add(pdf.make_stream(content.encode("ascii")))
         pdf.save(dst)
@@ -116,10 +117,10 @@ def _show(line: dict, ids: dict[str, int]) -> str:
     return f"{stretch:.2f} Tz {matrix} Tm <{codes}> Tj"
 
 
-def _from_displayed(page: pikepdf.Page) -> str:
+def from_displayed(page: pikepdf.Page) -> tuple[float, ...]:
     """The matrix from displayed page space (/Rotate applied, origin at the visible page's
     bottom-left corner) to the page's own."""
-    media, crop = page.mediabox, page.cropbox
+    media, crop = ([float(v) for v in b] for b in (page.mediabox, page.cropbox))
     left, bottom = max(media[0], crop[0]), max(media[1], crop[1])
     right, top = min(media[2], crop[2]), min(media[3], crop[3])
     turn = page.obj.get("/Rotate")
@@ -128,10 +129,10 @@ def _from_displayed(page: pikepdf.Page) -> str:
         node = node.Parent
         turn = node.get("/Rotate")
     return {
-        0: f"1 0 0 1 {left} {bottom}",
-        90: f"0 1 -1 0 {right} {bottom}",
-        180: f"-1 0 0 -1 {right} {top}",
-        270: f"0 -1 1 0 {left} {top}",
+        0: (1, 0, 0, 1, left, bottom),
+        90: (0, 1, -1, 0, right, bottom),
+        180: (-1, 0, 0, -1, right, top),
+        270: (0, -1, 1, 0, left, top),
     }[int(turn or 0) % 360]
 
 

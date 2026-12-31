@@ -121,7 +121,10 @@ Rules:
   with its `/Rotate` already applied, origin at the bottom-left corner of the visible page
   (MediaBox/CropBox offsets removed), y up. `page` is 1-based. This is what Docling reports and the
   space the tagging engine matches text in; it was checked on `/Rotate 90` slides and offset-MediaBox
-  pages. The UI only flips y to draw (pdf.js `getViewport({scale: 1})` is the same page), and
+  pages. pdfium's characters and a bookmark's target are in the PDF's own space instead: convert with
+  `_own_box` (`from_tags.py`) or `from_displayed` (`text_layer.py`). The engine measures a page turned
+  sideways the wrong way round when it leaves out text beyond the page, so for documents with such a
+  page the writer does that check itself. The UI only flips y to draw (pdf.js `getViewport({scale: 1})` is the same page), and
   `frontend/tests/coords.pdfjs.test.ts` checks that pdf.js draws each text run inside its box on a
   normal, a rotated and an offset page.
 - Any content not covered by an element becomes an **Artifact**. Leaving something out is how

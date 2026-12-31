@@ -342,6 +342,27 @@ def scanned(path: Path, of: str):
     out.save()
 
 
+def turned(path: Path, of: str):
+    """Another sample that looks the same, but whose pages are stored sideways and turned upright by
+    /Rotate (odd pages), or have a crop box that doesn't start at 0, 0 (even pages)."""
+    import pikepdf
+
+    with pikepdf.open(OUT / of) as pdf:
+        for i, page in enumerate(pdf.pages):
+            w, h = (float(v) for v in page.mediabox[2:])
+            if i % 2 == 0:
+                page.obj.MediaBox = pikepdf.Array([0, 0, h, w])
+                page.obj.Rotate = 90
+                matrix = f"0 1 -1 0 {h} 0"
+            else:
+                page.obj.MediaBox = pikepdf.Array([0, 0, w + 90, h + 120])
+                page.obj.CropBox = pikepdf.Array([50, 70, w + 50, h + 70])
+                matrix = "1 0 0 1 50 70"
+            page.contents_add(f"q {matrix} cm".encode(), prepend=True)
+            page.contents_add(b"Q")
+        pdf.save(path, deterministic_id=True)
+
+
 def registration_form(path):
     """A fillable form as programs leave it: fields with internal names and no names for screen
     readers. Text fields, radio buttons, a tick box, a dropdown, tick boxes in a table, a
@@ -437,6 +458,10 @@ SAMPLES = {
     "syllabus_scanned.pdf": (
         True,
         lambda p: scanned(p, "syllabus_embedded_untagged.pdf"),
+    ),
+    "syllabus_turned_untagged.pdf": (
+        True,
+        lambda p: turned(p, "syllabus_embedded_untagged.pdf"),
     ),
     "registration_form.pdf": (True, lambda p: registration_form(p)),
 }

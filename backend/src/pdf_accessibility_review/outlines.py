@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 import pikepdf
 
+from pdf_accessibility_review.text_layer import from_displayed
 from pdf_accessibility_review.wording import count
 
 BOOKMARK_CHOICES = ("keep", "headings")
@@ -106,12 +107,13 @@ def write_outlines(
         for n, e in enumerate(usable):
             level = max(1, min(6, int(e.get("level") or 1)))
             x0, _, _, top = e["bbox"]
+            a, b, c, d, left, up = from_displayed(pdf.pages[int(e["page"]) - 1])
             item = pikepdf.OutlineItem(
                 _title(e["text"]),
                 int(e["page"]) - 1,
                 pikepdf.PageLocation.XYZ,
-                left=float(x0),
-                top=float(top),
+                left=a * x0 + c * top + left,
+                top=b * x0 + d * top + up,
                 structure_element=linked[n] if linked else None,
             )
             while stack and stack[-1][0] >= level:
