@@ -223,10 +223,45 @@ function dropFlags(el: Element, ...codes: string[]) {
   if (!el.review.length) delete el.review;
 }
 
-/** Turn a heading, paragraph or figure into another of these. */
-function applyTag(el: Element, tag: BoxTag, level?: number, text?: string) {
+/** What leaves the list item when the block at `index` does: the blocks after it in the same item
+ * (up to `end`), and a list joined past them (`list`), which is a list of its own again. */
+function afterInItem(elements: Element[], index: number): { end: number; list: number | null } {
+  let end = index + 1;
+  while (end < elements.length && elements[end].in_item && IN_ITEM_TYPES.has(elements[end].type)) end++;
+  return { end, list: elements[end]?.type === "L" && elements[end].continues ? end : null };
+}
+
+function leaveItem(elements: Element[], index: number) {
+  const { end, list } = afterInItem(elements, index);
+  for (let k = index; k < end; k++) {
+    delete elements[k].in_item;
+    dropFlags(elements[k], "list-item-block");
+  }
+  if (list !== null) {
+    delete elements[list].continues;
+    if (elements[list].items) fixLevels(elements[list].items);
+  }
+}
+
+/** ", with the 2 blocks after it; #5 L is a list of its own again", or nothing. */
+function alsoLeaves(elements: Element[], index: number): string {
+  const { end, list } = afterInItem(elements, index);
+  const n = end - index - 1;
+  return (
+    (n ? `, with the ${n} block${n === 1 ? "" : "s"} after it` : "") +
+    (list !== null ? `; ${describe(elements[list], list)} is a list of its own again` : "")
+  );
+}
+
+const typeOf = (tag: BoxTag) => (tag === "H" || tag === "P" ? tag : tag === "Figure" || tag === "Formula" ? "Figure" : "P");
+
+/** Turn the heading, paragraph or figure at `index` into another of these. A list item can hold
+ * paragraphs and tables only: anything else is read after the list. */
+function applyTag(elements: Element[], index: number, tag: BoxTag, level?: number, text?: string) {
+  const el = elements[index];
   const wasFigure = el.type === "Figure";
-  const type = tag === "H" || tag === "P" ? tag : tag === "Figure" || tag === "Formula" ? "Figure" : "P";
+  const type = typeOf(tag);
+  if (el.in_item && type !== "P") leaveItem(elements, index);
   el.type = type;
   if (tag === type) delete el.role;
   else el.role = tag as Role;
@@ -403,7 +438,11 @@ export const useReview = create<ReviewState>()((set, get) => {
       const newLevel = type === "H" ? (level ?? e.level ?? 1) : undefined;
       const name = type === "H" ? `H${newLevel}` : type;
       if (tagOf(e) === name && e.level === newLevel) return;
-      command(`${describe(e, index)} retagged as ${name}`, (d) => applyTag(d.elements[index], type, newLevel, text));
+      const elements = get().reviewed!.elements;
+      const leaves = e.in_item && typeOf(type) !== "P" ? `, out of the list item${alsoLeaves(elements, index)}` : "";
+      command(`${describe(e, index)} retagged as ${name}${leaves}`, (d) =>
+        applyTag(d.elements, index, type, newLevel, text),
+      );
     },
 
     retagMany: (indexes, type, level = 1, texts) => {
@@ -416,7 +455,7 @@ export const useReview = create<ReviewState>()((set, get) => {
       if (!change.length) return null;
       const label = `${several(change)} retagged as ${name}`;
       command(label, (d) => {
-        for (const i of change) applyTag(d.elements[i], type, target, texts?.get(i));
+        for (const i of change) applyTag(d.elements, i, type, target, texts?.get(i));
       });
       return label;
     },
@@ -688,35 +727,12 @@ export const useReview = create<ReviewState>()((set, get) => {
       if (!els || !e || !IN_ITEM_TYPES.has(e.type) || Boolean(e.in_item) === inItem) return;
       const list = listBefore(els, index);
       if (inItem && list === null) return;
-      // Blocks after this one in the same item, and a list joined past them, lose their item.
-      let end = index + 1;
-      while (end < els.length && els[end].in_item && IN_ITEM_TYPES.has(els[end].type)) end++;
-      const after = !inItem && els[end]?.type === "L" && els[end].continues && end > index ? end : null;
-      const followers = end - index - 1;
       const what = inItem
         ? `${describe(e, index)} read as part of item ${els[list!].items?.length ?? 0} of ${describe(els[list!], list!)}`
-        : `${describe(e, index)} taken out of the list item` +
-          (followers ? `, with the ${followers} block${followers === 1 ? "" : "s"} after it` : "") +
-          (after !== null ? `; ${describe(els[after], after)} is a list of its own again` : "");
+        : `${describe(e, index)} taken out of the list item${alsoLeaves(els, index)}`;
       command(what, (d) => {
-        const drop = (k: number) => {
-          const t = d.elements[k];
-          delete t.in_item;
-          if (t.review) {
-            t.review = t.review.filter((f) => f.code !== "list-item-block");
-            if (!t.review.length) delete t.review;
-          }
-        };
-        if (inItem) {
-          d.elements[index].in_item = true;
-          return;
-        }
-        for (let k = index; k < end; k++) drop(k);
-        if (after !== null) {
-          const l = d.elements[after];
-          delete l.continues;
-          if (l.items) fixLevels(l.items);
-        }
+        if (inItem) d.elements[index].in_item = true;
+        else leaveItem(d.elements, index);
       });
     },
     continueList: (index) => {
@@ -880,7 +896,7 @@ export const useReview = create<ReviewState>()((set, get) => {
     },
     setLang: (lang) => {
       const current = get().reviewed;
-      if (!current || !lang) return;
+      if (!current || !validLang(lang)) return;
       const same = current.lang === lang;
       // Committing the same language again confirms a guessed default; otherwise nothing to do.
       if (same && !langUnchecked(current)) return;
@@ -1073,7 +1089,7 @@ export const useReview = create<ReviewState>()((set, get) => {
           for (const i of targets) {
             const el = d.elements[i];
             const latex = read.get(boxKey(el.page, el.bbox))!;
-            applyTag(el, "Formula");
+            applyTag(d.elements, i, "Formula");
             el.latex = latex;
             el.alt = latex;
             el.review = [...(el.review ?? []).filter((f) => !FORMULA_FLAGS.has(f.code)), flag];

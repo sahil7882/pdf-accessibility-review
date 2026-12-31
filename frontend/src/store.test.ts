@@ -438,6 +438,7 @@ describe("commands", () => {
     expect(state().reviewed!.edits).toEqual(["language en-US confirmed"]);
     state().setLang("en-US"); // already confirmed: nothing more to log
     state().setLang(""); // an emptied field is not a language
+    state().setLang("English"); // nor is a word: the server refuses it
     expect(state().reviewed!.edits).toHaveLength(1);
     state().undo();
     expect(state().reviewed!.lang_from).toBe("default");
@@ -929,6 +930,34 @@ describe("blocks in list items", () => {
     expect(state().reviewed!.edits.at(-1)).toBe(
       "#2 P taken out of the list item, with the 1 block after it; #4 L is a list of its own again",
     );
+  });
+
+  it.each([
+    ["H", () => state().retag(1, "H", 2), "#2 P retagged as H2, out of the list item, with the 1 block after it; #4 L is a list of its own again"],
+    ["Figure", () => state().retagMany([1], "Formula"), "1 element (#2) retagged as Formula"],
+  ])("a block that becomes a %s leaves the list item, which can hold paragraphs and tables only", (type, change, label) => {
+    state().setInItem(1, true);
+    state().continueList(3);
+    change();
+    expect(el(1)).toMatchObject({ type });
+    expect(state().reviewed!.elements.some((e) => e.in_item || e.continues)).toBe(false);
+    expect(el(2).review).toBeUndefined();
+    expect(el(3).items?.[0].level).toBeUndefined();
+    expect(state().reviewed!.edits.at(-1)).toBe(label);
+    state().undo();
+    expect([el(1).in_item, el(2).in_item, el(3).continues]).toEqual([true, true, true]);
+  });
+
+  it("a formula read by the model leaves the list item; a caption or a note stays in it", () => {
+    state().setInItem(1, true);
+    state().retag(1, "Note");
+    expect([el(1).in_item, el(2).in_item]).toEqual([true, true]);
+    const d = structuredClone(state().reviewed!);
+    d.elements[1].review = [{ code: "formula-unreadable", level: "decide", message: "" }];
+    state().load(d);
+    expect(state().applyFormulaReads([{ page: 1, bbox: el(1).bbox, latex: "x^2" }], "m")).toBe(1);
+    expect(el(1)).toMatchObject({ type: "Figure", role: "Formula" });
+    expect(el(1).in_item).toBeUndefined();
   });
 
   it("continueList needs blocks between the two lists", () => {

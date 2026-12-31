@@ -10,6 +10,9 @@ import pytest
 from test_existing_tags import tagged_pdf
 
 from pdf_accessibility_review.from_tags import (
+    Located,
+    Node,
+    _Builder,
     artifacts_outside,
     elements_from_tags,
     fill_untagged,
@@ -387,3 +390,37 @@ def test_text_from_inside_a_figure_is_read_in_the_export(tmp_path):
     assert sum("Figure" in ln for ln in tree) == 2
     assert result.writer.text_left_as_artifact == 0
     assert fidelity(src, out).problems == []
+
+
+def test_levels_of_a_list_over_two_pages_can_be_saved():
+    """An item without words of its own is left out; what is nested in it must not skip a level,
+    on the list's later pages either."""
+
+    def node(kind, *parts):
+        n = Node(kind, pikepdf.Dictionary())
+        for x in parts:
+            if isinstance(x, Node):
+                n.children.append(x)
+                n.content.append((-1, len(n.children) - 1))
+            else:
+                n.content.append(x)
+        return n
+
+    def item(*parts):
+        return node("LI", node("LBody", *parts))
+
+    deep = node("L", item(node("L", item((1, 3)))))
+    where = {
+        (0, 1): Located([0, 90, 9, 99], "one"),
+        (1, 2): Located([0, 90, 9, 99], "two"),
+        (1, 3): Located([40, 80, 90, 89], "deep"),
+    }
+    builder = _Builder(where)
+    builder.walk(node("L", item((0, 1)), item((1, 2), deep)))
+    first, second = builder.elements
+    assert [i.get("level", 0) for i in first["items"]] == [0]
+    assert second["continues"] is True
+    assert [(i["text"], i.get("level", 0)) for i in second["items"]] == [
+        ("two", 0),
+        ("deep", 1),
+    ]

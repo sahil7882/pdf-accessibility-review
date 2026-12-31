@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fieldViews, unchecked, unnamed, useForm } from "../forms";
-import { DOCUMENT_LANGS, languageName, langUnchecked } from "../languages";
+import { DOCUMENT_LANGS, languageName, langUnchecked, validLang } from "../languages";
 import { Switch } from "./Switch";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "../api";
@@ -59,10 +59,22 @@ function MetaInput(props: {
   className: string;
   list?: string;
   describedBy?: string;
+  /** Why a text can't be used, or null. It is not committed then, and the reason is shown. */
+  problem?: (v: string) => string | null;
   onCommit: (v: string) => void;
 }) {
   const [draft, setDraft] = useState(props.value);
-  useEffect(() => setDraft(props.value), [props.value]);
+  const [refused, setRefused] = useState<string | null>(null);
+  useEffect(() => {
+    setDraft(props.value);
+    setRefused(null);
+  }, [props.value]);
+  const commit = () => {
+    const why = props.problem?.(draft.trim()) ?? null;
+    setRefused(why);
+    if (!why) props.onCommit(draft.trim());
+  };
+  const problemId = `${props.id}-problem`;
   return (
     <div className="meta-field">
       <label htmlFor={props.id} className="meta-label">
@@ -73,11 +85,20 @@ function MetaInput(props: {
         className={props.className}
         value={draft}
         list={props.list}
-        aria-describedby={props.describedBy}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => props.onCommit(draft.trim())}
-        onKeyDown={(e) => e.key === "Enter" && props.onCommit(draft.trim())}
+        aria-describedby={[refused && problemId, props.describedBy].filter(Boolean).join(" ") || undefined}
+        aria-invalid={refused ? true : undefined}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setRefused(null);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && commit()}
       />
+      {refused && (
+        <span id={problemId} role="alert" className="small error-text">
+          {refused}
+        </span>
+      )}
     </div>
   );
 }
@@ -417,6 +438,11 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
               list="lang-list"
               value={s.reviewed.lang}
               describedBy={langGuessed ? "doc-lang-hint" : undefined}
+              problem={(v) =>
+                validLang(v)
+                  ? null
+                  : `Not used: write a language tag, such as en-US or de. The language is still ${languageName(s.reviewed!.lang)}.`
+              }
               onCommit={s.setLang}
             />
             {langGuessed && (
