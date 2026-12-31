@@ -45,6 +45,7 @@ from docling_core.types.doc import (
 
 from pdf_accessibility_review.contents import read_lines
 from pdf_accessibility_review.form_fields import drop_shown_values, refuse_xfa_only
+from pdf_accessibility_review.from_tags import _own_box
 from pdf_accessibility_review.heading_levels import STYLED, read_styles
 from pdf_accessibility_review.hub import cache_first, offline
 from pdf_accessibility_review.pdfium_guard import one_at_a_time
@@ -201,24 +202,25 @@ def _add_bold_shares(pdf: Path, blocks: list[Block]) -> None:
     if not pages:
         return
     doc = pdfium.PdfDocument(str(pdf))
+    tol = 2.0
     try:
-        chars = {no: _page_chars(doc[no - 1].get_textpage()) for no in pages}
+        pdf_pages = {no: doc[no - 1] for no in pages}
+        chars = {no: _page_chars(p.get_textpage()) for no, p in pdf_pages.items()}
+        for b in blocks:
+            for c in b.cells or []:
+                if not c.get("bbox"):
+                    c["bold"] = None
+                    continue
+                box = _own_box(pdf_pages[b.page], c["bbox"])
+                inside = [
+                    bold
+                    for x, y, bold in chars[b.page]
+                    if box[0] - tol <= x <= box[2] + tol
+                    and box[1] - tol <= y <= box[3] + tol
+                ]
+                c["bold"] = round(sum(inside) / len(inside), 2) if inside else None
     finally:
         doc.close()
-    tol = 2.0
-    for b in blocks:
-        for c in b.cells or []:
-            box = c.get("bbox")
-            if not box:
-                c["bold"] = None
-                continue
-            inside = [
-                bold
-                for x, y, bold in chars[b.page]
-                if box[0] - tol <= x <= box[2] + tol
-                and box[1] - tol <= y <= box[3] + tol
-            ]
-            c["bold"] = round(sum(inside) / len(inside), 2) if inside else None
 
 
 # Blocks Docling returns without text although the page has text under them: formulas (unless
@@ -305,12 +307,13 @@ def _texts_under(pdf: Path, boxes: list[tuple[int, list[float]]]) -> list[str]:
         return []
     doc = pdfium.PdfDocument(str(pdf))
     try:
-        pages: dict[int, object] = {}
+        pages: dict[int, tuple] = {}
         out = []
-        for page, (x0, y0, x1, y1) in boxes:
+        for page, bbox in boxes:
             if page not in pages:
-                pages[page] = doc[page - 1].get_textpage()
-            raw = pages[page].get_text_bounded(left=x0, bottom=y0, right=x1, top=y1)
+                pages[page] = doc[page - 1], doc[page - 1].get_textpage()
+            pdf_page, textpage = pages[page]
+            raw = textpage.get_text_bounded(*_own_box(pdf_page, bbox))
             out.append(clean_text(raw))
         return out
     finally:

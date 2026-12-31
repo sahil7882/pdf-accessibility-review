@@ -46,6 +46,9 @@ GATE_SAMPLES: dict[str, tuple[str, dict[str, str]]] = {
     # repeated on page 3) into one element each. The edit set only promotes the footer notice
     # that the proposals flag as content (GATE_TAGGED_TEXT checks it is read once).
     "schedule_embedded_untagged.pdf": ("schedule", {}),
+    # The first sample with its pages stored sideways or with an offset: it looks the same, so the
+    # result must be the same.
+    "syllabus_turned_untagged.pdf": ("syllabus", {}),
     # Pictures of the first sample's pages: the text has to be recognised first. No edits, as for
     # any scan nobody has looked at yet.
     "syllabus_scanned.pdf": ("none", {}),
@@ -97,6 +100,7 @@ _SYLLABUS_OUTLINE = [1, 2, 3, 2, 2, *[3] * 8, 2]
 GATE_OUTLINE: dict[str, list[int]] = {
     "syllabus_embedded_untagged.pdf": _SYLLABUS_OUTLINE,
     "syllabus_untagged.pdf": _SYLLABUS_OUTLINE,
+    "syllabus_turned_untagged.pdf": _SYLLABUS_OUTLINE,
     "budget_embedded_untagged.pdf": [1, 2, 2],
     "schedule_embedded_untagged.pdf": [1, 2, 2, 2],
     # Not all are found in the scan: a "Week" and the last section are missing.

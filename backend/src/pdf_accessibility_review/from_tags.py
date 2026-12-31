@@ -990,7 +990,8 @@ def _bounds(obj, ctm, to_display, raw) -> BBox | None:
 
 def _display_transform(page):
     """User space -> displayed page space: crop box origin removed, /Rotate applied, y up."""
-    left, bottom, right, top = page.get_cropbox()
+    # What is shown: `get_cropbox` misses a box inherited from the page tree.
+    left, bottom, right, top = page.get_bbox()
     w, h = right - left, top - bottom
     rotation = page.get_rotation() % 360
 
@@ -1005,6 +1006,21 @@ def _display_transform(page):
         return x, y
 
     return to_display
+
+
+def _own_box(page, bbox: BBox) -> BBox:
+    """The way back from `_display_transform`: a displayed box in the page's user space, where
+    pdfium's characters are."""
+    left, bottom, right, top = page.get_bbox()
+    x0, y0, x1, y1 = bbox
+    rotation = page.get_rotation() % 360
+    if rotation == 90:
+        return [right - y1, bottom + x0, right - y0, bottom + x1]
+    if rotation == 180:
+        return [right - x1, top - y1, right - x0, top - y0]
+    if rotation == 270:
+        return [left + y0, top - x1, left + y1, top - x0]
+    return [left + x0, bottom + y0, left + x1, bottom + y1]
 
 
 # --- filling the gaps from the layout model ---------------------------------------------------

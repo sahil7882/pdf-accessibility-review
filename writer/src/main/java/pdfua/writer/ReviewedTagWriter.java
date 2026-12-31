@@ -9,6 +9,8 @@ import org.opendataloader.pdf.api.Config;
 import org.opendataloader.pdf.entities.EnrichedImageChunk;
 import org.opendataloader.pdf.processors.DocumentProcessor;
 import org.opendataloader.pdf.processors.ExtractionResult;
+import org.verapdf.pd.PDDocument;
+import org.verapdf.pd.PDPage;
 import org.verapdf.wcag.algorithms.entities.IObject;
 import org.verapdf.wcag.algorithms.entities.SemanticHeaderOrFooter;
 import org.verapdf.wcag.algorithms.entities.SemanticHeading;
@@ -103,12 +105,21 @@ public final class ReviewedTagWriter {
     void run(JsonNode reviewed, String outPdf) throws Exception {
         String source = reviewed.get("source").asText();
         Config config = new Config();
+        List<BoundingBox> shown = shownPages(source);
+        if (!shown.isEmpty()) {
+            config.getFilterConfig().setFilterOutOfPage(false);
+        }
         try (ExtractionResult extraction = DocumentProcessor.extractContents(source, config)) {
             List<List<IObject>> extracted = extraction.getContents();
             for (int p = 0; p < extracted.size(); p++) {
                 PagePool pool = new PagePool();
                 for (IObject o : extracted.get(p)) {
                     collect(o, pool);
+                }
+                if (!shown.isEmpty()) {
+                    BoundingBox page = shown.get(p);
+                    pool.texts.removeIf(t -> page.notOverlaps(t.getBoundingBox()));
+                    pool.images.removeIf(i -> page.notOverlaps(i.getBoundingBox()));
                 }
                 pools.put(p, pool);
             }
@@ -214,6 +225,35 @@ public final class ReviewedTagWriter {
         }
         report.forEach(r -> System.out.println("[writer] " + r));
         System.out.println("[writer] wrote " + outPdf);
+    }
+
+    /**
+     * The visible box of every page as displayed, when some page is turned sideways by /Rotate; else empty.
+     * The engine leaves out what lies outside the page, but measures a turned page with its width and height
+     * the wrong way round and so loses visible text: for such documents we do that check ourselves.
+     */
+    private static List<BoundingBox> shownPages(String source) throws java.io.IOException {
+        List<BoundingBox> shown = new ArrayList<>();
+        boolean anyTurned = false;
+        PDDocument document = new PDDocument(source);
+        try {
+            for (PDPage page : document.getPages()) {
+                double[] crop = page.getCropBox();
+                Long rotation = page.getRotation();
+                boolean turned = rotation != null && rotation % 180 != 0;
+                shown.add(displayed(shown.size(), crop, turned));
+                anyTurned |= turned;
+            }
+        } finally {
+            document.close();
+        }
+        return anyTurned ? shown : List.of();
+    }
+
+    static BoundingBox displayed(int page, double[] crop, boolean turned) {
+        double width = Math.abs(crop[2] - crop[0]);
+        double height = Math.abs(crop[3] - crop[1]);
+        return turned ? new BoundingBox(page, 0, 0, height, width) : new BoundingBox(page, 0, 0, width, height);
     }
 
     // ---- collecting the extracted pieces -------------------------------------------------------------------
