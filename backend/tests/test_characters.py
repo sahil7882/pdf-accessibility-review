@@ -9,6 +9,7 @@ import pikepdf
 import pypdfium2 as pdfium
 import pytest
 
+from pdf_accessibility_review import fonts as fonts_mod
 from pdf_accessibility_review.actualtext import restore_actual_text
 from pdf_accessibility_review.checks import fidelity
 from pdf_accessibility_review.finalize import finalize, read_attestation
@@ -16,6 +17,7 @@ from pdf_accessibility_review.fonts import (
     build_report,
     code_width,
     describe_characters,
+    draw_missing,
     font_dicts,
 )
 from pdf_accessibility_review.review import attestation
@@ -236,6 +238,51 @@ def test_unnamed_fonts_are_matched_the_way_verapdf_names_them(tmp_path):
     describe_characters(path, report.characters)
 
     assert not report.characters[0].fixable  # two unnamed fonts: which one is unclear
+
+
+def _symbols_report(src: Path, *codes: int):
+    contexts = [_glyph_context("Symbols", code) for code in codes]
+    return RuleResult("7.21.7-1", "7.21.7", "no Unicode", len(codes), contexts)
+
+
+def test_the_app_draws_the_characters_of_an_upload(tmp_path, monkeypatch):
+    """The report the app stores, not only the one of the `fonts` command."""
+    from pdf_accessibility_review import verapdf
+    from pdf_accessibility_review.server.worker import _original_checks
+
+    src = tmp_path / "in.pdf"
+    make_symbols(src)
+    rule = _symbols_report(src, 65, 90)  # the font has no glyph for 90
+    monkeypatch.setattr(verapdf, "validate", lambda pdf: [rule])
+    report, _ = _original_checks(src)
+    square, nothing = report["characters"]
+    assert square["image"].startswith("data:image/png") and not square["blank"]
+    assert nothing["image"] is None and nothing["blank"]
+
+
+def test_a_character_that_cannot_be_drawn_is_not_called_blank(tmp_path, monkeypatch):
+    def fail(*args):
+        raise ValueError("odd font")
+
+    src = tmp_path / "in.pdf"
+    make_symbols(src)
+    monkeypatch.setattr(fonts_mod, "glyph_image", fail)
+    report = build_report(src, [_symbols_report(src, 65)], [])
+    describe_characters(src, report.characters)
+    c = report.characters[0]
+    assert (c.image, c.blank, c.fixable) == (None, False, True)
+
+
+def test_a_report_stored_without_pictures_gets_them_once(tmp_path):
+    src = tmp_path / "in.pdf"
+    make_symbols(src)
+    old = build_report(src, [_symbols_report(src, 65)], []).to_dict()
+    for c in old["characters"]:
+        del c["blank"]  # as versions before stored it
+    assert draw_missing(src, old)
+    assert old["characters"][0]["image"].startswith("data:image/png")
+    assert not draw_missing(src, old)
+    assert not draw_missing(src, {"available": False, "reason": "no veraPDF"})
 
 
 # --- attestation -----------------------------------------------------------------------------

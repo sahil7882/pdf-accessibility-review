@@ -253,12 +253,17 @@ def _original_checks(original: Path) -> tuple[dict, dict[str, str] | None]:
 
     The failed rules say how good existing tags are; None when veraPDF is missing or can't check
     this PDF. The review doesn't depend on it, so the document is not failed."""
-    from pdf_accessibility_review.fonts import build_report, inventory
+    from pdf_accessibility_review.fonts import (
+        build_report,
+        describe_characters,
+        inventory,
+    )
     from pdf_accessibility_review.verapdf import VeraPdfNotFound, validate
 
     try:
         results = validate(original)
         report = build_report(original, results, inventory(original))
+        describe_characters(original, report.characters)
     except VeraPdfNotFound as exc:
         return {"available": False, "reason": str(exc)}, None
     except Exception:

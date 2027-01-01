@@ -342,8 +342,10 @@ export interface FontCharacter {
   code: number;
   pages: number[];
   uses: number;
-  /** The glyph drawn on its own (PNG data URL); null when it draws nothing visible. */
+  /** The glyph drawn on its own (PNG data URL); null when it is blank or could not be drawn. */
   image: string | null;
+  /** It was drawn, and nothing is visible. */
+  blank?: boolean;
   /** False when this tool can't address the font's character codes; `reason` says why. */
   fixable: boolean;
   reason: string | null;
