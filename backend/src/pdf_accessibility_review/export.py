@@ -186,8 +186,11 @@ def export(
             # The existing structure is kept, so the reviewed elements are not used and there
             # is no element-by-element review to attest.
             tagged = Path(doc["source"])
+            but = ", except for the names of its form fields" if form.fields else ""
             report = WriterReport(
-                lines=["existing tags kept: the original's structure tree is unchanged"]
+                lines=[
+                    f"existing tags kept: the original's structure tree is unchanged{but}"
+                ]
             )
             if lines:
                 report.lines.append(
