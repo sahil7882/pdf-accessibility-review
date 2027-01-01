@@ -219,7 +219,8 @@ def finalize(
     (its ActualText spans are put back); `characters` the reviewer's texts for characters with
     no Unicode meaning; `elements` the reviewed elements (for the header texts of empty header
     cells, and the bookmarks built from the headings); `bookmarks` "headings" replaces an
-    original's bookmarks with those, "keep" (or None) keeps them; `links` the reviewer's
+    original's bookmarks with those, "keep" (or None) keeps them; without `elements` the tags are
+    somebody else's, and only the names of form fields are written to them; `links` the reviewer's
     descriptions of links (written, with defaults for the others, when `original` is given); `form` the original's form
     (`read_fields`) and `fields` the reviewer's names for its fields. Raises MergeError (writing nothing) if the merge can't be done safely."""
     result = FinalizeResult()
@@ -279,8 +280,10 @@ def finalize(
             named = write_fields(pdf, form, fields, hosts)
             result.fields, result.fields_skipped = named.lines, named.skipped
             result.fields_unchecked = named.unchecked
-        # After the merge: a table joined across pages is linked as one grid.
-        result.headers_linked = link_headers(pdf).linked
+        # After the merge: a table joined across pages is linked as one grid. Tags that are kept
+        # stay as their author made them.
+        if elements is not None:
+            result.headers_linked = link_headers(pdf).linked
 
         if original is not None:
             restored = restore_actual_text(original, pdf)

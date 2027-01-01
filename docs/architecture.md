@@ -434,7 +434,7 @@ on any WARNING, on any real text left as Artifact.
    It sets each TH's Scope from its position (Column, Row, or Both for a corner).
 
 **Complex tables (Headers/IDs):** after the merge and the list nesting, finalize runs
-`table_headers.link_headers` on every Table in the tree. A cell's headers are the nearest run
+`table_headers.link_headers` on every Table in the tree (not with `tags_choice: "keep"`). A cell's headers are the nearest run
 of column headers above it in each of its columns (Scope Column or Both, past data cells) and
 the nearest run of row headers to its left (Scope Row or Both). A column header gets the column
 headers above it, a row header the column headers above it and the row headers to its left, a

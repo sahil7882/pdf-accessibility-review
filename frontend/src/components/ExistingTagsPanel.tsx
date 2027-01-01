@@ -21,7 +21,7 @@ const CHOICES: { value: TagsChoice; label: string; detail: string }[] = [
     value: "keep",
     label: "Keep the existing tags",
     detail:
-      "Export the original's own tags unchanged. Only the title, language and document settings are written.",
+      "Export the original's own tags unchanged. Only the title, language, document settings and the names of form fields are written.",
   },
 ];
 

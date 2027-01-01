@@ -141,6 +141,72 @@ def test_keeping_the_tags_finalizes_the_original_structure_unchanged(tmp_path):
     assert existing_tags(tmp_path / "out.pdf").coverage.tagged == 26
 
 
+def test_keeping_the_tags_keeps_the_header_links_of_their_author(tmp_path):
+    """A table that we would link differently: the author names one header per cell, and one
+    table without links would get some."""
+    src = tagged_pdf(tmp_path / "t.pdf")
+    N, D, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
+
+    def table(pdf, parent, *, links: bool):
+        made = []
+
+        def elem(kind, up, **more):
+            made.append(pdf.make_indirect(D(Type=N.StructElem, S=kind, P=up, **more)))
+            return made[-1]
+
+        def attrs(**more):
+            return D(O=N.Table, **more)
+
+        t = elem(N.Table, parent)
+        rows = [elem(N.TR, t) for _ in range(3)]
+        t.K = A(rows)
+        wide = elem(N.TH, rows[0], A=attrs(ColSpan=2, Scope=N.Column))
+        years = [elem(N.TH, rows[1], A=attrs(Scope=N.Column)) for _ in range(2)]
+        cells = [elem(N.TD, rows[2]) for _ in range(2)]
+        if links:
+            for year, cell, name in zip(years, cells, ("y26", "y27"), strict=True):
+                year.ID = pikepdf.String(name)
+                cell.A = attrs(Headers=A([pikepdf.String(name)]))
+        rows[0].K, rows[1].K, rows[2].K = A([wide]), A(years), A(cells)
+        return t
+
+    def tree(path) -> list[str]:
+        """Every tag with all its entries, in order."""
+        out = []
+
+        def walk(node):
+            if isinstance(node, pikepdf.Array):
+                for kid in node:
+                    walk(kid)
+            elif isinstance(node, pikepdf.Dictionary):
+                own = {k: v for k, v in node.items() if k not in ("/K", "/P", "/Pg")}
+                out.append(
+                    str(
+                        {
+                            k: (v.unparse() if isinstance(v, pikepdf.Object) else v)
+                            for k, v in sorted(own.items())
+                        }
+                    )
+                )
+                walk(node.get("/K"))
+
+        with pikepdf.open(path) as pdf:
+            walk(pdf.Root.StructTreeRoot.K)
+            assert "/IDTree" not in pdf.Root.StructTreeRoot
+        return out
+
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        doc = pdf.Root.StructTreeRoot.K
+        doc.K.append(table(pdf, doc, links=True))
+        doc.K.append(table(pdf, doc, links=False))
+        pdf.save(src)
+    before = tree(src)
+    assert sum("y26" in line for line in before) == 2
+    reviewed = {"source": str(src), "title": "T", "lang": "en", "tags_choice": "keep"}
+    export(reviewed | {"elements": [], "artifacts": []}, tmp_path / "out.pdf")
+    assert tree(tmp_path / "out.pdf") == before
+
+
 def test_keeping_the_tags_passes_the_fidelity_check(tmp_path):
     from pdf_accessibility_review.checks import fidelity
 
