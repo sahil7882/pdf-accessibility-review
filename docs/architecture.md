@@ -576,8 +576,11 @@ interactive docs page, since that would load scripts from a CDN).
   report and existing tags, one document at a time. Docling's models load once (the converter is cached), from the
   local cache without contacting Hugging Face, which is used only to download a missing model
   (`hub.py`; TexTeller loads the same way); a crash
-  there doesn't take the API down, and documents left half-processed are queued again at the next
-  start. It watches the server process and exits when it ends, even when the server is killed
+  there doesn't take the API down. The server watches the process: when it dies, the document it was working
+  on is marked as failed, and a new process takes the documents that wait (after three deaths without
+  taking a document, those fail too). Documents left half-processed by a server that ended are queued again
+  at the next start. When veraPDF fails or takes longer than 15 minutes, the document is still ready to
+  review, without a font report. The worker watches the server process and exits when it ends, even when the server is killed
   outright and never sends the stop message, so no worker is left holding the models in memory.
 - **Export** runs in one background thread (the writer and veraPDF are separate processes):
   `export(check=True)`; the result says `machine_checks_passed`, never "compliant".

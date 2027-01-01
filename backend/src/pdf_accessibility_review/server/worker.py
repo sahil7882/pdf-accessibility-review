@@ -6,13 +6,14 @@ Stages (each recorded in the store, which the API streams to the UI):
   detecting  Docling proposes blocks (the slow, memory-heavy step)
   proposing  blocks -> the reviewed-document contract
   fonts      veraPDF on the original: the font report, and how the existing tags fare if the PDF
-             is already tagged; skipped, with a note, when veraPDF is missing
+             is already tagged; skipped, with a note, when veraPDF is missing or fails
   ready      the reviewer can start
 
 The model worker is one long-lived process (spawned, not forked): Docling's models load once, the
 API stays responsive while a document is detected, and an out-of-memory crash takes down the
-worker, not the server. Documents are processed one at a time. Tests use the in-process thread
-worker with a stand-in detector.
+worker, not the server. Then the document it was working on is marked as failed (trying again would
+most likely end the same way), and a new worker takes the documents that wait. Documents are processed
+one at a time. Tests use the in-process thread worker with a stand-in detector.
 
 The worker exits when the server process ends, however it ends: a server killed outright (Task
 Manager, a closed terminal, a script stopping `uv run`) never sends the stop message, and a
@@ -23,6 +24,7 @@ is queued again at the next start.
 from __future__ import annotations
 
 import multiprocessing as mp
+import multiprocessing.connection
 import os
 import queue
 import threading
@@ -134,11 +136,7 @@ def _process(
         fonts, tags.ua1_failed = _original_checks(original)
         store.write_json(doc_id, "fonts.json", fonts)
         store.write_json(doc_id, "existing_tags.json", tags.to_dict())
-        done(
-            "font report"
-            if fonts.get("available")
-            else "font report skipped (no veraPDF)"
-        )
+        done("font report" if fonts.get("available") else "font report skipped")
 
         store.update(doc_id, status="ready")
         log.info("%s: ready in %.1f s", doc_id, time.perf_counter() - began)
@@ -253,15 +251,20 @@ def _propose_from_tags(
 def _original_checks(original: Path) -> tuple[dict, dict[str, str] | None]:
     """One veraPDF PDF/UA-1 run on the original: (font report, {failed rule: description}).
 
-    The failed rules say how good existing tags are; None when veraPDF is missing."""
+    The failed rules say how good existing tags are; None when veraPDF is missing or can't check
+    this PDF. The review doesn't depend on it, so the document is not failed."""
     from pdf_accessibility_review.fonts import build_report, inventory
     from pdf_accessibility_review.verapdf import VeraPdfNotFound, validate
 
     try:
         results = validate(original)
+        report = build_report(original, results, inventory(original))
     except VeraPdfNotFound as exc:
         return {"available": False, "reason": str(exc)}, None
-    report = build_report(original, results, inventory(original))
+    except Exception:
+        log.exception("the checks of the original failed")
+        reason = "veraPDF could not check this PDF. The log says why."
+        return {"available": False, "reason": reason}, None
     return {"available": True, **report.to_dict()}, {
         r.rule: r.description for r in results
     }
@@ -320,6 +323,19 @@ def _exit_with_parent() -> None:
     threading.Thread(target=watch, name="parent-watch", daemon=True).start()
 
 
+# How often a worker that ends before it takes a document is replaced: it will never work then.
+_STARTS = 3
+
+_DIED = (
+    "The program that reads the layout stopped while it worked on this document, most likely because "
+    "the computer ran out of memory. Close other programs, delete the document here and add it again."
+)
+_NEVER_STARTED = (
+    "The program that reads the layout could not be started. The log says why. Delete the document "
+    "here and add it again to try once more."
+)
+
+
 class Worker:
     """Runs `process` for queued documents, one at a time, in a separate process (default) or,
     with `detect` given, in a thread of this process (tests)."""
@@ -337,26 +353,22 @@ class Worker:
         self._default_lang = default_lang
         self._jobs = None
         self._runner = None
+        self._main = _process_main  # the tests have their own
+        self._lock = threading.RLock()  # around _jobs, _runner and _given
+        self._given: set[str] = (
+            set()
+        )  # documents submitted and, as far as we know, not done
+        self._false_starts = 0
+        self._stopping = False
 
     @property
     def default_lang(self) -> str | None:
         return self._default_lang
 
     def start(self) -> None:
+        self._stopping = False
         if self._detect is None:
-            ctx = mp.get_context("spawn")
-            self._jobs = ctx.Queue()
-            self._runner = ctx.Process(
-                target=_process_main,
-                args=(
-                    str(self.store.data_dir),
-                    self._jobs,
-                    self._verbose,
-                    self._default_lang,
-                ),
-                name="pdf-review-model-worker",
-                daemon=True,
-            )
+            self._spawn()
         else:
             self._jobs = queue.Queue()
             self._runner = threading.Thread(
@@ -370,19 +382,86 @@ class Worker:
                 name="pdf-review-worker",
                 daemon=True,
             )
-        self._runner.start()
+            self._runner.start()
         for doc_id in interrupted(self.store):
             log.info("%s: interrupted last time, queued again", doc_id)
             self.submit(doc_id)
 
+    def _spawn(self) -> None:
+        """Start a model process with a queue of its own: a process that dies while it reads from a
+        queue can leave it locked for good."""
+        ctx = mp.get_context("spawn")
+        self._jobs = ctx.Queue()
+        self._runner = ctx.Process(
+            target=self._main,
+            args=(
+                str(self.store.data_dir),
+                self._jobs,
+                self._verbose,
+                self._default_lang,
+            ),
+            name="pdf-review-model-worker",
+            daemon=True,
+        )
+        self._runner.start()
+        threading.Thread(
+            target=self._watch,
+            args=(self._runner,),
+            name="pdf-review-worker-watch",
+            daemon=True,
+        ).start()
+
+    def _watch(self, runner) -> None:
+        mp.connection.wait([runner.sentinel])  # no polling
+        with self._lock:
+            if self._stopping or runner is not self._runner:
+                return
+            runner.join()
+            log.error("the model worker ended (exit code %s)", runner.exitcode)
+            self._runner = None
+            try:
+                self._recover()
+            except Exception:  # submit() starts a worker when there is none
+                log.exception("could not replace the model worker")
+
+    def _recover(self) -> None:
+        """After the worker died: its document failed, the waiting ones go to a new worker."""
+        mine = [d for d in reversed(self.store.list()) if d.id in self._given]
+        waiting = [d.id for d in mine if d.status == "queued"]
+        died = [d.id for d in mine if d.status not in PROCESSING_DONE | {"queued"}]
+        self._given = set(waiting)
+        for doc_id in died:
+            log.error(
+                "%s: failed: the model worker ended while it worked on it", doc_id
+            )
+            self.store.update(doc_id, status="failed", error=_DIED)
+        self._false_starts = 0 if died else self._false_starts + 1
+        if waiting and self._false_starts >= _STARTS:
+            log.error("the model worker ended %d times at its start", _STARTS)
+            for doc_id in waiting:
+                self.store.update(doc_id, status="failed", error=_NEVER_STARTED)
+            self._given.clear()
+            self._false_starts = 0
+        elif waiting:
+            self._spawn()
+            for doc_id in waiting:
+                self._jobs.put(doc_id)
+
     def submit(self, doc_id: str) -> None:
-        self._jobs.put(doc_id)
+        with self._lock:
+            if self._detect is None:
+                self._given.add(doc_id)
+                if self._runner is None:  # it ended with nothing to do
+                    self._spawn()
+            self._jobs.put(doc_id)
 
     def stop(self, timeout: float = 10) -> None:
-        if self._runner is None:
+        with self._lock:
+            self._stopping = True
+            runner, self._runner = self._runner, None
+        if runner is None:
             return
         self._jobs.put(None)
-        self._runner.join(timeout)
-        if isinstance(self._runner, mp.process.BaseProcess) and self._runner.is_alive():
-            self._runner.terminate()  # mid-detection: the document is re-queued at next start
-        self._runner = None
+        runner.join(timeout)
+        if isinstance(runner, mp.process.BaseProcess) and runner.is_alive():
+            runner.terminate()  # mid-detection: the document is re-queued at next start

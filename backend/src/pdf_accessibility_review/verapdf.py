@@ -22,9 +22,15 @@ from pdf_accessibility_review.tools import (
     verapdf_jar,
 )
 
+TIMEOUT = 900  # seconds for one PDF, as for the writer: a run that hangs must end
+
 
 class VeraPdfNotFound(RuntimeError):
     pass
+
+
+class VeraPdfFailed(RuntimeError):
+    """veraPDF ran, and gave no result for this PDF."""
 
 
 def find_verapdf() -> list[str]:
@@ -88,7 +94,8 @@ class RuleResult:
 def validate(
     pdf: Path, flavour: str = "ua1", max_displayed: int = 1000
 ) -> list[RuleResult]:
-    """Failed rules of the given profile in clause order, with up to `max_displayed` contexts each."""
+    """Failed rules of the given profile in clause order, with up to `max_displayed` contexts each.
+    Raises VeraPdfFailed when veraPDF can't check the file."""
     command = [
         *find_verapdf(),
         "--flavour",
@@ -101,21 +108,29 @@ def validate(
     # Without a file, veraPDF checks what it is sent: the way in for a name Java can't read.
     named = java_can_read(pdf)
     with contextlib.nullcontext() if named else pdf.open("rb") as sent:
-        p = subprocess.run(
-            [*command, str(pdf)] if named else command,
-            stdin=sent,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
+        try:
+            p = subprocess.run(
+                [*command, str(pdf)] if named else command,
+                stdin=sent,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=TIMEOUT,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as e:
+            raise VeraPdfFailed(
+                f"veraPDF did not finish with {pdf.name} in {TIMEOUT // 60} minutes"
+            ) from e
+        except OSError as e:
+            raise VeraPdfFailed(f"veraPDF could not be started: {e.strerror}") from e
     try:
         job = json.loads(p.stdout)["report"]["jobs"][0]
         result = job["validationResult"][0]
     except (json.JSONDecodeError, KeyError, IndexError, TypeError) as e:
-        raise RuntimeError(
-            f"veraPDF gave no validation result for {pdf}: {p.stderr[-500:]}"
+        raise VeraPdfFailed(
+            f"veraPDF gave no validation result for {pdf.name}: {p.stderr[-500:]}"
         ) from e
     # veraPDF's own order changes with the Java it runs on.
     rules = sorted(
