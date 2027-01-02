@@ -64,12 +64,17 @@ class HeaderTextResult:
     skipped: list[str] = field(default_factory=list)
 
 
+# Rows or columns one cell can span, as in HTML: a damaged file can say millions, and every place a cell
+# covers is looked at.
+MAX_SPAN = 1000
+
+
 def _span(cell: pikepdf.Dictionary, key: str) -> int:
     attrs = cell.get("/A")
     for a in attrs if isinstance(attrs, pikepdf.Array) else [attrs]:
         if isinstance(a, pikepdf.Dictionary) and key in a:
             try:
-                return max(1, int(a[key]))
+                return min(max(1, int(a[key])), MAX_SPAN)
             except (TypeError, ValueError):
                 return 1
     return 1
@@ -94,7 +99,7 @@ def grid_cells(table: pikepdf.Dictionary) -> dict[tuple[int, int], pikepdf.Dicti
                 col += 1
             out[(r, col)] = cell
             rs, cs = _span(cell, "/RowSpan"), _span(cell, "/ColSpan")
-            for dr in range(rs):
+            for dr in range(min(rs, len(rows) - r)):
                 for dc in range(cs):
                     filled.add((r + dr, col + dc))
             col += cs

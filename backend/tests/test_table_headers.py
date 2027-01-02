@@ -206,3 +206,24 @@ def test_a_complex_table_through_the_writer(tmp_path):
     assert "TD [Headers: Budget, 2026, Parks]  | 1.2" in tree
     assert "TD [Headers: Budget, 2027, Parks]  | 1.3" in tree
     assert fidelity(src, tmp_path / "out.pdf").problems == []
+
+
+def test_an_absurd_span_takes_no_time(tmp_path):
+    """A damaged file can claim a cell over two billion columns and rows."""
+    from pdf_accessibility_review.from_tags import _span as span_of_tags
+
+    with pikepdf.new() as pdf:
+        huge = 2_000_000_000
+        _, table = _table(
+            pdf,
+            [
+                [th("All", "Column", huge, huge)],
+                [th("A", "Column"), th("B", "Column")],
+                [td("1"), td("2")],
+            ],
+        )
+        cells = grid_cells(table)  # without a limit this never ends
+        link_headers(pdf)
+        assert len(cells) == 5
+        wide = cells[(0, 0)]
+        assert span_of_tags(wide, "/ColSpan") == span_of_tags(wide, "/RowSpan") == 1000

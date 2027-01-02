@@ -889,10 +889,9 @@ def create_app(
         """Tags the original with the saved review, finalizes it and runs the machine checks, in
         the background. Follow `export_status` until `exported` or `export_failed`; the
         document's `export_result` then holds the checks."""
-        doc = ready(doc_id)
-        if doc.export_status == "exporting":
+        ready(doc_id)
+        if not store.claim_export(doc_id):
             raise HTTPException(409, "an export is already running")
-        store.update(doc_id, export_status="exporting", export_result=None)
         log.info("%s: export started", doc_id)
         exporter.submit(run_export, store, doc_id)
         return view(store.get(doc_id))

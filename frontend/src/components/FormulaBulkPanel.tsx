@@ -252,24 +252,32 @@ function PassProgress(props: { pass: FormulaPass; pending: number; onStop: () =>
 }
 
 /** The document's formula pass: its progress, every result so far, and start/stop. */
+/** The results so far with those of an answer, which start at `since`; null for an answer that doesn't
+ * follow on from them, because another one came first. */
+export function addReads(held: FormulaRead[], answer: Pick<FormulaPass, "since" | "results">): FormulaRead[] | null {
+  if (answer.since === 0) return answer.results;
+  return answer.since === held.length ? [...held, ...answer.results] : null;
+}
+
 function useFormulaPass(docId: string) {
   const [pass, setPass] = useState<FormulaPass | null>(null);
   const [results, setResults] = useState<FormulaRead[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const count = useRef(0);
+  const held = useRef<FormulaRead[]>([]);
 
   const take = useCallback((p: FormulaPass) => {
+    const all = addReads(held.current, p);
+    // Not its state either: "done" would end the asking, and the results it came with are missing.
+    if (!all) return;
+    held.current = all;
+    setResults(all);
     setPass(p);
-    if (p.since === 0) count.current = 0;
-    if (p.since !== count.current) return; // a stale answer
-    count.current += p.results.length;
-    setResults((r) => (p.since === 0 ? p.results : [...r, ...p.results]));
   }, []);
 
   // An earlier pass (still running, or finished while the reviewer was away).
   useEffect(() => {
     let live = true;
-    count.current = 0;
+    held.current = [];
     setPass(null);
     setResults([]);
     api.formulaPass(docId).then(
@@ -285,7 +293,7 @@ function useFormulaPass(docId: string) {
   useEffect(() => {
     if (!running) return;
     const timer = window.setInterval(() => {
-      api.formulaPass(docId, count.current).then(take, () => undefined);
+      api.formulaPass(docId, held.current.length).then(take, () => undefined);
     }, POLL_MS);
     return () => window.clearInterval(timer);
   }, [docId, running, take]);
@@ -294,7 +302,7 @@ function useFormulaPass(docId: string) {
     async (boxes: { page: number; bbox: FormulaRead["bbox"] }[], reader: FormulaReader) => {
       setError(null);
       try {
-        count.current = 0;
+        held.current = [];
         setResults([]);
         take(await api.readFormulas(docId, boxes, reader));
       } catch (e) {

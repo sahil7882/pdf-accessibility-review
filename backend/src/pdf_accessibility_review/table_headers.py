@@ -68,10 +68,12 @@ def _cells(
     table: pikepdf.Dictionary,
 ) -> tuple[list[_Cell], dict[tuple[int, int], _Cell]]:
     cells, slot = [], {}
-    for (r, c), elem in grid_cells(table).items():
+    grid = grid_cells(table)
+    rows = max((r for r, _ in grid), default=-1) + 1
+    for (r, c), elem in grid.items():
         cell = _Cell(elem, r, c, _span(elem, "/RowSpan"), _span(elem, "/ColSpan"))
         cells.append(cell)
-        for dr in range(cell.rows):
+        for dr in range(min(cell.rows, rows - r)):
             for dc in range(cell.cols):
                 slot[(r + dr, c + dc)] = cell
     return cells, slot

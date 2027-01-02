@@ -31,6 +31,7 @@ from pdf_accessibility_review.existing_tags import (
     _standard,
     _text,
 )
+from pdf_accessibility_review.header_texts import _span
 from pdf_accessibility_review.languages import primary, same_language, valid_lang
 from pdf_accessibility_review.lists import MAX_LEVEL, level_of, normalized
 from pdf_accessibility_review.pdfium_guard import one_at_a_time
@@ -640,7 +641,7 @@ class _Builder:
                 while (r, col) in taken:
                     col += 1
                 rs, cs = _span(cell.obj, "/RowSpan"), _span(cell.obj, "/ColSpan")
-                for dr in range(rs):
+                for dr in range(min(rs, len(rows) - r)):
                     for dc in range(cs):
                         taken.add((r + dr, col + dc))
                 placed.append((cell, col, rs, cs))
@@ -770,17 +771,6 @@ def _loose(n: Node) -> list[tuple[int, int]]:
         elif n.children[ref].kind in INLINE | FIGURES:
             out.extend(_loose(n.children[ref]))
     return out
-
-
-def _span(cell: pikepdf.Dictionary, key: str) -> int:
-    attrs = cell.get("/A")
-    for a in list(attrs) if isinstance(attrs, pikepdf.Array) else [attrs]:
-        if isinstance(a, pikepdf.Dictionary) and key in a:
-            try:
-                return max(1, int(a[key]))
-            except (TypeError, ValueError):
-                return 1
-    return 1
 
 
 def _header(cell: Node, col: int, all_th: bool) -> str | None:
