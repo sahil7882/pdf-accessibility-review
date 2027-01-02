@@ -1,7 +1,6 @@
 import { Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
-import { loadServerVersion } from "../saving";
 import { useReview } from "../store";
 import { toast } from "../toasts";
 import type { RefreshCheck } from "../types";
@@ -11,7 +10,7 @@ import { CollapsibleCard } from "./CollapsibleCard";
  * example formulas that came without text): say what would change and offer to rebuild the
  * proposals from the stored layout result. A refresh replaces the review, so ask first when the
  * reviewer has made changes. */
-export function RefreshPanel({ docId }: { docId: string }) {
+export function RefreshPanel({ docId, onRefreshed }: { docId: string; onRefreshed: () => Promise<void> }) {
   // Counted here, not by the server when the page opened: edits are saved as they are made.
   const edits = useReview((s) => s.reviewed?.edits.length ?? 0);
   const [found, setFound] = useState<RefreshCheck | null>(null);
@@ -42,7 +41,7 @@ export function RefreshPanel({ docId }: { docId: string }) {
     setError(null);
     try {
       const r = await api.refresh(docId, true);
-      await loadServerVersion(docId);
+      await onRefreshed();
       setFound(r);
       setConfirming(false);
       toast(`Proposals refreshed: ${r.filled ?? 0} block${r.filled === 1 ? "" : "s"} given the page's text.`);

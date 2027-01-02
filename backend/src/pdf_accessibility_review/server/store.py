@@ -11,6 +11,11 @@
                      processing.lock  held by the process that is processing it
 
 Every process (API threads, the model worker) opens its own connection; SQLite serialises writes.
+
+Windows refuses to replace or remove a file while another program has it open (a download, a virus
+scanner). A save waits a moment for it. A deleted document leaves the list at once; files that can't be
+removed yet are removed later, at the latest at the next start. Only documents that were deleted are
+ever cleaned up, not every folder the database doesn't know: a lost database must not cost the files.
 """
 
 from __future__ import annotations
@@ -20,14 +25,18 @@ import json
 import shutil
 import sqlite3
 import sys
+import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from pdf_accessibility_review import logs
 from pdf_accessibility_review.overview import Row
+
+log = logs.get("store")
 
 MAX_UPLOAD = 200 * 1024 * 1024  # bytes
 
@@ -49,6 +58,15 @@ CREATE TABLE IF NOT EXISTS documents (
     updated REAL NOT NULL
 )
 """
+# Deleted documents whose files are not all gone yet.
+_DELETED = "CREATE TABLE IF NOT EXISTS deleted (id TEXT PRIMARY KEY)"
+
+# While another program has a file open: seconds between tries (short, to meet the gap between two
+# reads), and how long to go on.
+_STEP = 0.02
+_PATIENCE = 2.0
+_LATER = 5.0  # seconds between tries to remove what is left of a deleted document
+_LATER_FOR = 600.0
 
 
 _UPDATABLE = {"name", "pages", "status", "error", "export_status", "export_result"}
@@ -77,6 +95,7 @@ class Store:
         (self.data_dir / "documents").mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as db, db:
             db.execute(_SCHEMA)
+            db.execute(_DELETED)
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.db_path, timeout=30)
@@ -162,8 +181,10 @@ class Store:
             gone = db.execute(
                 "DELETE FROM documents WHERE id = ? AND status = 'queued'", (doc_id,)
             )
+            if gone.rowcount == 1:
+                db.execute("INSERT OR IGNORE INTO deleted VALUES (?)", (doc_id,))
         if gone.rowcount == 1:
-            shutil.rmtree(self.folder(doc_id), ignore_errors=True)
+            self._remove_files(doc_id)
         return gone.rowcount == 1
 
     @contextmanager
@@ -194,14 +215,60 @@ class Store:
         )
 
     def delete(self, doc_id: str) -> None:
-        """Remove the document and every file it has (privacy: nothing is left behind)."""
-        shutil.rmtree(self.folder(doc_id), ignore_errors=True)
+        """Remove the document and every file it has (privacy: nothing is left behind). Files that
+        another program has open go as soon as it lets go of them."""
         with closing(self._connect()) as db, db:
             db.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
+            db.execute("INSERT OR IGNORE INTO deleted VALUES (?)", (doc_id,))
+        self._remove_files(doc_id)
+
+    def _remove_files(self, doc_id: str) -> None:
+        end = time.monotonic() + _PATIENCE
+        while not self._removed(doc_id):
+            if time.monotonic() > end:
+                break
+            time.sleep(_STEP)
+        else:
+            return
+        log.warning("%s: deleted, but a file is still open: removed later", doc_id)
+        threading.Thread(
+            target=self._remove_later,
+            args=(doc_id,),
+            name="pdf-review-delete",
+            daemon=True,
+        ).start()
+
+    def _remove_later(self, doc_id: str) -> None:
+        end = time.monotonic() + _LATER_FOR
+        while time.monotonic() < end:
+            time.sleep(_LATER)
+            if self._removed(doc_id):
+                log.info("%s: the files left are removed now", doc_id)
+                return
+
+    def _removed(self, doc_id: str) -> bool:
+        """Remove what is left of a deleted document. Whether nothing is."""
+        folder = self.folder(doc_id)
+        shutil.rmtree(folder, ignore_errors=True)
+        if folder.exists():
+            return False
+        with closing(self._connect()) as db, db:
+            db.execute("DELETE FROM deleted WHERE id = ?", (doc_id,))
+        return True
+
+    def remove_deleted(self) -> None:
+        """Files of deleted documents that were still open when the app was closed."""
+        with closing(self._connect()) as db:
+            ids = [r["id"] for r in db.execute("SELECT id FROM deleted")]
+        for doc_id in ids:
+            if not self._removed(doc_id):
+                log.warning("%s: deleted, but its files can't be removed", doc_id)
 
     def read_json(self, doc_id: str, name: str) -> dict | None:
         path = self.folder(doc_id) / name
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+        if not path.exists():
+            return None
+        return json.loads(_patiently(lambda: path.read_text(encoding="utf-8")))
 
     def version(self, doc_id: str, name: str) -> str | None:
         """A tag for the file's content (an HTTP ETag): it changes when the content does, so
@@ -209,13 +276,38 @@ class Store:
         path = self.folder(doc_id) / name
         if not path.exists():
             return None
-        return f'"{hashlib.sha256(path.read_bytes()).hexdigest()[:32]}"'
+        return f'"{hashlib.sha256(_patiently(path.read_bytes)).hexdigest()[:32]}"'
 
     def write_json(self, doc_id: str, name: str, data: dict) -> None:
         path = self.folder(doc_id) / name
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(path)  # readers never see a half-written file
+        # A name of its own: two threads may save the same file.
+        tmp = path.with_suffix(f".{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            tmp.write_text(
+                json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8"
+            )
+            # Readers never see a half-written file.
+            _patiently(lambda: tmp.replace(path))
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+
+
+_files = threading.Lock()  # reading a file and replacing one: one at a time
+
+
+def _patiently[T](do: Callable[[], T]) -> T:
+    """`do`, which opens or replaces a file, not at the same time as another thread's, and tried
+    again for a moment while another program has the file open."""
+    end = time.monotonic() + _PATIENCE
+    while True:
+        try:
+            with _files:
+                return do()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+        time.sleep(_STEP)
 
 
 if sys.platform == "win32":
