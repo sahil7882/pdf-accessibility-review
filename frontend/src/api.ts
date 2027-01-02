@@ -25,6 +25,9 @@ import type {
   Reviewed,
 } from "./types";
 
+/** Milliseconds before asking again when following a document broke off. */
+export const WATCH_AGAIN = 2000;
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -164,9 +167,28 @@ export const api = {
 
   /** Status changes until processing and any export are finished. Returns a function that stops. */
   watch(id: string, onChange: (doc: DocumentInfo) => void): () => void {
-    const source = new EventSource(`api/documents/${id}/events`);
-    source.onmessage = (event) => onChange(JSON.parse(event.data) as DocumentInfo);
-    source.onerror = () => source.close(); // the server ends the stream when there is nothing left
-    return () => source.close();
+    let source: EventSource;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    let finished = false;
+    const open = () => {
+      source = new EventSource(`api/documents/${id}/events`);
+      source.onmessage = (event) => {
+        const doc = JSON.parse(event.data) as DocumentInfo;
+        finished = (doc.status === "ready" || doc.status === "failed") && doc.export_status !== "exporting";
+        onChange(doc);
+      };
+      // The server ends the stream when there is nothing left. Before that, the connection broke (a
+      // computer that slept, for example): ask again, the first answer says where it is now.
+      source.onerror = () => {
+        source.close();
+        if (!finished) again = setTimeout(open, WATCH_AGAIN);
+      };
+    };
+    open();
+    return () => {
+      finished = true;
+      clearTimeout(again);
+      source.close();
+    };
   },
 };

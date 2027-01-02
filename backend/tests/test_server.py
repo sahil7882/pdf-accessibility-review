@@ -831,6 +831,42 @@ def test_an_error_message_names_the_file_not_the_folder(tmp_path):
         assert found.replace("'", "") == "PdfError: original.pdf: broken"
 
 
+def test_requests_at_the_same_moment_start_one_export(setup, monkeypatch):
+    import threading
+
+    from pdf_accessibility_review.server import app as app_mod
+
+    client, _, _, tmp_path = setup
+    doc_id = wait_for(
+        client, upload(client, tmp_path)["id"], lambda d: d["status"] == "ready"
+    )["id"]
+    runs, go_on = [], threading.Event()
+
+    def run_export(store, doc_id):
+        runs.append(doc_id)
+        go_on.wait(30)
+        store.update(doc_id, export_status="exported", export_result={})
+
+    monkeypatch.setattr(app_mod, "run_export", run_export)
+    barrier, answers = threading.Barrier(4), []
+
+    def ask():
+        barrier.wait()
+        answers.append(client.post(f"/api/documents/{doc_id}/export").status_code)
+
+    threads = [threading.Thread(target=ask) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    go_on.set()
+    assert sorted(answers) == [202, 409, 409, 409]
+    wait_for(client, doc_id, lambda d: d["export_status"] == "exported")
+    assert runs == [doc_id]
+    # A finished export can be started again.
+    assert client.post(f"/api/documents/{doc_id}/export").status_code == 202
+
+
 # --- the model worker's lifetime ------------------------------------------------------------
 
 STAND_IN_SERVER = """

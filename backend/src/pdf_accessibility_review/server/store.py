@@ -177,6 +177,18 @@ class Store:
             )
         return changed.rowcount == 1
 
+    def claim_export(self, doc_id: str) -> bool:
+        """Mark a document as being exported. False when it is already: of two requests at the same
+        moment, one gets it."""
+        with closing(self._connect()) as db, db:
+            changed = db.execute(
+                "UPDATE documents SET export_status = 'exporting', export_result = NULL, "
+                "updated = ? WHERE id = ? AND status = 'ready' "
+                "AND export_status != 'exporting'",
+                (time.time(), doc_id),
+            )
+        return changed.rowcount == 1
+
     def drop_queued(self, doc_id: str) -> bool:
         """Delete a document nobody has started to process. False when someone has."""
         with closing(self._connect()) as db, db:
