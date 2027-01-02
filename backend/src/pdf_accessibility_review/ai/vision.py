@@ -382,6 +382,9 @@ class AiReader:
             if _is_transport(e):
                 raise ProviderError("could not reach Google (network or proxy)") from e
             raise
+        found = r.candidates[0] if r.candidates else None
+        if found and found.finish_reason == types.FinishReason.MAX_TOKENS:
+            raise ImageError("the answer was cut off (too long)")
         text = r.text
         if text is None:
             raise ImageError("the model declined or answered nothing")

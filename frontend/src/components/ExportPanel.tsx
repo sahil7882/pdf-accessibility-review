@@ -217,8 +217,10 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, unna
           ) : (
             <>
               <p className="result-title">
-                <AlertTriangle aria-hidden="true" /> Machine checks found {failed.length} failed rule
-                {failed.length === 1 ? "" : "s"} (veraPDF, PDF/UA-1)
+                <AlertTriangle aria-hidden="true" />{" "}
+                {failed.length
+                  ? `Machine checks found ${failed.length} failed rule${failed.length === 1 ? "" : "s"} (veraPDF, PDF/UA-1)`
+                  : "veraPDF found no problem, but the comparison with the original did"}
               </p>
               <ul className="rule-list">
                 {failed.map(([rule, text]) => (
@@ -280,6 +282,10 @@ export function ExportPanel({ doc, startError, onExport, onJump, fontRules, unna
           {!!r.semantic_tags?.length && <p className="small">{r.semantic_tags.join("; ")}.</p>}
           {!!r.semantic_tags_skipped?.length && (
             <p className="small">Exported without their own tag: {r.semantic_tags_skipped.join("; ")}.</p>
+          )}
+          {!!r.languages?.length && <p className="small">Languages: {r.languages.join("; ")}.</p>}
+          {!!r.languages_skipped?.length && (
+            <p className="small">Languages not written: {r.languages_skipped.join("; ")}.</p>
           )}
           {!!r.links?.length && <p className="small">Links: {r.links.join("; ")}.</p>}
           {!!r.fields?.length && <p className="small">Form: {r.fields.join("; ")}.</p>}

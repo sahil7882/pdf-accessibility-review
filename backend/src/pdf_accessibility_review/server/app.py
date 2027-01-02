@@ -120,6 +120,7 @@ from pdf_accessibility_review.server.store import (
     PROCESSING_DONE,
     Document,
     Store,
+    without_folder,
 )
 from pdf_accessibility_review.server.worker import Worker
 from pdf_accessibility_review.tools import sha256
@@ -1160,11 +1161,13 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
                 f"character {nr(i)}: {c['font']} code {code} is given twice"
             )
         seen.add((c["font"], code))
-    for i, e in enumerate(body.get("elements") or []):
+    elements = body.get("elements")
+    for i, e in enumerate(elements if isinstance(elements, list) else []):
         if not isinstance(e, dict):
             problems.append(f"element {nr(i)} is not an object")
             continue
-        if e.get("type") not in ELEMENT_TYPES:
+        known = isinstance(e.get("type"), str) and e["type"] in ELEMENT_TYPES
+        if not known:
             problems.append(f"element {nr(i)}: unknown type {e.get('type')!r}")
         page = e.get("page")
         if not isinstance(page, int) or not 1 <= page <= pages:
@@ -1207,8 +1210,8 @@ def validate_reviewed(body: object, pages: int) -> list[str]:
             )
             if why:
                 problems.append(f"element {nr(i)}: list levels: {why}")
-        if why := (
-            in_item_problem(body["elements"], i) or role_problem(e) or lang_problem(e)
+        if known and (
+            why := in_item_problem(elements, i) or role_problem(e) or lang_problem(e)
         ):
             problems.append(f"element {nr(i)}: {why}")
     return problems[:50]
@@ -1290,7 +1293,11 @@ def run_export(store: Store, doc_id: str) -> None:
         store.update(
             doc_id,
             export_status="export_failed",
-            export_result={"error": f"{type(exc).__name__}: {exc}"[:1000]},
+            export_result={
+                "error": without_folder(f"{type(exc).__name__}: {exc}", work.parent)[
+                    :1000
+                ]
+            },
         )
 
 
@@ -1299,7 +1306,8 @@ def _authorised(request: Request, token: str) -> bool:
     auth = request.headers.get("authorization", "")
     if auth.startswith("Bearer "):
         given = auth[len("Bearer ") :]
-    return given is not None and secrets.compare_digest(given, token)
+    # As bytes: compare_digest refuses text that isn't ASCII.
+    return given is not None and secrets.compare_digest(given.encode(), token.encode())
 
 
 def _plain(status: int, message: str) -> Response:

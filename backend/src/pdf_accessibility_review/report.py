@@ -296,6 +296,10 @@ def _open(d: ReportData, keep: bool) -> list[str]:
         f"Form: {escape(x.removeprefix('WARNING '))}."
         for x in (d.result.get("fields_skipped") or [])[:50]
     ]
+    lines += [
+        f"Language not written: {escape(x)}."
+        for x in (d.result.get("languages_skipped") or [])[:50]
+    ]
     for warning in (d.result.get("writer_warnings") or [])[:50]:
         lines.append(f"The tag writer reported: {escape(warning)}")
     checks = d.checks["checks"]

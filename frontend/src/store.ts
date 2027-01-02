@@ -114,8 +114,9 @@ export interface ReviewState {
   setInItem: (index: number, inItem: boolean) => void;
   /** Join a list to the list before it, past the paragraphs and tables in that list's last item. */
   continueList: (index: number) => void;
-  /** Replace a list with one paragraph per item (text that only looked like a list). */
-  listToParagraphs: (index: number) => void;
+  /** Replace a list with one paragraph per item (text that only looked like a list). `boxOf`: where a
+   * form field of its page is, so that one placed in the list goes to the nearest paragraph. */
+  listToParagraphs: (index: number, boxOf?: (field: number) => BBox | undefined) => void;
   /** The list, with all its page parts, is a table of contents; or a plain list again. */
   setContents: (index: number, on: boolean) => void;
   /** Elements in another language than the document (with all their page parts); null: in the
@@ -817,18 +818,21 @@ export const useReview = create<ReviewState>()((set, get) => {
       });
     },
 
-    listToParagraphs: (index) => {
+    listToParagraphs: (index, boxOf) => {
       const e = get().reviewed?.elements[index];
       const items = e?.type === "L" ? e.items : undefined;
       if (!e || !items?.length) return;
       command(
         `${describe(e, index)} turned into ${items.length} paragraph${items.length === 1 ? "" : "s"}`,
         (d) => {
-          d.elements.splice(
-            index,
-            1,
-            ...items.map((it) => ({ type: "P" as const, page: e.page, bbox: [...it.bbox] as Element["bbox"], text: it.text, ...(e.lang ? { lang: e.lang } : {}) })),
-          );
+          const made: Element[] = items.map((it) => ({ type: "P", page: e.page, bbox: [...it.bbox], text: it.text, ...(e.lang ? { lang: e.lang } : {}) }));
+          for (const field of e.fields ?? []) {
+            const box = boxOf?.(field);
+            const away = (p: Element) => (box ? Math.abs(p.bbox[1] + p.bbox[3] - box[1] - box[3]) : 0);
+            const to = made.reduce((a, b) => (away(b) < away(a) ? b : a));
+            to.fields = [...(to.fields ?? []), field];
+          }
+          d.elements.splice(index, 1, ...made);
         },
         index,
       );

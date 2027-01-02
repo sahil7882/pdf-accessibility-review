@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import shutil
 import sqlite3
 import sys
@@ -61,8 +62,9 @@ CREATE TABLE IF NOT EXISTS documents (
 # Deleted documents whose files are not all gone yet.
 _DELETED = "CREATE TABLE IF NOT EXISTS deleted (id TEXT PRIMARY KEY)"
 
-# While another program has a file open: seconds between tries (short, to meet the gap between two
-# reads), and how long to go on.
+# While another program has a file open: at most so many seconds between tries (short, to meet the gap
+# between two reads; irregular, not to keep step with a program that reads at a steady rhythm), and how
+# long to go on.
 _STEP = 0.02
 _PATIENCE = 2.0
 _LATER = 5.0  # seconds between tries to remove what is left of a deleted document
@@ -227,7 +229,7 @@ class Store:
         while not self._removed(doc_id):
             if time.monotonic() > end:
                 break
-            time.sleep(_STEP)
+            time.sleep(random.uniform(0.001, _STEP))
         else:
             return
         log.warning("%s: deleted, but a file is still open: removed later", doc_id)
@@ -293,6 +295,17 @@ class Store:
             raise
 
 
+def without_folder(message: str, folder: Path) -> str:
+    """An error message without the document's folder: the file's name says enough, and the path
+    holds the user's name, which must not be in a file people share."""
+    for path in {str(folder), str(folder.resolve())}:
+        # Python quotes a path in some errors, with every backslash twice.
+        for said in (path.replace("\\", "\\\\"), path, path.replace("\\", "/")):
+            for end in ("\\\\", "\\", "/", ""):
+                message = message.replace(said + end, "")
+    return message
+
+
 _files = threading.Lock()  # reading a file and replacing one: one at a time
 
 
@@ -307,7 +320,7 @@ def _patiently[T](do: Callable[[], T]) -> T:
         except PermissionError:
             if time.monotonic() > end:
                 raise
-        time.sleep(_STEP)
+        time.sleep(random.uniform(0.001, _STEP))
 
 
 if sys.platform == "win32":

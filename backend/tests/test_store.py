@@ -97,6 +97,20 @@ def test_a_save_waits_for_another_program(store, doc):
     assert store.read_json(doc, "reviewed.json") == {"n": 14}
 
 
+def test_the_tries_keep_no_steady_rhythm(monkeypatch):
+    """A program that reads at the same rhythm would have the file open at every try."""
+    waits = []
+    monkeypatch.setattr(store_mod.time, "sleep", waits.append)
+
+    def busy():
+        if len(waits) < 20:
+            raise PermissionError(13, "in use")
+        return "saved"
+
+    assert store_mod._patiently(busy) == "saved"
+    assert len(set(waits)) > 10 and max(waits) <= store_mod._STEP
+
+
 def test_a_deleted_document_goes_when_its_file_is_let_go(store, doc, monkeypatch):
     monkeypatch.setattr(store_mod, "_PATIENCE", 0.1)
     monkeypatch.setattr(store_mod, "_LATER", 0.05)

@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pdf_accessibility_review.server import worker as worker_mod
-from pdf_accessibility_review.server.app import create_app, validate_reviewed
+from pdf_accessibility_review.server.app import COOKIE, create_app, validate_reviewed
 from pdf_accessibility_review.server.store import Store
 from pdf_accessibility_review.server.worker import Worker
 
@@ -741,6 +741,94 @@ def test_an_old_font_report_gets_its_pictures_when_it_is_opened(setup):
     assert got[0]["image"].startswith("data:image/png")
     assert store.read_json(doc.id, "fonts.json")["characters"] == got  # drawn once
     assert store.version(doc.id, "reviewed.json") == version  # the review is untouched
+
+
+def test_a_token_with_other_letters_is_refused(setup):
+    client, *_ = setup
+    for headers in (
+        {"Authorization": "Bearer clé".encode("latin-1")},
+        {"Authorization": "", "Cookie": f"{COOKIE}=clé".encode("latin-1")},
+    ):
+        assert client.get("/api/health", headers=headers).status_code == 401
+
+
+def test_any_malformed_review_is_refused_not_an_error():
+    """Every value in a review replaced by one of another kind: problems, never an exception."""
+    import copy
+
+    box = [0, 0, 9, 9]
+    cell = {"row": 0, "col": 0, "header": "column", "text": "x", "header_text": "y"}
+    good = {
+        "title": "t", "lang": "en", "artifacts": [], "tags_choice": "retag",
+        "bookmarks": "keep", "lang_from": "set", "elements_from": "tags",
+        "formulas_choice": "manual", "formulas_left_out": 0,
+        "links": [{"page": 1, "index": 0, "text": "x"}],
+        "fields": [{"page": 1, "index": 0, "name": "x"}],
+        "characters": [{"font": "F", "code": 1, "text": "x"}],
+        "recognised": [{"page": 1, "bbox": box, "text": "x"}],
+        "elements": [
+            {"type": "P", "page": 1, "bbox": box, "role": "Note", "in_item": True,
+             "lang": "fr", "fields": [0], "latex": "x", "confirmed": True},
+            {"type": "L", "page": 1, "bbox": box, "continues": True,
+             "items": [{"bbox": box, "text": "x", "level": 1}]},
+            {"type": "Table", "page": 1, "bbox": box, "cells": [cell]},
+        ],
+    }  # fmt: skip
+    assert validate_reviewed(good, 1) == []
+
+    def places(node, path=()):
+        if path:
+            yield path
+        if isinstance(node, dict):
+            kids = list(node.items())
+        else:
+            kids = list(enumerate(node)) if isinstance(node, list) else []
+        for key, value in kids:
+            yield from places(value, (*path, key))
+
+    tried = 0
+    for path in list(places(good)):
+        for other in (None, True, 5, -1.5, "é", [], [1], [[]], {}, {"a": []}):
+            bad = copy.deepcopy(good)
+            node = bad
+            for key in path[:-1]:
+                node = node[key]
+            node[path[-1]] = other
+            assert isinstance(validate_reviewed(bad, 1), list), (path, other)
+            tried += 1
+    assert tried > 500
+    assert validate_reviewed({**good, "elements": 5}, 1) == [
+        "'elements' must be a list"
+    ]
+
+
+@pytest.mark.parametrize("kind", ["password", "damaged"])
+def test_a_pdf_that_cannot_be_opened_says_so_without_its_folder(setup, kind):
+    import pikepdf
+
+    client, store, _, tmp_path = setup
+    data = b"%PDF-1.7 nothing more"
+    if kind == "password":
+        make_pdf(tmp_path / "open.pdf")
+        with pikepdf.open(tmp_path / "open.pdf") as pdf:
+            secret = pikepdf.Encryption(user="secret", owner="other")
+            pdf.save(tmp_path / "locked.pdf", encryption=secret)
+        data = (tmp_path / "locked.pdf").read_bytes()
+    files = {"file": ("x.pdf", data, "application/pdf")}
+    doc = client.post("/api/documents", files=files).json()
+    doc = wait_for(client, doc["id"], lambda d: d["status"] in ("ready", "failed"))
+    assert doc["status"] == "failed"
+    assert ("password" in doc["error"]) is (kind == "password")
+    assert str(store.data_dir) not in doc["error"] and doc["id"] not in doc["error"]
+
+
+def test_an_error_message_names_the_file_not_the_folder(tmp_path):
+    from pdf_accessibility_review.server.store import without_folder
+
+    file = tmp_path / "original.pdf"
+    for said in (str(file), repr(str(file)), file.as_posix()):
+        found = without_folder(f"PdfError: {said}: broken", tmp_path)
+        assert found.replace("'", "") == "PdfError: original.pdf: broken"
 
 
 # --- the model worker's lifetime ------------------------------------------------------------

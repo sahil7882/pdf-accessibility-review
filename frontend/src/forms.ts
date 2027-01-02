@@ -4,7 +4,7 @@
 import { create } from "zustand";
 import { api } from "./api";
 import { follow } from "./store";
-import type { DocumentFields, Element, FormField, Reviewed } from "./types";
+import type { BBox, DocumentFields, Element, FormField, Reviewed } from "./types";
 
 export interface FieldView {
   field: FormField;
@@ -86,6 +86,13 @@ export function fieldViews(found: DocumentFields, before: Element[], reviewed: R
       }),
     };
   });
+}
+
+/** Where field `index` of a page is, as far as the server has said. */
+export function fieldBox(page: number, index: number): BBox | undefined {
+  const { found } = useForm.getState();
+  if (!found || found === "failed") return undefined;
+  return found.fields.flatMap((f) => f.places).find((p) => p.page === page && p.index === index)?.bbox;
 }
 
 /** Fields nobody could fill in by ear, and groups of buttons without a question. */

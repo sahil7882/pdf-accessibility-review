@@ -6,6 +6,7 @@ import { AltSuggestPanel } from "./AltSuggestPanel";
 import { MarkDecorative } from "./Decorative";
 import { FormulaPanel, isFormulaCandidate } from "./FormulaPanel";
 import { LanguageSelect, OTHER } from "./LanguageSelect";
+import { fieldBox } from "../forms";
 import { languageName, validLang } from "../languages";
 import { Pager, pageSlice } from "./Pager";
 import {
@@ -510,7 +511,7 @@ function ListItems({ index }: { index: number }) {
           type="button"
           className="btn btn-light btn-sm"
           onClick={() => {
-            listToParagraphs(index);
+            listToParagraphs(index, (field) => fieldBox(e.page, field));
             toast(`List turned into ${items.length} paragraph${items.length === 1 ? "" : "s"}`);
           }}
         >

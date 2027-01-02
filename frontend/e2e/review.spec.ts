@@ -2045,6 +2045,32 @@ test("with an AI provider on, formulas can be read by it, in bulk or one at a ti
   await expect.poll(() => formulaRequests.at(-1)).toMatchObject({ reader: "ai" });
 });
 
+test("an export whose pages changed says so, and names languages that were not written", async ({ page }) => {
+  await mockApi(page);
+  await page.route(`**/api/documents/${ID}`, (route) =>
+    route.fulfill({
+      json: info({
+        export_status: "exported",
+        export_result: {
+          machine_checks_passed: false,
+          ua1_failed: {},
+          fidelity_problems: ["page 2: pixel diff 65"],
+          languages: ["1 element marked as French"],
+          languages_skipped: ["#3 P (page 1): its tag was not found"],
+        },
+      }),
+    }),
+  );
+  await openReview(page);
+  const card = page.getByRole("region", { name: "Export and checks" });
+  await expect(card.getByText("veraPDF found no problem, but the comparison with the original did")).toBeVisible();
+  await expect(card.getByText("0 failed rules")).toHaveCount(0);
+  await expect(card.getByText("page 2: pixel diff 65")).toBeVisible();
+  await expect(card.getByText("Languages: 1 element marked as French.")).toBeVisible();
+  await expect(card.getByText("Languages not written: #3 P (page 1): its tag was not found.")).toBeVisible();
+  await expectNoAxeViolations(page);
+});
+
 test("an old document's proposals are refreshed, and readable formulas can be read with the rest", async ({ page }) => {
   const stale = { type: "P" as const, page: 1, bbox: [100, 300, 300, 330] as Element["bbox"], text: "" };
   const readable: Element = {

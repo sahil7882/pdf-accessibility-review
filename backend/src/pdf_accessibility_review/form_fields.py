@@ -837,6 +837,8 @@ def element_fields_problem(elements: list) -> str | None:
             type(k) is not int or k < 0 for k in indexes
         ):
             return f"element {nr(i)}: fields must be a list of numbers (0 or more)"
+        if not isinstance(e.get("page"), int):
+            continue  # said with the element's other problems
         for k in indexes:
             if (e.get("page"), k) in seen:
                 return f"element {nr(i)}: field {k} of page {e.get('page')} is placed twice"
