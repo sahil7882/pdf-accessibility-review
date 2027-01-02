@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from test_export import make_pdf
 
-from pdf_accessibility_review.detect import Block, _fill_missing_text, clean_text
+from pdf_accessibility_review import detect as detect_mod
+from pdf_accessibility_review.detect import (
+    Block,
+    _fill_missing_text,
+    _part_texts,
+    clean_text,
+    detect,
+)
 
 
 def test_clean_text_marks_unmapped_characters_and_drops_invisible_ones():
@@ -35,3 +42,51 @@ def test_blocks_without_text_get_the_text_under_their_box(tmp_path):
         "",
         False,
     )  # pictures are described, not read
+
+
+def test_a_paragraph_over_two_pages_has_each_part_of_its_text_once(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from docling_core.types.doc import (
+        BoundingBox,
+        CoordOrigin,
+        DoclingDocument,
+        ProvenanceItem,
+        Size,
+    )
+
+    def place(page, top, start, end):
+        box = BoundingBox(
+            l=70, r=500, b=top - 20, t=top, coord_origin=CoordOrigin.BOTTOMLEFT
+        )
+        return ProvenanceItem(page_no=page, bbox=box, charspan=(start, end))
+
+    text = "The meeting began at noon and ended at six."
+    cut = text.index("and")
+    doc = DoclingDocument(name="minutes")
+    for page in (1, 2):
+        doc.add_page(page_no=page, size=Size(width=612, height=792))
+    item = doc.add_text(label="text", text=text, prov=place(1, 60, 0, cut - 1))
+    item.prov.append(place(2, 740, cut, len(text)))
+    doc.add_text(label="text", text="Next.", prov=place(2, 700, 0, 5))
+    converter = SimpleNamespace(convert=lambda pdf: SimpleNamespace(document=doc))
+    monkeypatch.setattr(detect_mod, "_converter", lambda heading_levels: converter)
+    pdf = tmp_path / "minutes.pdf"
+    make_pdf(pdf, [[(45, "x", 11)], [(725, "x", 11)]])
+
+    blocks = detect(pdf).blocks
+    assert [(b.page, b.text) for b in blocks] == [
+        (1, "The meeting began at noon"),
+        (2, "and ended at six."),
+        (2, "Next."),
+    ]
+
+
+def test_places_that_do_not_fit_the_text_leave_it_whole():
+    assert _part_texts("one two", [(0, 3), (4, 7)]) == ["one", "two"]
+    assert _part_texts("one two", [(0, 7), (0, 7)]) == ["one two"] * 2
+    assert _part_texts("one two", [(0, 3), (4, 6)]) == ["one two"] * 2
+    assert _part_texts("one", [(0, 9)]) == ["one"]
+    assert _part_texts("", []) == []
