@@ -574,6 +574,10 @@ interactive docs page, since that would load scripts from a CDN).
   directory (`PDF_REVIEW_DATA_DIR` overrides): `original.pdf` (never modified), `blocks.json`,
   `fonts.json`, `existing_tags.json`, `proposal_detected.json`, `proposal_tags.json` (already-tagged
   originals only), `reviewed.json`, `export/`. Deleting a document removes the folder.
+  Windows refuses to replace or remove a file that is open. Inside the server, reading a file and replacing one
+  take turns; for another program a save waits up to two seconds. A deleted document leaves the list at
+  once, and files still open are removed in the background or at the next start: the table `deleted` names
+  them. Folders the database doesn't know are never removed, so a lost database doesn't cost the documents.
 - **Model worker** (`worker.py`): one long-lived *spawned* process runs detect → propose → font
   report and existing tags, one document at a time. Docling's models load once (the converter is cached), from the
   local cache without contacting Hugging Face, which is used only to download a missing model

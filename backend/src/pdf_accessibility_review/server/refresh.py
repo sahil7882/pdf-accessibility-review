@@ -97,6 +97,8 @@ def refresh(store: Store, doc_id: str, default_lang: str | None = None) -> dict:
     fill_styles(store.pages(doc_id), blocks["blocks"])
     store.write_json(doc_id, "blocks.json", blocks)
     reviewed, _ = make_proposals(store, doc_id, blocks, default_lang, keep=old)
+    # As when a review is saved: an earlier export was made from another review.
+    store.update(doc_id, export_status="none", export_result=None)
     log.info(
         "%s: proposals refreshed, %d blocks given page text, %d elements (replaced %d edits)",
         doc_id,

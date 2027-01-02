@@ -60,8 +60,12 @@ def test_an_old_formula_without_text_is_refreshed_from_the_page(client):
     assert r.status_code == 409 and "1 saved edits" in r.json()["detail"]
     assert c.post(url, json={"replace_review": False}).status_code == 409
 
+    store.update(doc_id, export_status="exported", export_result={"review": None})
     r = c.post(url, json={"replace_review": True})
     assert r.status_code == 200, r.text
+    exported = c.get(f"/api/documents/{doc_id}").json()
+    assert exported["export_status"] == "none"  # it was made from the old review
+    assert exported["export_result"] is None
     assert r.json() == {"outdated": False, "reasons": [], "edits": 0, "filled": 1}
     after = c.get(f"/api/documents/{doc_id}/reviewed").json()
     formula = after["elements"][1]

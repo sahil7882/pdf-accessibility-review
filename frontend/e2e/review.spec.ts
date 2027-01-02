@@ -2058,9 +2058,17 @@ test("an old document's proposals are refreshed, and readable formulas can be re
     edits: 1,
   };
   refreshedReview = { ...REVIEWED, elements: [...REVIEWED.elements.slice(0, 2), unreadableFormula(300), readable] };
+  // Exported from the old review: the server drops that export with it.
+  await page.route(`**/api/documents/${ID}`, (route) =>
+    route.fulfill({
+      json: info(refreshState?.outdated ? { export_status: "exported", export_result: { machine_checks_passed: true } } : {}),
+    }),
+  );
   await openReview(page);
 
   const card = page.getByRole("region", { name: "Proposals out of date" });
+  const download = page.getByText("Download tagged PDF", { exact: true });
+  await expect(download).toBeVisible();
   await expect(card.getByText("1 formula without text")).toBeVisible();
   await expect(card.getByText(/Refreshing replaces your review \(1 change\)\./)).toBeVisible();
   await expect(page.getByRole("region", { name: /^Unreadable formulas/ })).toHaveCount(0);
@@ -2069,6 +2077,8 @@ test("an old document's proposals are refreshed, and readable formulas can be re
   await expect(card.getByRole("button", { name: "Replace my review" })).toBeFocused();
   await card.getByRole("button", { name: "Replace my review" }).click();
   await expect(page.getByRole("region", { name: "Proposals out of date" })).toHaveCount(0);
+  await expect(page.getByText("The review changed, so the earlier export was removed.")).toBeVisible();
+  await expect(download).toHaveCount(0);
 
   const formulas = page.getByRole("region", { name: /^Unreadable formulas/ });
   await expect(formulas.getByText("1 formula (page 1) has characters that don't read as text")).toBeVisible();

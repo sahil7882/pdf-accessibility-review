@@ -181,6 +181,7 @@ def create_app(
                 why = {"error": "the app was closed before it was finished"}
                 store.update(doc.id, export_status="export_failed", export_result=why)
                 log.info("%s: an export was cut off when the app stopped", doc.id)
+        store.remove_deleted()
         worker.start()
         try:
             yield

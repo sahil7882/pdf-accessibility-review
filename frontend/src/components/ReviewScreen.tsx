@@ -49,6 +49,8 @@ import { rememberDoc, TopNav } from "./Shell";
 
 const ZOOMS: Zoom[] = ["fit", 0.75, 1, 1.25, 1.5];
 const zoomLabel = (z: Zoom) => (z === "fit" ? "Fit" : `${Math.round(z * 100)}%`);
+const EXPORT_REMOVED = "The review changed, so the earlier export was removed.";
+
 type Pane = "order" | "page" | "details";
 
 /** Commits on blur or Enter, so one edit is one undo step rather than one per keystroke. */
@@ -236,7 +238,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
   // The server drops an earlier export when the review changes.
   useEffect(() => {
     if (!saving.saves) return;
-    if (doc?.export_status === "exported") toast("The review changed, so the earlier export was removed.", "info");
+    if (doc?.export_status === "exported") toast(EXPORT_REMOVED, "info");
     setDoc((d) => d && { ...d, export_status: "none", export_result: null });
   }, [saving.saves]); // eslint-disable-line react-hooks/exhaustive-deps -- once per save
 
@@ -244,6 +246,11 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
   const loadOther = async () => {
     await loadServerVersion(docId);
     setDoc(await api.get(docId));
+  };
+  // A refresh replaces the review, so the server drops an earlier export as well.
+  const refreshed = async () => {
+    if (doc?.export_status === "exported") toast(EXPORT_REMOVED, "info");
+    await loadOther();
   };
 
   // Export: save first, start, then follow progress until it finishes.
@@ -715,7 +722,7 @@ export function ReviewScreen({ docId, arrived = false }: { docId: string; arrive
         </section>
 
         <aside className="pane pane-right" aria-label="Details">
-          <RefreshPanel docId={docId} />
+          <RefreshPanel docId={docId} onRefreshed={refreshed} />
           <ExistingTagsPanel docId={docId} />
           <FormulaBulkPanel docId={docId} />
           <Inspector pdf={pdf} docId={docId} onCompare={compare} />
