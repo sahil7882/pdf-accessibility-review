@@ -65,6 +65,21 @@ def test_the_report_says_what_was_done_and_what_is_open():
     assert "(s)" not in said
 
 
+def test_tables_and_lists_over_pages_are_counted_once():
+    d = data()
+    later = {"continues": True}
+    d.reviewed["elements"] = [
+        {"type": "Table"}, {"type": "Table"} | later, {"type": "Table"} | later,
+        {"type": "L", "items": [{}, {}]}, {"type": "L", "items": [{}]} | later,
+        {"type": "L", "role": "TOC", "items": [{}]},
+        {"type": "L", "role": "TOC", "items": [{}]} | later,
+    ]  # fmt: skip
+    said = text(build_report(d))
+    assert "1 list with 3 items" in said
+    assert "1 table of contents with 2 entries" in said
+    assert "1 table." in said and "3 tables" not in said
+
+
 def test_it_never_claims_conformance():
     said = text(build_report(data())).lower()
     assert "not a statement that the document conforms" in said

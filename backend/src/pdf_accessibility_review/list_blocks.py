@@ -134,7 +134,7 @@ def propose_in_item(elements: list[dict]) -> None:
                 {
                     "code": "list-continues",
                     "level": "confirm",
-                    "message": f"Joined to the list above (element {j}, same indent): the text "
+                    "message": "Joined to the list above (same indent): the text "
                     "between is part of its last item. Undo if this is a new list.",
                 }
             )

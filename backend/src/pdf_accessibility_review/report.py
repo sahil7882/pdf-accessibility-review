@@ -17,6 +17,7 @@ from datetime import datetime
 from html import escape
 
 from pdf_accessibility_review.recognise import used
+from pdf_accessibility_review.review import whole
 from pdf_accessibility_review.wording import count
 
 MAX_NOTE = 2000
@@ -131,11 +132,7 @@ def _list(lines: list[str], kind: str = "") -> str:
 
 
 def _structure(elements: list[dict]) -> list[str]:
-    kinds = Counter(
-        e.get("role") or e.get("type")
-        for e in elements
-        if not (e.get("role") == "TOC" and e.get("continues"))
-    )
+    kinds = Counter(e.get("role") or e.get("type") for e in whole(elements))
     lines = []
     if kinds["H"]:
         levels = Counter(int(e.get("level") or 1) for e in elements if e["type"] == "H")

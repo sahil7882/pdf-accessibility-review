@@ -323,7 +323,8 @@ def propose_continuations(elements: list[dict]) -> None:
                 and any(prev_header)
                 and _row_texts(cur, 0) == prev_header
             )
-            where = f"the table on page {prev['page']} (element {i - 1}, {cur['cols']} columns)"
+            # Not by its number: that changes with every element moved or removed.
+            where = f"the table before it, on page {prev['page']}"
             if same_edges or repeated:
                 cur["continues"] = True
                 if repeated:
@@ -371,6 +372,6 @@ def propose_continuations(elements: list[dict]) -> None:
                 cur,
                 "list-continues",
                 "confirm",
-                f"Joined to the list on page {prev['page']} (element {i - 1}, same indent). "
+                f"Joined to the list before it, on page {prev['page']} (same indent). "
                 "Undo if this is a new list.",
             )
