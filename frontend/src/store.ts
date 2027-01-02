@@ -1111,6 +1111,9 @@ export const useReview = create<ReviewState>()((set, get) => {
           d.artifacts = proposal.artifacts;
           d.elements_from = source;
           d.tags_choice = choice;
+          // What was decided about the formulas of the elements that are gone.
+          delete d.formulas_left_out;
+          delete d.formulas_choice;
         },
         null,
       );

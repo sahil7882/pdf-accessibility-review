@@ -97,6 +97,28 @@ def test_attestation_counts_checks_and_unresolved_items():
     }  # fmt: skip
 
 
+def test_a_table_over_pages_is_one_table_with_the_headers_of_its_first_part():
+    def part(header, text="x", **more):
+        cells = [
+            {"row": 0, "col": 0, "header": header, "text": text},
+            {"row": 1, "col": 0, "header": None, "text": "x"},
+        ]
+        return {"type": "Table", "cells": cells} | more
+
+    def counts(*elements):
+        found = attestation({"elements": list(elements)})
+        return found["tables_without_headers"], found["empty_header_cells"]
+
+    later = part(None, continues=True)
+    assert counts(part("column"), later, later) == (0, 0)
+    assert counts(part(None), later, {"type": "P"}, part(None)) == (2, 0)
+    assert counts(later, later) == (1, 0)  # its first part was removed
+    # An empty corner is one open question, not one more for each page that repeats the row.
+    corner = part("column", "", continues=True, repeat_header_rows=1)
+    assert counts(part("column", ""), corner) == (0, 1)
+    assert counts(part("column"), part("column", "", continues=True)) == (0, 1)
+
+
 def test_promote_inserts_p_in_reading_order_and_removes_the_artifact():
     footer = {
         "page": 1,

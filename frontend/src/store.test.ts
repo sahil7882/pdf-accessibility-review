@@ -538,6 +538,17 @@ describe("unreadable formulas, all at once", () => {
     expect(state().reviewed!.formulas_left_out).toBeUndefined();
   });
 
+  it("starting over brings the formulas back, so none is left out any more", () => {
+    state().load(withFormulas());
+    state().leaveOutFormulas();
+    state().startFrom("detected", { elements: withFormulas().elements, artifacts: [], notes: [] }, "retag");
+    expect(state().reviewed!.elements).toHaveLength(6);
+    expect(state().reviewed!.formulas_left_out).toBeUndefined();
+    expect(state().reviewed!.formulas_choice).toBeUndefined();
+    state().undo();
+    expect(state().reviewed).toMatchObject({ formulas_choice: "leave_out", formulas_left_out: 2 });
+  });
+
   it("formulas that read as text become figures too when they were read, and are left alone otherwise", () => {
     const asText = { code: "formula-as-text", level: "confirm" as const, message: "Math tagged as text." };
     state().load({

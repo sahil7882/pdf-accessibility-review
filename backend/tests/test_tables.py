@@ -234,6 +234,7 @@ def test_table_continuation_with_repeated_header_is_joined():
     ]  # moved: edges differ
     p = {"type": "P", "page": 2}
     propose_continuations([a, b, p])
+    assert "the table before it, on page 1" in b["review"][0]["message"]
     assert b["continues"] is True and b["repeat_header_rows"] == 1
     assert codes(b) == ["table-continues"] and b["review"][0]["level"] == "confirm"
     assert "pagination artifact" in b["review"][0]["message"]

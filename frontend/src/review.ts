@@ -513,7 +513,9 @@ export function tableJoin(
 /** Header cells with nothing in them and no header text: a screen reader reads them as blank. */
 export function emptyHeaderCells(e: Element): TableCell[] {
   if (e.type !== "Table") return [];
-  return (e.cells ?? []).filter((c) => c.header && !c.text.trim() && !c.header_text?.trim());
+  // Header rows repeated on a later page are left out of the export.
+  const repeated = e.continues ? (e.repeat_header_rows ?? 0) : 0;
+  return (e.cells ?? []).filter((c) => c.header && c.row >= repeated && !c.text.trim() && !c.header_text?.trim());
 }
 
 /** An empty cell the reviewer made a data cell: it fits a header slot of the pattern too. */

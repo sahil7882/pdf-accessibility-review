@@ -40,6 +40,19 @@ MODEL_READ = "formula-model-read"
 DECORATIVE = "decorative"
 
 
+def whole(elements: list[dict]) -> list[dict]:
+    """The elements without the later parts of tables and lists that run over pages or columns:
+    each of those is one element in the exported PDF, with the header cells of its first part."""
+    seen: set[str] = set()
+    out = []
+    for e in elements:
+        kind = e.get("type")
+        if not (e.get("continues") is True and kind in seen):
+            out.append(e)
+        seen.add(kind)
+    return out
+
+
 def attestation(reviewed: dict) -> dict[str, int]:
     """What the reviewer attested at export: how many elements they checked, and what
     went out unresolved that a person should know about. Counts only; the UI shows the details.
@@ -56,7 +69,7 @@ def attestation(reviewed: dict) -> dict[str, int]:
         ),
         "tables_without_headers": sum(
             1
-            for e in elements
+            for e in whole(elements)
             if e.get("type") == "Table"
             and not any(c.get("header") for c in e.get("cells") or [])
         ),

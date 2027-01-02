@@ -45,11 +45,14 @@ def header_texts_of(element: dict) -> dict[tuple[int, int], str]:
 
 
 def empty_header_cells(element: dict) -> int:
-    """Header cells of a reviewed Table with no text and no header text: read as blank."""
+    """Header cells of a reviewed Table with no text and no header text: read as blank. Not those in
+    header rows repeated on a later page, which the export leaves out."""
+    repeated = element.get("repeat_header_rows") or 0 if element.get("continues") else 0
     return sum(
         1
         for c in element.get("cells") or []
         if c.get("header")
+        and c.get("row", 0) >= repeated
         and not (c.get("text") or "").strip()
         and not (c.get("header_text") or "").strip()
     )
