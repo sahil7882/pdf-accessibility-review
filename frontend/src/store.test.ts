@@ -778,6 +778,17 @@ describe("list commands", () => {
     expect(types()).toEqual(["H1", "L", "P", "P"]);
   });
 
+  it("listToParagraphs keeps the form fields placed in the list, each with the nearest paragraph", () => {
+    const d = structuredClone(state().reviewed!);
+    d.elements[1].fields = [4, 7, 9];
+    state().load(d);
+    const [first, second] = d.elements[1].items!;
+    const boxes: Record<number, typeof first.bbox> = { 4: second.bbox, 7: first.bbox };
+    state().listToParagraphs(1, (field) => boxes[field]);
+    const made = state().reviewed!.elements.slice(1, 4);
+    expect(made.map((e) => e.fields)).toEqual([[7, 9], [4], undefined]); // nobody knows where 9 is
+  });
+
   const levels = () => list().items!.map((it) => it.level ?? 0);
 
   it("setListItemLevel indents an item into a list inside the item before it, and back", () => {

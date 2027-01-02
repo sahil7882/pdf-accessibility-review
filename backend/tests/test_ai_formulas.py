@@ -155,6 +155,16 @@ def test_gemini_reads_the_crop(standin, monkeypatch):
     assert parts[1]["text"] == FORMULA_PROMPT
 
 
+def test_gemini_says_when_the_answer_is_cut_off(standin, monkeypatch):
+    content = {"role": "model", "parts": [{"text": r"\frac{a+b}{c+"}]}
+    s = standin(
+        200, {"candidates": [{"content": content, "finishReason": "MAX_TOKENS"}]}
+    )
+    monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", s.url)
+    with pytest.raises(ImageError, match="cut off"):
+        AiReader("gemini", "gemini-test", KEY)(IMAGE)
+
+
 # -- through the server ---------------------------------------------------------------------
 
 

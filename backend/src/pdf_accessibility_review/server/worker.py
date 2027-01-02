@@ -32,6 +32,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+import pikepdf
+
 from pdf_accessibility_review import logs
 from pdf_accessibility_review.form_fields import XfaOnlyForm, refuse_xfa_only
 from pdf_accessibility_review.pdfium_guard import one_at_a_time
@@ -41,10 +43,15 @@ from pdf_accessibility_review.recognise import (
     retext,
     used,
 )
-from pdf_accessibility_review.server.store import PROCESSING_DONE, Store
+from pdf_accessibility_review.server.store import PROCESSING_DONE, Store, without_folder
 from pdf_accessibility_review.text_layer import add_text_layer
 
 log = logs.get("worker")
+
+_NEEDS_PASSWORD = (
+    "This PDF can't be opened without its password. Save a copy without the password in a PDF "
+    "program, and add that copy."
+)
 
 # (pdf path) -> {"blocks": [...], ...}: the `detect` command's JSON
 DetectFn = Callable[[Path], dict]
@@ -143,10 +150,16 @@ def _process(
     except XfaOnlyForm as exc:  # nothing went wrong: say why as it is
         log.info("%s: refused: a form that exists only as XFA", doc_id)
         store.update(doc_id, status="failed", error=str(exc))
+    except pikepdf.PasswordError:
+        log.info("%s: refused: it needs a password", doc_id)
+        store.update(doc_id, status="failed", error=_NEEDS_PASSWORD)
     except Exception as exc:  # logged and recorded for the UI; the worker keeps going
         log.exception("%s: failed while %s", doc_id, stage)
+        why = f"{stage}: {type(exc).__name__}: {exc}"
         store.update(
-            doc_id, status="failed", error=f"{stage}: {type(exc).__name__}: {exc}"[:500]
+            doc_id,
+            status="failed",
+            error=without_folder(why, store.folder(doc_id))[:500],
         )
 
 
