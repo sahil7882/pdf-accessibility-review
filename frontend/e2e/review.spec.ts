@@ -764,18 +764,22 @@ test("the reviewer gives characters with no Unicode meaning their text", async (
         fixable: false,
         reason: "its font uses a character encoding this tool does not change",
       },
+      { font: "ABCDEF+CMEX10", code: 32, pages: [1], uses: 1, image: null, blank: true, fixable: true, reason: null },
     ],
   };
   const saved = await mockApi(page, REVIEWED, report);
   await openReview(page);
   const fonts = page.getByRole("region", { name: /^Fonts/ });
-  await expect(fonts.getByText("0 of 1 character given a text")).toBeVisible();
+  await expect(fonts.getByText("0 of 2 characters given a text")).toBeVisible();
   await expect(fonts.getByRole("img", { name: "How character 20 of CMEX10 is drawn" })).toBeVisible();
   await expect(fonts.getByText(/Can't be given a text here: its font uses a character encoding/)).toBeVisible();
+  // "Blank" invites a space as the answer: only for one that was drawn and shows nothing.
+  await expect(fonts.getByText("blank", { exact: true })).toHaveCount(1);
+  await expect(fonts.getByText("none", { exact: true })).toHaveCount(1);
   const field = fonts.getByRole("textbox", { name: "Character 20 of CMEX10" });
   await field.fill("⎡");
   await field.press("Enter");
-  await expect(fonts.getByText("1 of 1 character given a text")).toBeVisible();
+  await expect(fonts.getByText("1 of 2 characters given a text")).toBeVisible();
   await expectNoAxeViolations(page);
   await page.keyboard.press("Control+s");
   await expect(page.getByRole("status").filter({ hasText: "Review saved." })).toBeVisible();

@@ -493,8 +493,10 @@ on one line), pages, explanation and what the author can do. After export, a fai
 For `unicode` problems, `characters` lists each (font, code) found in page content. Form-field
 drawings are left out: fields are read by their name and value. Each entry has its pages, its
 use count, a picture of the glyph drawn on its own (`glyph_image`: the font copied into a
-one-page PDF, rendered by pdfium) and whether its font can be addressed. The Fonts card shows
-them with one text field each. veraPDF lists up to 1000 failed checks per rule, so in a
+one-page PDF, rendered by pdfium), `blank` when nothing of it is visible, and whether its font can be
+addressed. The Fonts card shows them with one text field each. A report stored without `blank` was made
+before the app drew them: the server draws them when the report is next asked for (`draw_missing`), which
+leaves the review as it is. veraPDF lists up to 1000 failed checks per rule, so in a
 truncated report the list can be incomplete; the export's veraPDF run reports any characters
 that are still left.
 

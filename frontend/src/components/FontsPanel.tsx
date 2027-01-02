@@ -168,9 +168,13 @@ function CharacterRow(props: {
       <span className="char-glyph">
         {c.image ? (
           <img src={c.image} alt={`How character ${c.code} of ${face} is drawn`} />
-        ) : (
+        ) : c.blank ? (
           <span className="mono-small" title="This character draws nothing visible">
             blank
+          </span>
+        ) : (
+          <span className="mono-small" title="This character could not be drawn here. Look at it on the page.">
+            none
           </span>
         )}
       </span>

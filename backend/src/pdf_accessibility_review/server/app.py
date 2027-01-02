@@ -82,6 +82,7 @@ from pdf_accessibility_review.ai.providers import PROVIDERS, ProviderError, list
 from pdf_accessibility_review.ai.settings import AiSettings, NoKeychain, SettingsError
 from pdf_accessibility_review.existing_tags import ELEMENT_SOURCES, TAGS_CHOICES
 from pdf_accessibility_review.finalize import tool_name
+from pdf_accessibility_review.fonts import draw_missing
 from pdf_accessibility_review.form_fields import (
     element_fields_problem,
     fields_problem,
@@ -509,9 +510,12 @@ def create_app(
     @app.get("/api/documents/{doc_id}/fonts", summary="Font report of the original")
     def fonts(doc_id: str = DocId) -> dict:
         """Font problems that tagging cannot fix, found by veraPDF before review.
-        `available: false` with a `reason` when veraPDF was not installed."""
+        `available: false` with a `reason` when veraPDF was not installed or failed."""
         ready(doc_id)
-        return store.read_json(doc_id, "fonts.json")
+        report = store.read_json(doc_id, "fonts.json")
+        if report and draw_missing(store.original(doc_id), report):
+            store.write_json(doc_id, "fonts.json", report)
+        return report
 
     @app.get(
         "/api/documents/{doc_id}/existing-tags",

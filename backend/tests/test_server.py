@@ -725,6 +725,24 @@ def test_the_openapi_spec_is_behind_the_token_and_matches_the_guide(setup):
     assert "`GET /api/openapi.json`" in guide
 
 
+def test_an_old_font_report_gets_its_pictures_when_it_is_opened(setup):
+    from test_characters import make_symbols
+
+    client, store, *_ = setup
+    doc = store.create("old.pdf", b"%PDF-1.7")
+    make_symbols(store.original(doc.id))
+    old = {"font": "Symbols", "code": 65, "pages": [1], "uses": 1, "image": None}
+    old |= {"fixable": True, "reason": None}
+    store.write_json(doc.id, "fonts.json", {"available": True, "characters": [old]})
+    store.write_json(doc.id, "reviewed.json", {"elements": [], "edits": ["mine"]})
+    store.update(doc.id, status="ready", pages=1)
+    version = store.version(doc.id, "reviewed.json")
+    got = client.get(f"/api/documents/{doc.id}/fonts").json()["characters"]
+    assert got[0]["image"].startswith("data:image/png")
+    assert store.read_json(doc.id, "fonts.json")["characters"] == got  # drawn once
+    assert store.version(doc.id, "reviewed.json") == version  # the review is untouched
+
+
 # --- the model worker's lifetime ------------------------------------------------------------
 
 STAND_IN_SERVER = """

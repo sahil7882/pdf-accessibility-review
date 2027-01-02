@@ -24,9 +24,12 @@ from pathlib import Path
 
 import pikepdf
 
+from pdf_accessibility_review import logs
 from pdf_accessibility_review.pdfium_guard import one_at_a_time
 from pdf_accessibility_review.verapdf import RuleResult, validate
 from pdf_accessibility_review.wording import count
+
+log = logs.get("fonts")
 
 STANDARD_14 = {
     "Times-Roman",
@@ -203,6 +206,9 @@ class Character:
     pages: list[int]  # 1-based
     uses: int  # failed checks veraPDF listed for it (a lower bound if truncated)
     image: str | None = None  # data:image/png URL of the glyph drawn on its own
+    blank: bool = (
+        False  # it was drawn, and nothing is visible (no image alone: not drawn)
+    )
     fixable: bool = (
         True  # False when its font's character codes can't be addressed safely
     )
@@ -521,7 +527,24 @@ def describe_characters(pdf_path: Path, characters: list[Character]) -> None:
                 c.fixable, c.reason = False, "its character code does not fit its font"
                 continue
             if i < MAX_IMAGES:
-                c.image = glyph_image(pdfium, found[0], c.code, width)
+                try:
+                    c.image = glyph_image(pdfium, found[0], c.code, width)
+                except Exception:  # an odd font: the reviewer can look at the page
+                    log.exception("character %d could not be drawn", c.code)
+                else:
+                    c.blank = c.image is None
+
+
+def draw_missing(pdf_path: Path, report: dict) -> bool:
+    """Describe the characters of a stored report made before the app did, in place. Returns
+    whether there were any."""
+    characters = report.get("characters") or []
+    if all("blank" in c for c in characters):
+        return False
+    described = [Character(**c) for c in characters]
+    describe_characters(pdf_path, described)
+    report["characters"] = [asdict(c) for c in described]
+    return True
 
 
 @one_at_a_time
