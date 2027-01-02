@@ -320,6 +320,15 @@ def _texts_under(pdf: Path, boxes: list[tuple[int, list[float]]]) -> list[str]:
         doc.close()
 
 
+def _part_texts(text: str, spans: list[tuple[int, int]]) -> list[str]:
+    """The text of each part of an item that goes over a page or column; `spans` are their places
+    in `text`. All of it for each part when the places don't cover the text one after the other."""
+    edges = [0, *(edge for span in spans for edge in span), len(text)]
+    if len(spans) < 2 or edges != sorted(edges) or spans[-1][1] != len(text):
+        return [text] * len(spans)
+    return [text[start:end].strip() for start, end in spans]
+
+
 def detect(pdf: str | Path, *, heading_levels: bool = True) -> DetectionResult:
     pdf = Path(pdf)
     refuse_xfa_only(pdf)
@@ -340,7 +349,12 @@ def detect(pdf: str | Path, *, heading_levels: bool = True) -> DetectionResult:
     ):
         if not isinstance(item, DocItem) or not item.prov:
             continue
-        for prov in item.prov:  # an item can span several pages
+        texts = _part_texts(
+            getattr(item, "text", "") or "", [tuple(p.charspan) for p in item.prov]
+        )
+        for prov, text in zip(
+            item.prov, texts, strict=True
+        ):  # an item can span several pages
             height = heights[prov.page_no]
             extra: dict = {}
             if isinstance(item, ListItem):
@@ -358,7 +372,7 @@ def detect(pdf: str | Path, *, heading_levels: bool = True) -> DetectionResult:
                     ),
                     page=prov.page_no,
                     bbox=_bottom_left(prov.bbox, height),
-                    text=getattr(item, "text", "") or "",
+                    text=text,
                     level=getattr(item, "level", None),
                     artifact=item.content_layer != ContentLayer.BODY,
                     **extra,

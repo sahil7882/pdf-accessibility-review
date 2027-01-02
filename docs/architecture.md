@@ -44,6 +44,8 @@ the same characters.
   ]
 }
 ```
+A paragraph that goes over a page or column is one block for each part, with that part's text.
+
 **Scanned pages.** A page without a single character of text is read first (`recognise.py`), so real
 text, and hidden text a scanner program added, is never replaced. The page is drawn at 200 dpi and
 read by RapidOCR with the PP-OCRv6 models in its package, on OpenCV. The lines go into blocks.json
